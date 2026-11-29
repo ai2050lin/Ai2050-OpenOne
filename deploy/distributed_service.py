@@ -50,9 +50,10 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 try:  # 包内挂载（server.py / python -m server.distributed_service）
@@ -132,6 +133,37 @@ def _db() -> sqlite3.Connection:
     return conn
 
 
+def public_db() -> sqlite3.Connection:
+    """Read-only projection for anonymous results, exports and analyses."""
+    if _conn is None:
+        _db()  # Finish migrations before opening a read-only handle.
+    conn = getattr(_tls, 'public', None)
+    if conn is None:
+        uri = (_DATA_DIR / 'dist.sqlite3').resolve().as_uri() + '?mode=ro'
+        conn = sqlite3.connect(uri, uri=True, timeout=30)
+        conn.row_factory = sqlite3.Row
+        conn.executescript('''
+            CREATE TEMP VIEW results AS SELECT * FROM main.results
+                WHERE sha NOT IN (SELECT sha FROM main.private_work_unit_results);
+            CREATE TEMP VIEW result_replicas AS SELECT * FROM main.result_replicas
+                WHERE sha NOT IN (SELECT sha FROM main.private_work_unit_results);
+            CREATE TEMP VIEW tasks AS SELECT rowid, * FROM main.tasks WHERE work_unit_id IS NULL
+                AND COALESCE(result_sha, '') NOT IN (SELECT sha FROM main.private_work_unit_results);
+            CREATE TEMP VIEW audits AS SELECT * FROM main.audits
+                WHERE result_sha NOT IN (SELECT sha FROM main.private_work_unit_results);
+            CREATE TEMP VIEW canary_refs AS SELECT * FROM main.canary_refs
+                WHERE source_sha NOT IN (SELECT sha FROM main.private_work_unit_results);
+        ''')
+        _tls.public = conn
+    return conn
+
+
+def public_cache_scope() -> str:
+    """Legacy packs and packs that once included a now-private hash are never served."""
+    stamp = public_db().execute('SELECT COALESCE(MAX(withdrawn_at),0) FROM private_work_unit_results').fetchone()[0]
+    return f'workunit-private-v1-{stamp}'
+
+
 def _init_db() -> sqlite3.Connection:
     """建表、迁移、播种（只执行一次）。"""
     global _conn
@@ -172,6 +204,8 @@ def _init_db() -> sqlite3.Connection:
             CREATE TABLE IF NOT EXISTS canary_refs(
                 model_key TEXT PRIMARY KEY, reference_json TEXT NOT NULL,
                 source_sha TEXT, created_at REAL);
+            CREATE TABLE IF NOT EXISTS private_work_unit_results(
+                sha TEXT PRIMARY KEY NOT NULL, withdrawn_at INTEGER NOT NULL DEFAULT 0);
         ''')
         # Additive migration for local centers created before the Research OS bridge.
         for table, column, declaration in (
@@ -179,12 +213,26 @@ def _init_db() -> sqlite3.Connection:
             ('tasks', 'work_unit_id', 'TEXT'),
             ('tasks', 'research_ref_json', "TEXT NOT NULL DEFAULT '{}'"),
             ('tasks', 'shard', 'TEXT'),
+            ('nodes', 'vram_total_mb', 'INTEGER'),      # 节点自报显存总量（MB），直播与调度提示用
+            ('nodes', 'vram_free_mb', 'INTEGER'),       # 最近一次领取/心跳自报的可用显存（MB）
         ):
             columns = {row['name'] for row in _conn.execute(f'PRAGMA table_info({table})')}
             if column not in columns:
                 _conn.execute(f'ALTER TABLE {table} ADD COLUMN {column} {declaration}')
         _conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_work_unit_unique '
                       'ON tasks(work_unit_id) WHERE work_unit_id IS NOT NULL')
+        # Mark pre-upgrade results through their canonical queue links, including
+        # historical duplicate uploads and rows that only retained upload metadata.
+        _conn.executescript('''
+            INSERT OR IGNORE INTO private_work_unit_results(sha)
+                SELECT result_sha FROM tasks WHERE work_unit_id IS NOT NULL AND COALESCE(result_sha,'') != '';
+            INSERT OR IGNORE INTO private_work_unit_results(sha)
+                SELECT r.sha FROM result_replicas r JOIN tasks t ON t.task_id=r.task_id
+                WHERE t.work_unit_id IS NOT NULL AND COALESCE(r.sha,'') != '';
+            INSERT OR IGNORE INTO private_work_unit_results(sha)
+                SELECT sha FROM results WHERE CASE WHEN json_valid(summary_json)
+                  THEN json_type(summary_json,'$._research_work_unit')='object' ELSE 0 END;
+        ''')
         _conn.commit()
         _accounts.ensure_schema(_conn)              # users / sessions / login_failures / node_bind_codes + nodes.owner_user_id
         _seed_if_empty()
@@ -288,6 +336,22 @@ def _auth_admin(x_admin_token: str) -> None:
     if user and user['role'] == 'admin':
         return
     raise HTTPException(401, 'bad admin token')
+
+
+def _admin_reader(token: str, authorization: str) -> bool:
+    if token:
+        try:
+            _auth_admin(token)
+            return True
+        except HTTPException:
+            return False
+    if authorization:
+        try:
+            _accounts.require_admin(_db(), authorization)
+            return True
+        except _accounts.AuthError:
+            return False
+    return False
 
 
 def _os_json(relative_path: str) -> Any:
@@ -438,6 +502,7 @@ class NodeReg(BaseModel):
     dtype: str = ''
     trust: str = 'unverified'
     bind_code: str = ''          # 账号绑定码（客户端「参与测试」生成）：节点归属该账号
+    vram_mb: int = 0             # 显存总量（MB，节点自报，只用于展示与调度提示）
 
 
 class ClaimReq(BaseModel):
@@ -449,6 +514,7 @@ class ClaimReq(BaseModel):
     seed: int = 0
     tm_id: str = ''  # 定向领取（可缺省=负载均衡轮询）
     job_kind: str = 'family_test'
+    vram_free_mb: Optional[int] = None   # 节点自报的可用显存（MB）；任务冻结了 resource_request.min_vram_mb 时据此过滤
 
 
 @router.post('/nodes/register')
@@ -461,10 +527,10 @@ def node_register(b: NodeReg, response: Response) -> dict:
         if b.bind_code and owner is None:
             raise HTTPException(400, '绑定码无效、已过期或已被使用：在客户端「参与测试」重新生成')
         db.execute(
-            'INSERT INTO nodes(node_id,token_hash,name,gpu,model,dtype,trust,created_at,last_seen,owner_user_id) '
-            'VALUES(?,?,?,?,?,?,?,?,?,?)',
+            'INSERT INTO nodes(node_id,token_hash,name,gpu,model,dtype,trust,created_at,last_seen,owner_user_id,vram_total_mb) '
+            'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
             (node_id, hashlib.sha256(token.encode()).hexdigest(), b.name,
-             b.gpu, b.model, b.dtype, b.trust, time.time(), time.time(), owner))
+             b.gpu, b.model, b.dtype, b.trust, time.time(), time.time(), owner, b.vram_mb or None))
         db.commit()
     response.status_code = 201
     return {'node_id': node_id, 'node_token': token, 'owner_bound': bool(owner),
@@ -484,9 +550,15 @@ def node_me(x_node_token: str = Header(default='')) -> dict:
 def research_work_units(
         language_graph_target_id: str = Query(default='', max_length=80),
         offset: int = Query(default=0, ge=0),
-        limit: int = Query(default=200, ge=1, le=500)) -> dict:
+        limit: int = Query(default=200, ge=1, le=500),
+        x_admin_token: Annotated[str, Header()] = '',
+        authorization: Annotated[str, Header()] = '',
+        response: Response = None) -> dict:
     """Read-only execution projection; canonical Run/Evidence remain in Research OS."""
-    db = _db()
+    if response is not None:
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['Vary'] = 'Authorization, X-Admin-Token'
+    db = _db() if _admin_reader(x_admin_token, authorization) else public_db()
     contract_rows = _rows_by_id('registry/contracts.json', 'id')
     puzzle_rows = _rows_by_id('registry/puzzles.json', 'id')
     runnable = []
@@ -643,12 +715,23 @@ def create_research_work_unit(b: ResearchWorkUnitIn,
                               x_admin_token: str = Header(default='')) -> dict:
     """Queue one idempotent, contract-bound slice; UI never receives the admin secret."""
     _auth_admin(x_admin_token)
-    db = _db()
-    template = db.execute('SELECT * FROM templates WHERE tm_id=? AND status=?',
-                          (b.tm_id, 'open')).fetchone()
+    return enqueue_research_work_unit(b)
+
+
+def prepare_research_work_unit(b: ResearchWorkUnitIn) -> dict:
+    """Validate a frozen execution binding without creating a queue entry."""
+    template = _db().execute('SELECT * FROM templates WHERE tm_id=? AND status=?',
+                             (b.tm_id, 'open')).fetchone()
     if not template:
         raise HTTPException(404, f'open template not found: {b.tm_id}')
-    ref = _validate_work_unit(b, template)
+    return _validate_work_unit(b, template)
+
+
+def enqueue_research_work_unit(b: ResearchWorkUnitIn, fleet_task_id: str = '') -> dict:
+    db = _db()
+    ref = prepare_research_work_unit(b)
+    if fleet_task_id:
+        ref['fleet_task_id'] = fleet_task_id
     with _db_lock:
         existing = db.execute('SELECT task_id,research_ref_json,status FROM tasks WHERE work_unit_id=?',
                               (ref['work_unit_id'],)).fetchone()
@@ -687,11 +770,12 @@ def create_research_work_unit(b: ResearchWorkUnitIn,
 # 不含 token / 凭据；claim 本身仍是终端私有动作（需 X-Node-Token）。
 @router.get('/tasks')
 def tasks_public() -> dict:
-    db = _db()
     now = time.time()
+    db = _db()
     with _db_lock:
         db.execute("UPDATE tasks SET status='expired' WHERE status='claimed' AND lease_until<?", (now,))
         db.commit()
+    db = public_db()
     queued = db.execute(
         '''SELECT k.task_id,k.tm_id,k.work_unit_id,k.research_ref_json,k.shard,
                   t.name AS template_name,t.version AS template_version
@@ -735,7 +819,7 @@ def tasks_public() -> dict:
             'attention': [expose(r) for r in attention]}
 
 
-def _claim_candidate(db, b: ClaimReq, now: float):
+def _claim_candidate(db, b: ClaimReq, now: float, node_id: str = ''):
     if b.job_kind not in ('family_test','natural_register'):raise HTTPException(422,'unsupported task kind')
 
     def compatible(tpl):
@@ -750,9 +834,15 @@ def _claim_candidate(db, b: ClaimReq, now: float):
         queued_sql += ' AND tm_id=?'; queued_args.append(b.tm_id)
     for pending in db.execute(queued_sql + ' ORDER BY rowid LIMIT 100', queued_args).fetchall():
         ref = json.loads(pending['research_ref_json'] or '{}')
+        if ref.get('fleet_task_id') and node_id not in os.environ.get('AI2050_FLEET_TRUSTED_NODES', '').split(','):
+            continue
         if (b.model_id, b.dtype, b.model_rev, b.tokenizer_sha256, b.seed) != tuple(
             ref.get(key) for key in ('model_id', 'precision', 'model_snapshot_id', 'tokenizer_sha256', 'seed')
         ):
+            continue
+        # 冻结了显存下限的 Work Unit：节点自报可用显存不足时不派（未自报的节点不过滤，保持旧行为）。
+        need_vram = int((ref.get('resource_request') or {}).get('min_vram_mb') or 0)
+        if need_vram and b.vram_free_mb is not None and b.vram_free_mb < need_vram:
             continue
         tpl = db.execute("SELECT * FROM templates WHERE tm_id=? AND status='open'", (pending['tm_id'],)).fetchone()
         if (tpl and compatible(tpl) and tpl['design_sha'] == ref.get('template_design_sha')
@@ -815,7 +905,7 @@ def node_participation(b: ParticipationIn, x_node_token: str = Header(default=''
             break
     if available is None and not b.synthetic:
         for model in b.models:
-            candidate = _claim_candidate(db, model, now)
+            candidate = _claim_candidate(db, model, now, node_id)
             if candidate:
                 template, _, _, shard = candidate
                 available = {'kind': model.job_kind, 'name': template['name'], 'tm_id': template['tm_id'], 'shard': shard}
@@ -842,7 +932,7 @@ def task_claim(b: ClaimReq, x_node_token: str = Header(default='')) -> dict:
     with _db_lock:
         db.execute("UPDATE tasks SET status='expired' WHERE status='claimed' AND lease_until<?", (now,))
         db.commit()  # Early 204/404 paths must not leave a write transaction open.
-        candidate = _claim_candidate(db, b, now)
+        candidate = _claim_candidate(db, b, now, n['node_id'])
         if candidate is None:
             raise HTTPException(204, 'no compatible task')
         tpl, task_id, research_ref, shard = candidate
@@ -857,6 +947,8 @@ def task_claim(b: ClaimReq, x_node_token: str = Header(default='')) -> dict:
                 (task_id, tpl['tm_id'], n['node_id'], 'claimed', now, now + LEASE_SECONDS, '{}', shard))
         db.execute('UPDATE nodes SET last_seen=?, model=? WHERE node_id=?',
                    (now, b.model_id or n['model'], n['node_id']))
+        if b.vram_free_mb is not None:
+            db.execute('UPDATE nodes SET vram_free_mb=? WHERE node_id=?', (b.vram_free_mb, n['node_id']))
         db.commit()
     shard_row = db.execute('SELECT shard FROM tasks WHERE task_id=?', (task_id,)).fetchone()
     return {'task_id': task_id, 'tm_id': tpl['tm_id'], 'version': tpl['version'],
@@ -904,8 +996,12 @@ def _next_shard(db: sqlite3.Connection, tpl, model_id: str = '', model_rev: str 
                key=lambda k: (k in have, used.get(k, 0), int(k.split('/')[0])))
 
 
+class HeartbeatIn(BaseModel):
+    vram_free_mb: Optional[int] = None   # 节点自报的可用显存（MB）：直播页展示，下一次领取时用于按显存过滤
+
+
 @router.put('/tasks/{task_id}/heartbeat')
-def task_heartbeat(task_id: str, x_node_token: str = Header(default='')) -> dict:
+def task_heartbeat(task_id: str, b: Optional[HeartbeatIn] = None, x_node_token: str = Header(default='')) -> dict:
     n = _auth_node(x_node_token)
     db = _db()
     with _db_lock:
@@ -918,6 +1014,8 @@ def task_heartbeat(task_id: str, x_node_token: str = Header(default='')) -> dict
         db.execute('UPDATE tasks SET lease_until=? WHERE task_id=?',
                    (time.time() + LEASE_SECONDS, task_id))
         db.execute('UPDATE nodes SET last_seen=? WHERE node_id=?', (time.time(), n['node_id']))
+        if b is not None and b.vram_free_mb is not None:
+            db.execute('UPDATE nodes SET vram_free_mb=? WHERE node_id=?', (b.vram_free_mb, n['node_id']))
         db.commit()
     return {'task_id': task_id, 'lease_until': time.time() + LEASE_SECONDS}
 
@@ -1068,7 +1166,7 @@ def template_status(tm_id: str, b: TemplateStatusIn, x_admin_token: str = Header
 
 @router.get('/templates')
 def templates_list() -> dict:
-    db = _db()
+    db = public_db()
     rows = db.execute('SELECT tm_id,version,name,dim,description,metric_pin,model_pin,'
                       'design_sha,status,research_adapter_json FROM templates ORDER BY tm_id').fetchall()
     counts = {r['tm_id']: r['n'] for r in db.execute(
@@ -1103,7 +1201,7 @@ def template_detail(tm_id: str) -> dict:
     """D1-1（ui_decoupled_plan_v1）：单模板 contract + corpus 元数据。
     只输出协议键（analysis/factors/layers/items 计数），从 bundle corpus.json 提取——
     界面据此通用渲染任意模板，不出现任何 TM-xx 专属字段。"""
-    db = _db()
+    db = public_db()
     tpl = db.execute('SELECT tm_id,version,name,dim,description,metric_pin,model_pin,'
                      'design_sha,status,bundle_dir,research_adapter_json FROM templates WHERE tm_id=?', (tm_id,)).fetchone()
     if not tpl:
@@ -1187,6 +1285,8 @@ def upload_init(b: UploadInit, x_node_token: str = Header(default='')) -> dict:
     if b.design_sha != tpl['design_sha']:
         raise HTTPException(422, f"design_sha mismatch: template={tpl['design_sha']} got={b.design_sha}"
                                  '（预注册纪律：模板冻结后语料/口径不可变，请升级模板 version）')
+    if json.loads(tpl['research_adapter_json'] or '{}') and not b.task_id:
+        raise HTTPException(422, 'research template requires an active Work Unit lease')
     if b.task_id:
         task = db.execute('SELECT * FROM tasks WHERE task_id=? AND node_id=?',
                           (b.task_id, n['node_id'])).fetchone()
@@ -1332,8 +1432,11 @@ def _upload_register(n, up: dict, parts: List[Path]) -> dict:
         raw_files[f['path']] = content
     if offset != len(rest):
         raise HTTPException(422, 'blob payload length does not match manifest sizes')
-    natural_validation=None
     tpl=_db().execute('SELECT * FROM templates WHERE tm_id=?',(meta['tm_id'],)).fetchone()
+    private_result = bool(task and task['work_unit_id'])
+    if tpl and json.loads(tpl['research_adapter_json'] or '{}') and not private_result:
+        raise HTTPException(422, 'research template requires an active Work Unit lease')
+    natural_validation=None
     corpus=json.loads((Path(tpl['bundle_dir'])/'corpus.json').read_text(encoding='utf-8')) if tpl else {}
     if corpus.get('job_kind')=='natural_register':
         from shared.dist_protocol import natural_register_runner as NR
@@ -1351,12 +1454,15 @@ def _upload_register(n, up: dict, parts: List[Path]) -> dict:
     obj_dir.mkdir(parents=True, exist_ok=True)
     (obj_dir / whole).write_bytes(blob)
     summary_stored = dict(meta['summary'] or {})
+    summary_stored.pop('_research_work_unit', None)
+    summary_stored.pop('_canary', None)
     if natural_validation:summary_stored['_natural_execution']=natural_validation
     summary_stored['_manifest'] = meta['manifest']
     summary_stored['_upload_meta'] = {'precision': meta.get('precision', ''),
                                       'tokenizer_sha256': meta.get('tokenizer_sha256', '')}
     if _canary and 'canary.json' in raw_files:
-        summary_stored['_canary'] = _evaluate_canary(meta, raw_files['canary.json'], whole)
+        summary_stored['_canary'] = _evaluate_canary(meta, raw_files['canary.json'], whole,
+                                                    private=private_result)
     if task_ref:
         summary_stored['_research_work_unit'] = {
             'work_unit_id': task_ref.get('work_unit_id'),
@@ -1375,6 +1481,9 @@ def _upload_register(n, up: dict, parts: List[Path]) -> dict:
     with _db_lock:
         existing = db.execute('SELECT node_id,model_id,model_rev,summary_json FROM results WHERE sha=?',
                               (whole,)).fetchone()
+        if private_result:
+            db.execute('INSERT OR IGNORE INTO private_work_unit_results(sha,withdrawn_at) VALUES(?,?)',
+                       (whole, time.time_ns() if existing else 0))
         if existing:
             # 内容寻址：字节完全相同的重复上传不覆盖原记录（保留首个上传者与金丝雀判定），
             # 另记一次上传。同快照只说明字节一致，独立性由合并时的节点和租约检查确认。
@@ -1404,7 +1513,7 @@ def _upload_register(n, up: dict, parts: List[Path]) -> dict:
             'note': '已入库；内容寻址可去重' if not replica_note else f'与已有结果字节相同：{replica_note}'}
 
 
-def _evaluate_canary(meta: dict, content: bytes, sha: str) -> dict:
+def _evaluate_canary(meta: dict, content: bytes, sha: str, *, private: bool = False) -> dict:
     """金丝雀判定：同 (model_id, model_rev, precision) 首个 real 结果登记为参考，其后逐个比较。"""
     try:
         cand = json.loads(content.decode('utf-8'))
@@ -1417,13 +1526,13 @@ def _evaluate_canary(meta: dict, content: bytes, sha: str) -> dict:
     row = db.execute('SELECT reference_json,source_sha FROM canary_refs WHERE model_key=?', (key,)).fetchone()
     ref = json.loads(row['reference_json']) if row else None
     status, detail = _canary.evaluate(ref, cand, meta.get('precision', ''))
-    if status == 'reference' and meta.get('kind') in _pipeline.mergeable_kinds():
+    if status == 'reference' and not private and meta.get('kind') in _pipeline.mergeable_kinds():
         with _db_lock:
             db.execute('INSERT OR IGNORE INTO canary_refs(model_key,reference_json,source_sha,created_at) VALUES(?,?,?,?)',
                        (key, json.dumps(cand, ensure_ascii=False), sha, time.time()))
             db.commit()
     elif status == 'reference':
-        status, detail = 'unreferenced', {'status': 'unreferenced', 'detail': '非 real 结果不登记为参考'}
+        status, detail = 'unreferenced', {'status': 'unreferenced', 'detail': '此结果不登记为公共参考'}
     out = dict(detail)
     out.update({'status': status, 'model_key': key, 'reference_sha': row['source_sha'] if row else sha})
     return out
@@ -1446,7 +1555,7 @@ def results_list(tm_id: str = '', model_id: str = '', kind: str = '', limit: int
     if kind:
         q += ' AND kind=?'; args.append(kind)
     q += ' ORDER BY uploaded_at DESC LIMIT ?'; args.append(max(1, min(limit, 200)))
-    rows = _db().execute(q, args).fetchall()
+    rows = public_db().execute(q, args).fetchall()
     out = []
     for r in rows:
         d = dict(r)
@@ -1462,13 +1571,16 @@ def results_list(tm_id: str = '', model_id: str = '', kind: str = '', limit: int
 
 
 @router.get('/results/{sha}')
-def result_download(sha: str) -> dict:
-    return result_detail(sha)
+def result_download(sha: str, x_admin_token: Annotated[str, Header()] = '',
+                    authorization: Annotated[str, Header()] = ''):
+    data = result_detail(sha, include_private=_admin_reader(x_admin_token, authorization))
+    return JSONResponse(data, headers={'Cache-Control': 'private, no-store',
+                                       'Vary': 'Authorization, X-Admin-Token'})
 
 
-def result_detail(sha: str, count: bool = True) -> dict:
+def result_detail(sha: str, count: bool = True, *, include_private: bool = False) -> dict:
     """单个结果的摘要、文件（base64）与 cos 矩阵；count=False 时不计下载次数（离线数据包生成用）。"""
-    db = _db()
+    db = _db() if include_private else public_db()
     row = db.execute('SELECT * FROM results WHERE sha=?', (sha,)).fetchone()
     if not row:
         raise HTTPException(404, 'result not found')
@@ -1478,6 +1590,7 @@ def result_detail(sha: str, count: bool = True) -> dict:
     blob = p.read_bytes()
     if count:
         with _db_lock:
+            db = _db()
             db.execute('UPDATE results SET downloads=downloads+1 WHERE sha=?', (sha,))
             db.commit()
     cursor = 4 + int.from_bytes(blob[:4], 'big')
@@ -1503,7 +1616,7 @@ def result_detail(sha: str, count: bool = True) -> dict:
         import numpy as _np
         npz_name = next((n for n in files if n.endswith('.npz')), None)
         if npz_name:
-            z = _np.load(io.BytesIO(base64.b64decode(files[npz_name])), allow_pickle=True)
+            z = _np.load(io.BytesIO(base64.b64decode(files[npz_name])), allow_pickle=False)
             if 'cos' in z.files:
                 cos = _np.asarray(z['cos'], dtype=float).tolist()
                 keys = [str(k) for k in z['keys']] if 'keys' in z.files \
@@ -1518,7 +1631,7 @@ def result_detail(sha: str, count: bool = True) -> dict:
 
 @router.get('/distributed/summary')
 def distributed_summary() -> dict:
-    db = _db()
+    db = public_db()
     now = time.time()
     nodes_total = db.execute('SELECT COUNT(*) AS n FROM nodes').fetchone()['n']
     nodes_online = db.execute(
@@ -1543,7 +1656,7 @@ def distributed_summary() -> dict:
 @router.get('/agg/{tm_id}')
 def agg_bucket(tm_id: str) -> dict:
     """AGG-v0：仅分桶回显（模型×kind×seed），不做跨桶平均。η² 跨节点汇总 = AGG-v1。"""
-    rows = _db().execute(
+    rows = public_db().execute(
         'SELECT sha,model_id,kind,seed,summary_json,uploaded_at FROM results '
         'WHERE tm_id=? ORDER BY uploaded_at', (tm_id,)).fetchall()
     buckets: Dict[str, list] = {}
@@ -1793,7 +1906,7 @@ def _agg_v1_payload(db: sqlite3.Connection, tm_id: str) -> dict:
 
 @router.get('/agg/{tm_id}/v1')
 def agg_v1(tm_id: str) -> dict:
-    return _agg_v1_payload(_db(), tm_id)
+    return _agg_v1_payload(public_db(), tm_id)
 
 
 # ---------- S10 dist_protocol v3：生成式模板 / 合并 / 覆盖 / 审计 / 总览 / 记分板 ----------
@@ -1903,7 +2016,7 @@ def grammar_register(b: GrammarRegisterIn, x_admin_token: str = Header(default='
 def grammar_report(tm_id: str) -> dict:
     """试跑/正式模板执行报告：逐格行为门、分片覆盖、排除原因（不含大载荷）。"""
     _proto()
-    db = _db()
+    db = public_db()
     corpus = _pipeline.template_corpus(db, tm_id)
     if not corpus:
         raise HTTPException(404, f'template {tm_id} not found')
@@ -1928,7 +2041,7 @@ def agg_v2(tm_id: str, bucket: str = '', gate: bool = True, layer: str = '', fac
     """AGG-v2：充分统计量跨节点精确合并（桶 = 模型快照 × 精度）。layer+factor 给出时附逐维 η²。"""
     _proto()
     full = (layer, factor) if layer and factor else None
-    return _pipeline.aggregate(_db(), _DATA_DIR, tm_id, bucket=bucket or None, gate=gate, full=full)
+    return _pipeline.aggregate(public_db(), _DATA_DIR, tm_id, bucket=bucket or None, gate=gate, full=full)
 
 
 @router.get('/analysis/{tm_id}')
@@ -1936,7 +2049,7 @@ def family_analysis(tm_id: str, bucket: str = '', gate: bool = True):
     """模式族规律分析（analysis.v1）：置换零分布、留出探针、白化方向、句式不变性、组合可加性、
     词身份与长度对照、3D 响应空间坐标与规律陈述。需要结果附带 items.npz。"""
     _proto()
-    out = _pipeline.analyze_bucket(_db(), _DATA_DIR, tm_id, bucket=bucket or None, gate=gate, background=True, as_path=True)
+    out = _pipeline.analyze_bucket(public_db(), _DATA_DIR, tm_id, bucket=bucket or None, gate=gate, background=True, as_path=True)
     if isinstance(out, Path):                           # 已缓存：原样发送文件，不在网站进程里解析与重新编码
         from fastapi.responses import FileResponse
         return FileResponse(out, media_type='application/json')
@@ -1946,14 +2059,18 @@ def family_analysis(tm_id: str, bucket: str = '', gate: bool = True):
 @router.get('/coverage')
 def coverage_matrix() -> dict:
     _proto()
-    return _pipeline.coverage(_db(), _DATA_DIR)
+    return _pipeline.coverage(public_db(), _DATA_DIR)
 
 
 @router.get('/audit/queue')
 def audit_queue(status: str = Query(default='pending', pattern='^(pending|passed|rejected|needs_rerun|all)$'),
-                limit: int = Query(default=100, ge=1, le=500)) -> dict:
+                limit: int = Query(default=100, ge=1, le=500),
+                x_admin_token: Annotated[str, Header()] = '',
+                authorization: Annotated[str, Header()] = '') -> dict:
     _proto()
-    return _pipeline.audit_queue(_db(), status=status, limit=limit)
+    db = _db() if _admin_reader(x_admin_token, authorization) else public_db()
+    return JSONResponse(_pipeline.audit_queue(db, status=status, limit=limit),
+                        headers={'Cache-Control': 'private, no-store', 'Vary': 'Authorization, X-Admin-Token'})
 
 
 class AuditIn(BaseModel):
@@ -1980,19 +2097,19 @@ def audit_record(sha: str, b: AuditIn, x_admin_token: str = Header(default='')) 
 @router.get('/pipeline/overview')
 def pipeline_overview() -> dict:
     _proto()
-    return _pipeline.overview(_db(), _DATA_DIR, node_online_window=NODE_ONLINE_WINDOW)
+    return _pipeline.overview(public_db(), _DATA_DIR, node_online_window=NODE_ONLINE_WINDOW)
 
 
 @router.get('/scoreboard')
 def scoreboard() -> dict:
     _proto()
-    return _pipeline.scoreboard(_db(), _DATA_DIR)
+    return _pipeline.scoreboard(public_db(), _DATA_DIR)
 
 
 @router.get('/kits')
 def kits_list() -> dict:
     """S7 枚举：模板 × 分析技术组合与可用性（由结果库按 input 契约自动判定）。"""
-    db = _db()
+    db = public_db()
     tpls = db.execute(
         'SELECT tm_id,name,version,design_sha,status FROM templates ORDER BY tm_id').fetchall()
     kits = []
@@ -2019,7 +2136,7 @@ def kit_bundle(kit_id: str) -> dict:
     if '__' not in kit_id:
         raise HTTPException(400, 'kit_id 格式：{tm_id}__{analysis}')
     tm_id, _, analysis_id = kit_id.partition('__')
-    db = _db()
+    db = public_db()
     tpl = db.execute('SELECT * FROM templates WHERE tm_id=?', (tm_id,)).fetchone()
     if not tpl:
         raise HTTPException(404, f'template {tm_id} not found')
@@ -2033,6 +2150,7 @@ def kit_bundle(kit_id: str) -> dict:
     files['reproduce.py'] = REPRODUCE_SCRIPT     # P3：一键本地复现脚本随包下发
     agg_v1 = _agg_v1_payload(db, tm_id)          # P3：跨节点 η² 汇总纳入包
     with _db_lock:
+        db = _db()
         for m in manifest:  # 研究包下载计入各结果引用计数
             db.execute('UPDATE results SET downloads=downloads+1 WHERE sha=?', (m['sha'],))
         db.commit()
@@ -2925,7 +3043,7 @@ def _zip_response(data: bytes, filename: str) -> Response:
 def api_catalog() -> dict:
     """题库：类别 → 题目（模式族）→ 冻结版本、按模型的测试状态、领取命令、研究包下载地址；贡献者列表。"""
     _proto()
-    return _pipeline.catalog(_db(), _DATA_DIR, _library_specs(), node_online_window=NODE_ONLINE_WINDOW,
+    return _pipeline.catalog(public_db(), _DATA_DIR, _library_specs(), node_online_window=NODE_ONLINE_WINDOW,
                              center_hint=os.environ.get('AI2050_PUBLIC_URL', 'http://<center>:5010'))
 
 
@@ -2935,7 +3053,7 @@ def api_export(tm_id: str, bucket: str = Query(default=''), gate: bool = Query(d
     """研究包 respack.v1（zip）：corpus / agg / analysis（含 3D 坐标）/ suffstats / 逐条向量。"""
     _proto()
     try:
-        data, name = _pipeline.export_pack(_db(), _DATA_DIR, tm_id, bucket=bucket or None, gate=gate, include_items=items)
+        data, name = _pipeline.export_pack(public_db(), _DATA_DIR, tm_id, bucket=bucket or None, gate=gate, include_items=items)
     except KeyError:
         raise HTTPException(404, f'没有模板 {tm_id}')
     except LookupError as exc:
@@ -2944,7 +3062,7 @@ def api_export(tm_id: str, bucket: str = Query(default=''), gate: bool = Query(d
 
 
 def _atlas(gate: bool, model: str = '') -> dict:
-    payload = _pipeline.atlas_payload(_db(), _DATA_DIR, gate=gate)
+    payload = _pipeline.atlas_payload(public_db(), _DATA_DIR, gate=gate)
     if model:
         if model not in payload['models']:
             raise HTTPException(404, f'谱图中没有模型桶 {model}（可用：{", ".join(payload["models"]) or "无"}）')

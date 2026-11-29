@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>真实旗角与模型原值</title>
+<style>body{margin:1.5em auto;max-width:1150px;padding:0 1em;font:16px system-ui;color:#183348}header,section{display:flex;gap:.8em;align-items:center;flex-wrap:wrap}#chart{height:48vh;min-height:280px}img{max-width:140px;max-height:78px;border:1px solid #abb5bb}select,input,button{font:inherit;padding:.35em}input[type=number]{width:6em}p{line-height:1.6}#meta,#more{color:#526271;white-space:pre-wrap}label{white-space:nowrap}#raw{min-height:1.6em}details{margin-top:1em}h1{font-size:1.5em}</style>
+<h1>真实旗角与模型原值</h1><header><label>查旗帜 <input id="find" placeholder="现代名称、历史名称或代码"></label><select id="items" aria-label="旗帜"></select><select id="frame" aria-label="问法"><option value="0">问法一</option><option value="1">问法二</option></select></header>
+<p id="status"></p><section><img alt="实测所用版本的旗面缩略图" id="img"><span id="meta"></span></section>
+<section><select id="view" aria-label="三维视图"><option value="pixel">旗角原像素</option><option value="a">B39 · 乘积 A</option><option value="g">B39 · 门投影 G</option><option value="u">B39 · 值投影 U</option><option value="head">注意力头</option></select><span id="tools"><label>单元 <input type="number" id="unit" min="0" max="17407" value="0"></label><label><input type="checkbox" id="whole">整层</label> <label><input type="checkbox" id="lock" checked>锁定色标</label></span></section>
+<div id="chart"></div><div id="raw" aria-live="polite"></div><p id="prompt"></p><details><summary>逐题 token 与采集边界</summary><p id="more"></p></details>
+<script>/*__PLOTLY__*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+const data=JSON.parse(document.getElementById('payload').textContent),el=k=>document.getElementById(k),chart=el('chart');let request=0;
+function populate(){
+ const needle=el('find').value.trim().toLowerCase(),sel=el('items');sel.replaceChildren();
+ const matches=data.flags.map((o,i)=>({o,i,keys:[o.code,o.name,o.id].filter(Boolean).map(k=>k.toLowerCase())})).filter(r=>r.keys.some(k=>k.includes(needle)));
+ matches.sort((a,b)=>Number(b.keys.includes(needle))-Number(a.keys.includes(needle)));
+ for(const {o,i} of matches)sel.add(new Option((o.name||o.id)+(o.code?' · '+o.code.toUpperCase():''),String(i)));
+ draw()
+}
+async function unpack(txt){const bin=Uint8Array.from(atob(txt),c=>c.charCodeAt(0));const b=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();const bits=new Uint16Array(b),u=Uint32Array.from(bits,v=>v<<16);return new Float32Array(u.buffer)}
+async function draw(){
+ const sequence=++request,o=el('items').selectedIndex<0?null:data.flags[Number(el('items').value)],f=el('view').value,frame=Number(el('frame').value),q=o?.questions[frame];
+ chart.dataset.ready='loading';el('tools').hidden=!['a','g','u'].includes(f);el('raw').textContent='无';
+ el('status').textContent=o?(o.missing.length?'未进入模型面板 · '+o.missing.join(' / '):'历史与现代参照一致 · '+o.old+'　设计组 '+o.group+(o.pair?'　配对 '+o.pair:'')):'无';
+ el('meta').textContent=o?o.id+'　历史 '+o.old+'　现代 '+(o.modern||'无')+(q?'\n'+(q.missing||'完整自由回答 '+JSON.stringify(q.answer)+(q.eos?' · 已结束':' · 达到长度上限')):''):'';
+ el('img').hidden=!o?.thumb;if(o?.thumb)el('img').src='data:image/png;base64,'+o.thumb;
+ el('prompt').textContent=q?.prompt||'无';el('more').textContent=q?('输入末位置 '+q.pos+'，token ID '+q.token+'；物名 token 位置 '+q.entity.join(', ')+'。生成 token '+(q.tokens||[]).join(', ')+(q.missing?'。'+q.missing:'')):'无';
+ function empty(cause){Plotly.purge(chart);chart.textContent=cause||'无';chart.dataset.ready='empty'}
+ if(!o){empty();return}if(f==='head'){empty('无 · 本轮未采集注意力头。');return}
+ let x,y,z,marker,custom,titles,show;
+ if(f==='pixel'){
+   if(!o.rgba){empty('无 · 历史身份未能对应到现代图样。');return}
+   x=o.xy.map(v=>v[0]);y=o.xy.map(v=>v[1]);z=o.rgba.map(v=>v[0]);custom=x.map((_,i)=>i);
+   marker={size:5,color:o.rgba.map(v=>'rgb('+v.slice(0,3).join(',')+')'),line:{width:1,color:'#74828b'}};
+   titles=['像素 x','像素 y','红色通道 0–255'];show=i=>'像素 ('+x[i]+', '+y[i]+')　RGBA '+o.rgba[i].join(', ');
+ }else{
+   if(!q?.field){empty(q?.missing||'无 · 本记录没有模型原场。');return}
+   const a=await unpack(q.field[f]);if(sequence!==request)return;
+   const index=Math.max(0,Math.min(a.length-1,Math.trunc(Number(el('unit').value)||0)));el('unit').value=index;
+   const start=el('whole').checked?0:Math.floor(index/256)*256,n=el('whole').checked?a.length:Math.min(256,a.length-start);
+   custom=Array.from({length:n},(_,i)=>i+start);x=custom.map(i=>i%128);y=custom.map(i=>Math.floor(i/128));z=custom.map(i=>a[i]);
+   const limit=el('lock').checked?data.limits[f]:z.reduce((v,n)=>Math.max(v,Math.abs(n)),.00001);
+   marker={color:z,cmin:-limit,cmax:limit,colorscale:'RdBu',size:el('whole').checked?2:4,showscale:true};
+   titles=['单元编号 mod 128','单元编号 ÷ 128 取整',f.toUpperCase()+' 原值'];show=i=>'B39 单元 '+custom[i]+'　'+f.toUpperCase()+' = '+z[i];el('raw').textContent=show(index-start);
+ }
+ if(!chart.data)chart.replaceChildren();
+ await Plotly.react(chart,[{type:'scatter3d',mode:'markers',x,y,z,customdata:custom,marker,hovertemplate:'索引 %{customdata}<br>原值 %{z}<extra></extra>'}],{uirevision:f==='pixel'?'pixel':'mlp',margin:{l:0,r:0,t:4,b:0},scene:{xaxis:{title:titles[0]},yaxis:{title:titles[1]},zaxis:{title:titles[2]}}},{displaylogo:false,responsive:true});
+ if(sequence!==request)return;chart.removeAllListeners('plotly_click');chart.on('plotly_click',e=>{el('raw').textContent=show(e.points[0].pointNumber)});chart.dataset.ready=(o.code||o.id)+'|'+f+'|'+frame;
+}
+el('find').oninput=populate;for(const id of ['items','frame','view','unit','whole','lock'])el(id).onchange=draw;
+if(location.hash)el('find').value=decodeURIComponent(location.hash.slice(1));populate();
+</script></html>

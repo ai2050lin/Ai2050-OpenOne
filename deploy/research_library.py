@@ -165,7 +165,7 @@ class Library:
                     db.execute('INSERT OR IGNORE INTO graph_objects VALUES(?,?,?,?,?)',(sha,obj['id'],typ,model,json.dumps(obj,ensure_ascii=False)))
         return {'sha256':sha,'features':len(cards),'edges':len(edges)}
 
-    def scan(self, root, *, extra_paths=(), source_prefix='', kind='local_report'):
+    def scan(self, root, *, extra_paths=(), source_prefix='', kind='local_report', public_scope=None):
         """New/modified report revisions are archived; missing source files never delete evidence."""
         count=0; errors=[]
         root=Path(root)
@@ -186,6 +186,8 @@ class Library:
                     nonfinite.append(value)
                     return {'$nonfinite':value}
                 doc=json.loads(raw.decode('utf-8-sig'),parse_constant=mark)
+                if public_scope is not None and (not isinstance(doc,dict) or doc.get('public_scope') != public_scope):
+                    continue
                 if isinstance(doc,dict) and synthetic(doc):continue
                 if nonfinite:
                     if not isinstance(doc,dict) or doc.get('schema')=='research_graph.v1':raise ValueError('Graph declarations require finite JSON values')
@@ -274,7 +276,23 @@ def services():
 
 def library():
     D=services()
-    return Library(Path(D._DATA_DIR)/'research_library')
+    lib=Library(Path(D._DATA_DIR)/'research_library')
+    db = D.public_db()
+    protected = [row['sha'] for row in db.execute('SELECT sha FROM private_work_unit_results')]
+    if protected:
+        scope = D.public_cache_scope()
+        with _lock, lib.db() as ledger:
+            ledger.executemany('''INSERT INTO mainline_publications(sha,published)
+                SELECT sha,0 FROM observations WHERE source=?
+                ON CONFLICT(sha) DO UPDATE SET published=0 WHERE published!=0''',
+                               [('center:'+sha,) for sha in protected])
+            prior = ledger.execute("SELECT value FROM metadata WHERE key='public_result_scope'").fetchone()
+            if not prior or prior[0] != scope:
+                ledger.execute('''INSERT INTO mainline_publications(sha,published)
+                    SELECT sha,0 FROM artifacts WHERE kind='derived_snapshot'
+                    ON CONFLICT(sha) DO UPDATE SET published=0 WHERE published!=0''')
+                ledger.execute('INSERT OR REPLACE INTO metadata VALUES (?,?)', ('public_result_scope',scope))
+    return lib
 
 
 def sync():
@@ -284,10 +302,11 @@ def sync():
     # Retain computed graph revisions too; a future rebuild may change the displayed atlas.
     snapshots=Path(D._DATA_DIR)/'snapshots'
     if os.environ.get('AI2050_DIST_ALLOW_SYNTHETIC')!='1':
-        saved=lib.scan(snapshots,extra_paths=[snapshots/(name+'.json') for name in ('atlas','lang_atlas','coverage','scoreboard')],source_prefix='snapshot:',kind='derived_snapshot')
+        saved=lib.scan(snapshots,extra_paths=[snapshots/(name+'.json') for name in ('atlas','lang_atlas','coverage','scoreboard')],
+                       source_prefix='snapshot:',kind='derived_snapshot',public_scope=D.public_cache_scope())
         result['new_revisions']+=saved['new_revisions'];result['errors']+=saved['errors']
     # Uploads are already immutable in the authoritative center CAS; retain their metadata and pointer.
-    rows=D._db().execute('''SELECT r.sha,r.tm_id,r.model_id,r.model_rev,r.kind,r.summary_json,r.design_sha,
+    rows=D.public_db().execute('''SELECT r.sha,r.tm_id,r.model_id,r.model_rev,r.kind,r.summary_json,r.design_sha,
         a.status AS audit_status,a.reviewer AS audit_reviewer,a.note AS audit_note,a.checks_json AS audit_checks,a.created_at AS audit_at
         FROM results r LEFT JOIN audits a ON r.sha=a.result_sha WHERE r.kind=?''',('real',)).fetchall()
     for row in rows:
@@ -315,7 +334,7 @@ def overview(model: str=''):
 
 @router.get('/progress')
 def progress():
-    D=services();db=D._db();templates={}
+    D=services();db=D.public_db();templates={}
     mapping={'KN':'知识网络','ENT':'知识网络','RS':'分析推理','SQ':'分析推理','TK':'分析推理','GR':'语法体系'}
     for tpl in db.execute('SELECT tm_id,design_sha,bundle_dir FROM templates'):
         if tpl['tm_id'].endswith('-P'):continue

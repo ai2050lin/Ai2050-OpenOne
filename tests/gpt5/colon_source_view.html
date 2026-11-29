@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>等幅来源与实际写入</title>
+<style>body{margin:1.4rem auto;padding:0 1rem;max-width:1100px;background:#121b24;color:#dbe7ef;font:16px/1.45 system-ui}h1{font-size:1.5rem}#fig{height:54vh}label{margin-right:.7rem}input,select{background:#253546;color:inherit;padding:.25rem;border:1px solid #617283;border-radius:4px}#status,#filemsg{color:#bccbd5}</style>
+<h1>冒号位置的等幅来源对照</h1><label>物名 <input id="search"></label><label>原题 <select id="item"></select></label><p id="prompt"></p><p id="status"></p>
+<label>视图 <select id="mode"><option value="words">实际第二词</option><option value="dose">共同目标与实际幅度</option><option value="cos">写入方向一致度</option><option value="write">残差坐标原值</option></select></label>
+<span id="tools" hidden><label>层 <input type="number" min="0" max="39" value="0" id="block"></label><label>向量 <select id="arm"></select></label><label>原场 <input type="file" accept=".npz" id="file"></label><span id="filemsg"></span></span><div id="fig"></div><p id="point">无</p>
+<script>/*PLOT*/</script><script>/*ZIP*/</script><script>
+const db=__DATA__,el=k=>document.getElementById(k),fig=el('fig');
+const arms=['native','noun','context','rotated','restore'],names=['正常','物名','相邻句式','旋转','恢复'],gates={matched:'幅度匹配',alignment:'方向一致',support:'非零剂量',parent:'同题词表',first:'原生首词',prefix:'较早位置',restore:'原值恢复',mask:'来源掩码',within:'自然幅度上限'};
+el('arm').replaceChildren(...db.labels.map((n,i)=>new Option(n,String(i))));
+let loaded=null,edit=0;
+const current=()=>db.rows.find(r=>r.case_id===el('item').value);
+function select(id){const f=el('search').value.toLowerCase().trim(),rr=db.rows.filter(r=>[r.case_id,r.sense,r.noun].some(x=>x.toLowerCase().includes(f)));el('item').replaceChildren(...rr.map(x=>new Option(x.noun+' · '+x.sense,x.case_id)));if(rr.some(x=>x.case_id===id))el('item').value=id;draw()}
+async function decode(){const r=current(),f=el('file').files[0];if(!f||!r?.fields)return;loaded=null;try{if(f.name!==r.fields)throw Error('选择 '+r.fields);const buf=await f.arrayBuffer();const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),x=>x.toString(16).padStart(2,'0')).join('');if(sha!==db.hashes[r.fields])throw Error('分片哈希不符');const arr=fflate.unzipSync(new Uint8Array(buf),{filter:z=>z.name==='write.npy'})['write.npy'];const dv=new DataView(arr.buffer,arr.byteOffset,arr.byteLength);const offset=arr[6]===1?10+dv.getUint16(8,true):12+dv.getUint32(8,true);loaded={name:f.name,dv,offset};el('filemsg').textContent=f.name}catch(e){el('filemsg').textContent=e.message}await draw()}
+async function draw(){
+ const ver=++edit,r=current(),m=el('mode').value,b=Math.max(0,Math.min(39,Number(el('block').value)||0)),a=Number(el('arm').value);
+ el('point').textContent='无';el('prompt').textContent=r?r.prompt:'无';el('tools').hidden=m!=='write'||!r?.metrics;
+ el('status').textContent=r?('首 token 为英文冒号 (25) · '+r.target_colour+' / '+r.rival_colour+' · '+(r.metrics?(r.eligible?'技术门通过':'未过门 · '+Object.keys(r.checks).filter(k=>!r.checks[k]).map(k=>gates[k]||k).join('、')):'无 · '+r.missing.join('、'))):'无';
+ let ps=[],x='',y='',z='';
+ if(r?.metrics){
+  if(m==='words'){x='操作';y='名次';z='全词表分数';arms.forEach((arm,i)=>{const v=r.metrics[arm];ps.push([i,1,v.winner,names[i]+' · '+JSON.stringify(v.word)+' · ID '+v.top],[i,2,v.runner_logit,names[i]+' · '+JSON.stringify(v.runner_word)+' · ID '+v.runner])})}
+  if(m==='dose'||m==='cos'){x='层';y='操作';z=m==='dose'?'写入位移 L2':'与来源方向的余弦';for(let l=0;l<40;l++){if(m==='dose')ps.push([l,0,r.tau[l],'冻结剂量']);(m==='dose'?r.doses:r.cos)[l].forEach((v,i)=>ps.push([l,i+1,v,names[i+1]]))}}
+  if(m==='write'){x='坐标';y='层';z='残差位移';if(loaded?.name===r.fields){el('filemsg').textContent=r.fields;for(let i=0;i<5120;i++){const idx=((r.row*40+b)*6+a)*5120+i;ps.push([i,b,loaded.dv.getFloat32(loaded.offset+idx*4,true),db.labels[a]])}}else if(!el('filemsg').textContent.includes('哈希'))el('filemsg').textContent='选择 '+r.fields}
+ }
+ if(ps.length){await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:ps.map(v=>v[0]),y:ps.map(v=>v[1]),z:ps.map(v=>v[2]),text:ps.map(v=>v[3]),customdata:ps,hovertemplate:'%{text}<br>原值 %{z}<extra></extra>',marker:{size:ps.length>300?2:4,color:ps.map(v=>v[2]),colorscale:'Viridis'}}],{paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{title:x,...(m==='words'?{tickvals:[0,1,2,3,4],ticktext:names}:{})},yaxis:{title:y,...(m==='dose'||m==='cos'?{tickvals:[0,1,2,3],ticktext:['冻结剂量',...names.slice(1,4)]}:{})},zaxis:{title:z}}},{displaylogo:false,responsive:true});if(ver!==edit)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>el('point').textContent=JSON.stringify(e.points[0].customdata))}
+ else{Plotly.purge(fig);fig.textContent='无'}
+ if(ver===edit)fig.dataset.ready=r?[r.case_id,m,b,a,loaded?.name??''].join('|'):'empty';
+}
+el('search').oninput=()=>select();el('item').onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(el('item').value));draw()};for(const id of ['mode','block','arm'])el(id).onchange=draw;el('file').onchange=decode;select(decodeURIComponent(location.hash.slice(1)));
+</script></html>

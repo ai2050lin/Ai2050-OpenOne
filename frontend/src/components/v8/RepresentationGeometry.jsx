@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import ConsoleHelp from './ConsoleHelp.jsx';
 import { request } from './MechanismTraceExplorer.jsx';
 import './representationGeometry.js';
 
@@ -30,8 +31,8 @@ export default function RepresentationGeometry({positions = [], read, layer, lay
   }, [reason, haveLayers, read, positions, layer, other]);
   const matrixLayer = matrixKey === 'rdmA' ? layer : other;
   return <section className="ow-mode-panel" aria-label="表征几何">
-    <div className="ow-section-head"><div><h3>表征几何 · CKA / RSA</h3>
-      <p>比较同一组位置在不同层中的相对关系。{source}</p></div>
+    <div className="ow-section-head"><h3 className="ow-console-heading">表征几何 · CKA / RSA
+      <ConsoleHelp label="表征几何说明">比较同一条输入中相同位置在不同层的相对关系。小样本下的高相似度需要用独立家族复核。{source&&<> 来源 {source}</>}</ConsoleHelp></h3>
       {haveLayers && <label>对照层 <select aria-label="表征几何对照层" value={other}
         onChange={event => (onReferenceChange || setLocalReference)(Number(event.target.value))}>
         {Array.from({length:layerCount}, (_, i) => <option key={i} value={i}>{layerLabel(i)}</option>)}
@@ -63,7 +64,6 @@ export default function RepresentationGeometry({positions = [], read, layer, lay
               {v?.toFixed(3) ?? '零向量'}</td>)}
           </tr>)}</tbody></table>
       </div>
-      <p className="v8-note">这些位置来自同一条输入或生成轨迹，仅描述该条记录。小样本下的高相似度需要用独立家族复核。</p>
       <details className="ow-provenance"><summary>计算口径与方法来源</summary>
         <p>线性 CKA 对两层的特征列分别按位置中心化，对所得 Gram 矩阵计算归一化内积。RSA 对两层余弦距离矩阵的全部上三角元素求 Spearman 秩相关，并列距离取平均秩。</p>
         <p>零向量的余弦距离缺失。中心化后没有变化时 CKA 未定义；距离缺失或距离秩恒定时 RSA 未定义。</p>

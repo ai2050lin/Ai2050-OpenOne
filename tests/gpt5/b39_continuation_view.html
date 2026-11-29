@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>末层干预后的物名续文</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1100px;margin:1.4rem auto;padding:0 1.1rem;font:16px/1.55 system-ui}select,input{background:#253646;color:inherit;border:1px solid #52687a;padding:.4rem;border-radius:4px;max-width:100%}label{display:inline-block;margin:.25rem .6rem .25rem 0}#fig{height:49vh}pre{white-space:pre-wrap;overflow-wrap:anywhere}#info,#point{color:#bdcbd7}h1{font-size:1.45rem}</style>
+<h1>只在首步改变 B39 后的物名续文</h1>
+<label>物名 <input id="search"></label><label>原题 <select id="case"></select></label><label>父实验与操作 <select id="arm"></select></label><label>观察内容 <select id="mode"><option value="words">逐 token 选词</option><option value="units">正常运行的 B39 单元</option></select></label>
+<p id="prompt"></p><pre id="answer"></pre><p id="info"></p><div id="fig"></div><pre id="point"></pre>
+<script>/*PLOT*/</script><script>
+const db=__DATA__, el=id=>document.getElementById(id), fig=el('fig');
+const boxes={native:'原32单元',overlap:'全幅分组',dose:'共同可达剂量'};
+const names={native:'原生',physical:'原值恢复',unit:'抑制本色组',unit_ctrl:'本色组等幅旋转',decoy:'等幅对照色组',shared:'共享组',gray_only:'仅入选灰组',green_only:'仅入选绿组',gray_full:'完整灰组',green_full:'完整绿组',rotate:'等幅旋转',control:'匹配单元',opposite:'等幅另一色组'};
+const states={affirmative:'明确报色',multiple_colours:'多个色词',qualified_or_negated:'有条件或否定',unresolved_statement:'句意待判',length_censored:'首句截断',no_colour:'首句无基本色'};
+function fill(select,items){select.replaceChildren(...items.map(([text,value])=>new Option(text,value)))}
+function drawCases(id){
+ const term=el('search').value.trim().toLowerCase(), rows=db.cases.filter(x=>[x.case_id,x.noun,x.sense].some(s=>s.toLowerCase().includes(term)));
+ fill(el('case'),rows.map(r=>[r.noun+' · 问法 '+(r.frame+1),r.case_id]));
+ if(id && rows.some(r=>r.case_id===id))el('case').value=id;
+ drawArms()
+}
+function drawArms(){
+ const q=db.cases.find(x=>x.case_id===el('case').value);
+ fill(el('arm'),q?[...Object.keys(q.arms).map(k=>[boxes[k.split('/')[0]]+' · '+k.split('/').slice(1).map(v=>names[v]||v).join(' / '),k]),...Object.keys(q.excluded).map(k=>['上游操作 · '+k,'excluded/'+k])]:[]);
+ if(q) el('arm').value='native/unit';
+ draw()
+}
+async function draw(){
+ const q=db.cases.find(x=>x.case_id===el('case').value), a=q?.arms[el('arm').value],branch=q?.branches[a?.branch], mode=el('mode').value,points=[];
+ el('prompt').textContent=q?.prompt||'无';el('answer').textContent=branch?.text||'无';el('point').textContent='无';
+ const upstream=q?.excluded[el('arm').value.replace('excluded/','')];
+ el('info').textContent=q?(branch?('首句判读 '+(branch.score.colour||states[branch.score.state])+' · '+(branch.ended?'已到 EOS':'32 token 截断')+' · 照片多数色 '+q.expected+' · 原动作剂量 '+(a.dose??'无')+' · 匹配条件 '+(a.matched?'通过':'未过')):(upstream?'原首 token '+upstream.id+'；此操作改变 B29 及后继缓存，逐词续文无。':a?.missing||'无')):'无';
+ if(branch?.reading)el('info').textContent+=' · 事后复读：'+branch.reading.note;
+ if(q && mode==='units'){for(const u of q.units){for(let j=0;j<3;j++)points.push([u[0],j,u[j+1],['G 门','U 值','A 乘积'][j]+' · 正常运行 B39 单元 '+u[0]])}}
+ if(q && mode==='words' && branch){const values=[[a.top,a.logit,a.runner,a.runner_logit],...branch.steps];values.forEach(([t,v,other,w],j)=>{points.push([j+1,0,v,db.tokens[t]+' · token '+t]);points.push([j+1,1,w,db.tokens[other]+' · token '+other])})}
+ if(points.length){await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:points.map(p=>p[0]),y:points.map(p=>p[1]),z:points.map(p=>p[2]),customdata:points,text:points.map(p=>p[3]),marker:{size:4,color:points.map(p=>p[1]),colorscale:'Viridis'},hovertemplate:'%{text}<br>原值 %{z}<extra></extra>'}],{paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{l:0,r:0,b:0,t:0},scene:{xaxis:{title:mode==='units'?'B39 单元编号':'生成步'},yaxis:{title:mode==='units'?'G / U / A':'首选 / 次选',tickvals:mode==='units'?[0,1,2]:[0,1],ticktext:mode==='units'?['G','U','A']:['首选','次选']},zaxis:{title:mode==='units'?'原生激活':'原始 logit'}}},{displaylogo:false,responsive:true});fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{el('point').textContent=JSON.stringify(e.points[0].customdata)})}
+ else{Plotly.purge(fig);fig.textContent='无'}
+ fig.dataset.ready=q?q.case_id+'|'+el('arm').value+'|'+mode:'empty'
+}
+el('search').oninput=()=>drawCases();el('case').onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(el('case').value));drawArms()};el('arm').onchange=draw;el('mode').onchange=draw;
+drawCases(decodeURIComponent(location.hash.slice(1)));
+</script></html>

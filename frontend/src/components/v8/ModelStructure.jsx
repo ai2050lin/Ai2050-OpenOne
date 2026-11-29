@@ -18,7 +18,8 @@ import MlpTailAtlas from './MlpTailAtlas.jsx';
 import Qwen14MlpAtlas from './Qwen14MlpAtlas.jsx';
 import NativeMlpAtlas from './NativeMlpAtlas.jsx';
 import MlpUnitNeighborhood, { collectMlpNeighbors, MLP_LINK_COLORS, useTailNeighborhood } from './MlpUnitNeighborhood.jsx';
-import { B35LayerResults, B35UnitFeatures, useB35Features, useB35Unit } from './B35RecursiveReport.jsx';
+import { B35LayerResults, B35UnitFeatures } from './B35RecursiveReport.jsx';
+import { useB35Features, useB35Unit } from './useB35RecursiveArchives.js';
 import { AttributionGraph, BasisCompare, HeadFeature, HeadInternals, InfoFlowMap, LayerList, MinimalPairs, RelationBoards } from './ClientGuide.jsx';
 import './core_kit.css';
 
@@ -273,7 +274,7 @@ function EmbeddingIndex({ total, index, coordinate, dimensions, values, maxAbs, 
   </div>;
 }
 
-export default function ModelStructure({ modelKey, onModel, view='graph', paramTab, onGraphMode, tm, onTm, historical, compact = false, detailOnly = false, workspaceSelection, onSelection, onSceneData, responseContent, mlpAtlasRun }) {
+export default function ModelStructure({ modelKey, onModel, view='graph', paramTab, onGraphMode, tm, onTm, historical, compact = false, detailOnly = false, workspaceSelection, onSelection, onSceneData, responseContent, mlpAtlasRun, embeddingInScene = false }) {
   const workspace = useWorkspaceCatalog();
   const source = {...workspace, data:workspace.catalog};
   const { snapshot, pmodel } = useResearchContext();
@@ -543,7 +544,7 @@ export default function ModelStructure({ modelKey, onModel, view='graph', paramT
       </ResearchDisclosure>}
     </section>;
   if (detailOnly) return <div className="aw-object-inspector" aria-label="统一对象详情">
-    {layer === 0 && module === 'embedding' && <EmbeddingIndex total={vocab} index={index} coordinate={coordinate} dimensions={model?.d_model || 0}
+    {!embeddingInScene && layer === 0 && module === 'embedding' && <EmbeddingIndex total={vocab} index={index} coordinate={coordinate} dimensions={model?.d_model || 0}
       values={pointValues} onToken={pickIndex} onCoordinate={i => change({ ...selected, coordinate: i })}/>}
     {objectDetail || <p className="v8-note">点击空间中的 Head、HiddenState 或 MLP 单元，查看它的参数、特征、证据与历史。</p>}
     {source.error && <p className="v8-note">{source.error}</p>}

@@ -7,7 +7,7 @@ const os = require('node:os');
 const {checkedDir} = require('../../frontend/electron/storagePolicy');
 const {chromium,_electron} = require(process.env.PLAYWRIGHT_CORE || 'C:/Users/Admin/.workbuddy/binaries/node/workspace/node_modules/playwright-core');
 
-const out = checkedDir(path.join(__dirname,'result/qwen14_full_mlp_3d'), 40*2**20, '普查 3D 验收');
+const out = checkedDir(process.env.AI2050_SCENE_QA_OUT || path.join(__dirname,'result/qwen14_full_mlp_3d'), 40*2**20, '普查 3D 验收');
 const scratch = checkedDir(path.join(__dirname,'../glm5_temp/qwen14_full_mlp_3d'), 160*2**20, '浏览器缓存');
 const source = 'http://127.0.0.1:5098';
 const snapshot = '1e970d119494affd09689ec3dd25aa30587dfcbb16d873b40fb917016fe2a2ce';
@@ -49,7 +49,8 @@ async function run() {
     const controls = page.getByRole('group',{name:'MLP 神经元普查'});
     const reportPanel = page.getByRole('region',{name:'Goodfire 神经元分析'});
     const heading = name=>reportPanel.getByRole('heading',{name:new RegExp(name)});
-    const raw = controls.getByLabel('普查神经元原值');
+    const results = page.getByRole('region',{name:'当前观察结果'});
+    const raw = results.getByLabel('普查神经元原值');
     const blocks = controls.getByLabel('普查模型块');
     const metric = controls.getByLabel('普查着色量');
     const scene = page.locator('.aw-canvas canvas').first();
@@ -63,12 +64,12 @@ async function run() {
     const image = await scene.evaluate(node=>node.toDataURL());
     assert.equal(Number(standard),0.13476703412881927);
     await metric.selectOption('mean');
-    await waitText(controls,'-0.010448965011164546');
+    await waitText(results,'-0.010448965011164546');
     await page.waitForFunction(initial=>document.querySelector('.aw-canvas canvas').toDataURL()!==initial,image);
     report.checks.push('B18–B39 目录覆盖全部 22 块，3D 图面与 B23 均值、标准差切换同步');
     await reportPanel.getByRole('button',{name:'在 3D 显示此位置'}).first().click();
-    await waitText(controls,'0.58984375');
-    assert.match(await controls.innerText(),/wikipedia-zh:18501.*945/);
+    await waitText(results,'0.58984375');
+    assert.match(await results.innerText(),/wikipedia-zh:18501.*945/);
     const suffix=executable?'-desktop':'';
     await page.getByRole('region',{name:'模型运行 3D 场景'}).screenshot({path:path.join(out,'b23-field'+suffix+'.png')});
     await reportPanel.screenshot({path:path.join(out,'b23-report'+suffix+'.png')});
@@ -104,8 +105,8 @@ async function run() {
     await waitText(controls,'17,408 个单元');
     report.checks.push('全屏原生网格与报告共用 B39/U17407，返回同一 3D 对象');
     await openUnit(17,0);
-    await controls.getByText('当前模型块没有可读取的 MLP 普查。',{exact:true}).waitFor();
-    assert.equal(await controls.getByLabel('普查神经元原值').count(),0);
+    await results.getByText('当前模型块没有可读取的 MLP 普查。',{exact:true}).waitFor();
+    assert.equal(await raw.count(),0);
     assert.deepEqual(report.errors,[]);
     report.checks.push('B17 显示无档案且没有借用其他层的数值');
     report.passed=true;

@@ -1,0 +1,51 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>花名与末层选词</title><style>/*STYLE*/</style>
+<h1>花名与末层选词</h1>
+<label>物名或题号 <input type="search" id="query"></label>
+<label>物种对与问法 <select id="pair"></select></label>
+<label>残差预测 <select id="method"><option value="own">同物对</option><option value="peer">另一属</option><option value="anchor">沿用左端净写入</option><option value="pre">仅右端写入前</option></select></label>
+<canvas id="plot" width="980" height="340" aria-label="B39 实测残差与预测"></canvas><small id="axes"></small>
+<p><label>残差坐标 <input id="unit" type="number" min="0" max="5119" value="0"></label></p>
+<dl><dt>左、右端实测写入前 / 写入后</dt><dd id="native"></dd><dt>右端预测块输出</dt><dd id="value"></dd>
+<dt>预测首词与并列、原首词概率与排名、全词表 KL</dt><dd id="metric"></dd>
+<dt>实际原答 / 外部参照</dt><dd id="answers"></dd><dt>原始提问</dt><dd id="prompts"></dd><dt>物名与答前位置 / token ID</dt><dd id="tokens"></dd>
+<dt>适用范围</dt><dd id="scope"></dd><dt>供体题号</dt><dd id="donors"></dd></dl><script>
+const rows=/*ROWS*/,qs=/*QS*/,native=/*NATIVE*/,forecasts=/*FORECASTS*/,words=/*WORDS*/,arms=['own','peer','anchor','pre'];
+const el=k=>document.getElementById(k),sel=el('pair'),method=el('method'),unit=el('unit'),plot=el('plot'),ctx=plot.getContext('2d');
+let current=null,arr=null,proj=null,points=[],seq=0,drag=null,angle=.47,tilt=.23;
+async function field(s){
+ const bytes=Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const b=new Uint16Array(raw),u=new Uint32Array(b.length);for(let i=0;i<b.length;i++)u[i]=b[i]<<16;return new Float32Array(u.buffer)
+}
+function draw(){
+ const j=unit.valueAsNumber,ok=arr&&j>=0&&j<5120&&Number.isInteger(j),m=arms.indexOf(method.value),r=current?.scores?.[method.value];
+ el('native').textContent=ok?arr.map(v=>v[j]+' / '+v[5120+j]).join('，'):'无';
+ el('value').textContent=ok&&proj?String(proj[5120*m+j]):'无';
+ el('metric').textContent=r?r.top_ids.map(k=>words[k]+' ['+k+']').join('，')+' | '+r.probability+' | '+r.rank+' | '+r.kl:'无';
+ el('donors').textContent=current?.donors?.[method.value]?.flat().join('，')||'无';
+ ctx.clearRect(0,0,980,340);points=[];if(!arr)return;
+ const t=arr[1].subarray(5120),v=proj?proj.subarray(m*5120,(m+1)*5120):arr[1].subarray(0,5120);
+ const scale=Math.max(1e-12,...t.map(Math.abs),...v.map(Math.abs));
+ for(let i=0;i<5120;i++){const x=i/2559.5-1,y=t[i]/scale,z=v[i]/scale,px=490+330*(x*Math.cos(angle)+z*Math.sin(angle)),
+ py=170-130*(y*Math.cos(tilt)-(-x*Math.sin(angle)+z*Math.cos(angle))*Math.sin(tilt));points.push([px,py]);
+ ctx.fillStyle=y*z<0?'#bd8e96':'#77c3c4';ctx.fillRect(px,py,1.5,1.5)}
+ if(points[j]){ctx.strokeStyle='#ffce77';ctx.beginPath();ctx.arc(...points[j],6,0,2*Math.PI);ctx.stroke()}
+}
+async function show(){
+ const ticket=++seq;current=sel.value===''?null:rows[Number(sel.value)];arr=proj=null;
+ const r=current,ends=r?r.ids.map(k=>qs[k]):[];method.disabled=!r?.scores;
+ el('answers').textContent=r?ends.map(q=>q.output+' ('+q.first_token_id+') / '+q.expected).join('\n'):'无';
+ el('prompts').textContent=r?ends.map(q=>q.prompt).join('\n'):'无';
+ el('tokens').textContent=r?ends.map(q=>q.positions.map(i=>i+' / '+q.input_ids[i]).join('，')).join('\n'):'无';
+ el('axes').textContent=r?'坐标编号 × 右端实测块输出 × '+(r.scores?'预测块输出':'实测写入前残差')+'。两条数值轴使用相同尺度。':'';
+ el('scope').textContent=!r?'无':r.scores?'已知右端写入前残差。参考词表由实测块输出回放。'+(ends[1].eligible?'本题首词及归档分数核对通过。':'本题数值门未过。'):(r.stage==='discovery'?'发现家族，无留出评分。':'供体问法，无留出评分。');
+ draw();if(!r)return;
+ const [a,p]=await Promise.all([Promise.all(r.ids.map(k=>field(native[k]))),r.scores?field(forecasts[r.id]):null]);
+ if(seq===ticket){arr=a;proj=p;draw()}
+}
+function filter(){const s=el('query').value.trim().toLowerCase();sel.replaceChildren();rows.forEach((r,i)=>{
+ if(!s||[r.id,...r.names,...r.ids].some(k=>k.toLowerCase().includes(s)))sel.add(new Option(r.names.join(' ↔ ')+' · F'+(r.frame+1),i))});show()}
+el('query').oninput=filter;sel.onchange=show;method.onchange=unit.oninput=draw;
+/*EVENTS*/
+el('query').value=decodeURIComponent(location.hash.slice(1));filter()
+</script></html>

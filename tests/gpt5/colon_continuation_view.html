@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><title>物名回读与自然续答</title>
+<style>body{background:#101823;color:#e0e9ee;font:15px system-ui;max-width:1200px;margin:20px auto}header,section{margin:14px 0}label{display:inline-block;margin:4px 14px 4px 0}select,input,button{background:#1d2b3b;color:#e2eaf1;padding:5px;border:1px solid #506575}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#182432;padding:10px}#fig{height:53vh}small{color:#a4b4c2}</style>
+<h1>物名回读与自然续答</h1>
+<header><label>物名 <input id="search" type="search"></label><label>原题 <select id="item"></select></label><label>条件 <select id="arm"><option value="native">自然续答</option><option value="noun">冒号处遮住物名</option><option value="rotated">同位等幅旋转</option></select></label></header>
+<pre id="prompt"></pre><details><summary>原题 token ID 与冒号</summary><pre id="prefix"></pre></details><div id="status"></div><pre id="answer"></pre>
+<section><label>回放 <select id="mode"><option value="words">逐词读出</option><option value="kv">冒号位置 K/V 原值</option></select></label>
+<span id="kvControls"><label>层 B<input id="block" type="number" min="0" max="39" value="23"></label><label>字段 <select id="field"><option value="0">K</option><option value="1">V</option></select></label><label>本题分片 <input type="file" id="file" accept=".npz"></label></span><small id="msg"></small></section>
+<div id="fig"></div><pre id="point">无</pre><script>/*PLOT*/</script><script>/*ZIP*/</script>
+<script>
+const db=__DATA__,names=['native','noun','rotated'],el=id=>document.getElementById(id);
+const current=()=>db.rows.find(x=>x.case_id===el('item').value);
+let loaded=null,version=0;
+const colors={native:'#69cdb8',noun:'#f4ab70',rotated:'#83b4ff'};
+const fbuf=new DataView(new ArrayBuffer(4));
+function bf(word){fbuf.setUint32(0,word*65536,true);return fbuf.getFloat32(0,true)}
+async function upload(){
+ const r=current(),f=el('file').files[0];if(!r||!f)return;loaded=null;
+ if(f.name!==r.kv_file){await draw();el('msg').textContent='请选择 '+r.kv_file;return}
+ const buf=await f.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==db.hashes[f.name]){await draw();el('msg').textContent='文件摘要不匹配';return}
+ const v=fflate.unzipSync(new Uint8Array(buf),{filter:z=>z.name==='kv.npy'})['kv.npy'];
+ const dv=new DataView(v.buffer,v.byteOffset,v.byteLength),off=v[6]===1?10+dv.getUint16(8,true):12+dv.getUint32(8,true);
+ loaded={name:f.name,dv,off};await draw()
+}
+function emptyFig(text,key){const f=el('fig');Plotly.purge(f);f.replaceChildren();f.textContent=text;f.dataset.ready=key}
+async function draw(){
+ const serial=++version,r=current(),f=el('fig'),mode=el('mode').value,a=el('arm').value;
+ const b=Math.max(0,Math.min(39,Number(el('block').value)||0)),field=Number(el('field').value),ai=names.indexOf(a);
+ el('kvControls').hidden=mode!=='kv';el('point').textContent='无';el('msg').textContent='';
+ if(!r){for(const k of ['prompt','prefix','answer','status'])el(k).textContent='无';emptyFig('无','empty');return}
+ const t=r.arms?.[a];el('prompt').textContent=r.prompt;el('prefix').textContent=JSON.stringify([...r.input_ids,r.first]);
+ if(!t){el('answer').textContent='无';el('status').textContent=r.missing.join('，');emptyFig('无',r.case_id+'|missing');return}
+ el('answer').textContent=t.raw;
+ el('status').textContent='冒号 ID 25 · '+r.sense+' · '+r.split+' · '+t.ids.length+' 步 · '+(t.eos?'EOS':'未到 EOS')+' · 首句 '+t.score.state+' · 首个明确颜色 '+(t.score.colour||'无')+(t.first_colour_step?'（第 '+t.first_colour_step+' 步）':'');
+ const x=[],y=[],z=[],customdata=[];let axes,key;
+ if(mode==='words'){
+  axes=['冒号后的步数','名次','logit'];
+  for(let j=0;j<t.trace.length;j++)for(let rank=0;rank<2;rank++){const u=t.trace[j],id=u[rank*2],v=u[rank*2+1];x.push(j+1);y.push(rank+1);z.push(v);customdata.push([j+1,rank+1,v,id,rank===0?t.pieces[j]:''])}
+  key=[r.case_id,mode,a].join('|')
+ }else{
+  el('msg').textContent=r.kv_file;
+  if(loaded?.name!==r.kv_file){emptyFig('请选择该题原值分片 '+r.kv_file,[r.case_id,'needs-file',a].join('|'));return}
+  axes=['KV 头（0–7）','通道（0–127）','BF16 原值'];
+  for(let h=0;h<8;h++)for(let c=0;c<128;c++){const index=(((((r.row*40+b)*3+ai)*2+field)*8+h)*128+c),v=bf(loaded.dv.getUint16(loaded.off+index*2,true));x.push(h);y.push(c);z.push(v);customdata.push([h,c,v,b,field?'V':'K',a])}
+  key=[r.case_id,mode,a,b,field,r.kv_file].join('|')
+ }
+ f.dataset.ready='';if(!f.data)f.replaceChildren();
+ const trace={type:'scatter3d',mode:'markers',x,y,z,customdata,marker:{size:mode==='words'?4:2.5,color:mode==='words'?colors[a]:z,colorscale:'RdBu'},hovertemplate:'%{customdata}<extra></extra>'};
+ await Plotly.react(f,[trace],{margin:{l:0,r:0,t:0,b:0},paper_bgcolor:'#101823',font:{color:'#bccdda'},scene:{xaxis:{title:axes[0]},yaxis:{title:axes[1]},zaxis:{title:axes[2]}},uirevision:mode},{responsive:true,displaylogo:false});
+ if(serial!==version)return;f.removeAllListeners('plotly_click');f.on('plotly_click',e=>el('point').textContent=JSON.stringify(e.points[0].customdata));f.dataset.ready=key
+}
+function populate(){
+ const query=el('search').value.trim().toLowerCase();const prev=el('item').value||decodeURIComponent(location.hash.slice(1));
+ const rr=db.rows.filter(r=>[r.noun,r.sense,r.case_id].some(k=>k.toLowerCase().includes(query)));
+ el('item').replaceChildren(...rr.map(r=>new Option(r.noun+' · '+r.case_id,r.case_id)));
+ if(rr.some(r=>r.case_id===prev))el('item').value=prev;draw()
+}
+el('search').oninput=populate;for(const k of ['item','mode','arm','block','field'])el(k).onchange=draw;el('file').onchange=upload;populate()
+</script></html>

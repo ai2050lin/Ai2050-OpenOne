@@ -116,6 +116,7 @@ function SubNav({ items, value, onChange, label, onHelp, extra, tabs = false }) 
 function WorkbenchContent() {
   const cfg = useApi('/api/platform/config');
   const localTools = Boolean(cfg.data?.local_tools);
+  const localAtlas = cfg.data?.local_mlp_atlas === true;
   const [st, setSt] = useState(readState);
   const latestState=useRef(st);latestState.current=st;
   const [helpOpen, setHelpOpen] = useState(false);
@@ -143,6 +144,7 @@ function WorkbenchContent() {
   const stationGroup=['plan','catalog'].includes(station)?station:'execution';
   const dsOn = dsBound(lens, { view, gview:st.gview });
   const smode = spaceMode(view, st.gview);
+  const modelWorkbench = lens==='spatial'&&smode==='assoc';
 
   useEffect(() => { writeState({ ...st, lens, station, view, rtab, pstep, csec }); }, [st, lens, station, view, rtab, pstep, csec]);
   const lensLabel = lenses.find(l => l.id === lens)?.label || '';
@@ -167,11 +169,13 @@ function WorkbenchContent() {
       <header className="wb-top">
         <a className="wb-brand" href={window.location.protocol === 'file:' ? window.location.pathname : '/'}><span className="op-logo" aria-hidden="true">A2</span><span><b>研究工作台</b><small>返回首页</small></span></a>
         <div className="wb-top-right">
-          <button type="button" className="fw-tbtn" onClick={()=>go('plan',null,null,{run:''})}>贡献算力</button>
-          <button type="button" className="fw-tbtn" onClick={()=>set({importing:true})}>数据与同步</button>
+          {localAtlas ? <span>本机只读档案</span> : <>
+            <button type="button" className="fw-tbtn" onClick={()=>go('plan',null,null,{run:''})}>贡献算力</button>
+            <button type="button" className="fw-tbtn" onClick={()=>set({importing:true})}>数据与同步</button>
+          </>}
           {cfg.data?.sandbox_synthetic && <span className="op-sandbox">合成·沙盒</span>}
           <span className="wb-center wb-pro" title="当前连接的中心服务">{API_BASE || window.location.origin}</span>
-          <AccountMenu />
+          {!localAtlas&&<AccountMenu />}
         </div>
       </header>
       {cfg.error && <div className="op-banner" role="alert">连不上中心服务：{cfg.error}</div>}
@@ -204,10 +208,10 @@ function WorkbenchContent() {
           {/* 配置的分段与其它界面用同一条子导航：连接 / 账号与节点 / 模型与 AI / 平台 */}
           {lens === 'config' && <SubNav items={CFG_SECTIONS} value={csec} onChange={v => set({ csec: v })} label="配置分段" onHelp={() => setHelpOpen(true)} />}
           {/* 图谱覆盖在摘要旁选模型，在数据集实测里选题库；空间继续使用全局维度条。 */}
-          {!(lens==='process'&&station==='plan') && (context.run || context.trace || context.context_trace || (context.snapshot && (lens !== 'route' || !['overview','lang'].includes(rtab)))) && <div className="wb-research-context wb-pro" aria-label="当前研究上下文"><span>研究：{context.run||'未绑定实验'}</span>{context.snapshot&&<span title={context.snapshot}>来源快照 {context.snapshot.slice(0,16)} · 页面内核验</span>}{(context.trace||context.context_trace)&&view!=='live'&&<button type="button" className="v6-linkbtn" onClick={()=>set({lens:'spatial',view:'live'})}>回到来源样本</button>}</div>}
+          {!modelWorkbench && !(lens==='process'&&station==='plan') && (context.run || context.trace || context.context_trace || (context.snapshot && (lens !== 'route' || !['overview','lang'].includes(rtab)))) && <div className="wb-research-context wb-pro" aria-label="当前研究上下文"><span>研究：{context.run||'未绑定实验'}</span>{context.snapshot&&<span title={context.snapshot}>来源快照 {context.snapshot.slice(0,16)} · 页面内核验</span>}{(context.trace||context.context_trace)&&view!=='live'&&<button type="button" className="v6-linkbtn" onClick={()=>set({lens:'spatial',view:'live'})}>回到来源样本</button>}</div>}
           <main className="wb-main" aria-label={lensLabel}>
             <div className="wb-content">
-            <MainlineStatus/>
+            {!modelWorkbench&&<MainlineStatus/>}
             {lens==='config'&&<PageHead visible title={CFG_SECTIONS.find(s=>s.id===csec)?.label || (csec==='platform'?'平台信息':'高级工具')} />}
             {lens==='process'&&stationGroup==='execution'&&station!=='execution'&&<button className="fw-tbtn" type="button" onClick={()=>go('execution')}>返回实验与队列</button>}
             <Suspense fallback={<Empty>加载中…</Empty>}>

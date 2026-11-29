@@ -13,6 +13,7 @@ release/ 下已有同版本的包时拒绝覆盖。
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import io
 import json
@@ -34,6 +35,11 @@ INCLUDE = [
     'VERSION', 'LICENSE', 'NOTICE', 'README.md', '.github/CONTRIBUTING.md',
     'deploy/center_app.py', 'deploy/lang_map_service.py', 'deploy/distributed_service.py', 'deploy/census_service.py', 'deploy/data_admin_service.py', 'deploy/platform_service.py',
     'deploy/node_agent.py', 'deploy/node_service.py', 'deploy/admin_tool.py', 'deploy/reset_password.py', 'deploy/import_center_data.py', 'deploy/snapshot_worker.py', 'deploy/datapack.py', 'deploy/dist_templates_seed.py', 'deploy/dist_runner_tm.py',
+    # 研究集群参与层（直播 /live、接入说明 /join.md、解释检验器、规划席位）。Registry 的 project.json / hypotheses.json
+    # 仍不随包：是否公开当前研究状态是研究者的决定（ai2050_research_os/README.md §11.6）。
+    'deploy/fleet_service.py', 'deploy/fleet_checker.py', 'deploy/fleet_evidence.py', 'deploy/fleet_planner.py',
+    'deploy/fleet_live.html', 'deploy/fleet_replay.html', 'deploy/README_FLEET.md',
+    'tests/glm5/test_fleet_service.py',
     'deploy/install_center.sh', 'deploy/upgrade_center.sh', 'deploy/ai2050-center.service', 'deploy/nginx-ai2050-center.conf',
     'deploy/recover_center_lang_map.sh', 'deploy/README_CENTER_LANG_MAP_RECOVERY.md',
     'ai2050_research_os/registry/contracts.json', 'ai2050_research_os/registry/puzzles.json',
@@ -42,6 +48,9 @@ INCLUDE = [
     'deploy/research_pack_stream.py', 'deploy/research_ingest_bundle.py', 'deploy/mlp_tail_pack.py', 'deploy/qwen14_mlp_pack.py', 'deploy/README_MLP_TAIL.md',
     'deploy/test_archive_service.py', 'deploy/test_archive_client.py', 'deploy/README_TEST_ARCHIVE.md',
     'deploy/test_record_catalog.py', 'deploy/test_record_history.json', 'deploy/workspace_service.py', 'deploy/workspace_evidence.py',
+    # workspace_service.py 顶部无条件引用下面两个模块：漏掉它们，中心在服务器上启动即 ModuleNotFoundError
+    # （2026-11-28 的 1.0.49 事故）。改动本清单后必须跑 tests/glm5/test_center_release_package.py。
+    'deploy/workspace_color_replay.py', 'deploy/workspace_study_replay.py',
     'AGENTS.md',
     'tests/glm5/run_routine_test.py',
     'server/__init__.py', 'server/neuron_census_service.py', 'server/rule_ledger_service.py', 'data/rules/ledger.json',
@@ -83,6 +92,70 @@ def files(with_questions: bool = False, frontend_dir: Path | None = None) -> lis
     if missing:
         raise SystemExit(f'缺少文件：{missing}')
     return out
+
+
+PACKAGED_PACKAGES = ('deploy', 'server', 'scripts', 'shared', 'ai2050_research_os')
+# 有意不随包的模块：公开中心不加载 GPU 模型，也不带本机权重工具。新增条目必须写清引用位置和理由。
+INTENTIONAL_NOT_SHIPPED = {
+    'server.mechanism_trace_service': 'center_app.py 只在 AI2050_LOCAL_TOOLS 开启且文件存在时加载（本机权重工具）',
+    'server.ai_rnd_service': 'distributed_service.py 懒加载并 try/except：独立部署的中心没有 AI 研发模块',
+    'server.live_analysis_service': '只有 scripts/build_circuit_pack.py（需加载模型的本地脚本）引用',
+    'server.neuron_circuit_service': '只有 scripts/build_circuit_pack.py（需加载模型的本地脚本）引用',
+}
+
+
+def _module_exists(base: Path) -> bool:
+    return (base.parent / (base.name + '.py')).is_file() or (base / '__init__.py').is_file()
+
+
+def import_closure(paths, root: Path, source_root: Path | None = None) -> tuple[list[str], set[str]]:
+    """返回（包内 .py 引用、却不随包的模块清单, 本次确实被引用到的有意排除项）。
+
+    root 是这些路径的根目录；source_root 是完整源码树（缺省即 root），用来区分「仓库里有但没进包」
+    和「包内 __init__ 导出的名字」。
+
+    2026-11-28 的 1.0.49：workspace_service.py 顶部无条件引用的 workspace_color_replay.py 不在清单里，
+    本机测试全部通过（它们用的是仓库目录），到服务器启动即 ModuleNotFoundError。这里在打包前就拦住。
+    tests/glm5/test_center_release_package.py 用同一函数检查打好的包。
+    """
+    shipped: set[str] = set()
+    for path in paths:
+        try:
+            rel = path.relative_to(root).as_posix()
+        except ValueError:                          # --frontend-dir 指向仓库之外：不是 Python 模块，跳过
+            continue
+        parts = rel.split('/')
+        if parts[0] in PACKAGED_PACKAGES and rel.endswith('.py'):
+            shipped.add(rel[:-3].replace('/', '.').removesuffix('.__init__'))
+    missing: dict[str, set[str]] = {}
+    intentional: dict[str, set[str]] = {}
+    source = source_root or root
+
+    def check(module: str, where: str) -> None:
+        if module.split('.', 1)[0] not in PACKAGED_PACKAGES or module in shipped:
+            return
+        if not _module_exists(source.joinpath(*module.split('.'))):
+            return                                   # 仓库里也没有：是包内 __init__ 导出的名字，不是模块
+        target = intentional if module in INTENTIONAL_NOT_SHIPPED else missing
+        target.setdefault(module, set()).add(where)
+
+    for path in paths:
+        try:
+            rel = path.relative_to(root).as_posix()
+        except ValueError:
+            continue
+        if not rel.endswith('.py') or rel.split('/', 1)[0] not in PACKAGED_PACKAGES:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'), filename=rel)):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    check(alias.name, rel)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                check(node.module, rel)
+                if node.module in PACKAGED_PACKAGES:
+                    for alias in node.names:         # from deploy import x
+                        check(f'{node.module}.{alias.name}', rel)
+    return ([f'{module}  ← {sorted(where)}' for module, where in sorted(missing.items())], set(intentional))
 
 
 class BoundedArchive(io.BytesIO):
@@ -146,6 +219,10 @@ def main() -> int:
         if (dist / 'index.html').stat().st_mtime < newest_src:
             raise SystemExit('frontend/dist 比源码旧：先重新 vite build（或 --skip-frontend-check）')
     fl = files(with_questions=args.with_questions, frontend_dir=dist)
+    missing, _ = import_closure(fl, ROOT)
+    if missing:
+        raise SystemExit('包内模块引用了不随包的文件（服务器上会 ModuleNotFoundError）：\n  ' + '\n  '.join(missing)
+                         + '\n把它们加进 INCLUDE，或（确属有意不带）写进 INTENTIONAL_NOT_SHIPPED 并注明理由')
     name = f'ai2050-center-{PLATFORM_VERSION}'
     requested = Path(args.out) / f'{name}.tar.gz'
     if args.compress_in_memory_mib < 0:

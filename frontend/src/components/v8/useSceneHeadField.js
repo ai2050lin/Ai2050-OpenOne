@@ -3,7 +3,7 @@ import {useNative} from './MechanismTraceExplorer.jsx';
 import {readObservationArchive} from './nativeObservationArchive.js';
 import {unpackField} from './nativeTraceField.js';
 
-export function useSceneHeadField({enabled, trace, snapshot, block, position, width, count, bundle, sourceError}) {
+export function useSceneHeadField({enabled, trace, snapshot, block, position, width, count, bundle, sourceError, measure='head_z'}) {
   const traceId = trace?.run.id;
   const captured = trace?.run.readout?.includes(position);
   const path = enabled && !sourceError && traceId && captured && trace.base!=null
@@ -21,7 +21,7 @@ export function useSceneHeadField({enabled, trace, snapshot, block, position, wi
       if (!lookup.data) return {source, missing:'正在读取当前块的 Head 输出…'};
       field = unpackField(lookup.data,{traceId,snapshot,block,position,measure:'head_z',width,headCount:count,wholeHeads:true});
     } else if (bundle) {
-      const data = readObservationArchive({...bundle,block,measure:'head_z',head:0,
+      const data = readObservationArchive({...bundle,block,measure,head:0,
         headCount:count,headWidth:width,size:count*width,wholeHeads:true});
       ({source, missing, values:field, partialHead = null} = data);
     } else {
@@ -31,7 +31,8 @@ export function useSceneHeadField({enabled, trace, snapshot, block, position, wi
       return {source,missing:missing || '返回的轨迹身份、Head 维度或原生数值不符。'};
     const vectors = Array.from({length:count}, (_, head) => partialHead==null
       ? field.slice(head*width,(head+1)*width) : head===partialHead ? field : null);
-    const strengths = vectors.map(row => row ? Math.sqrt(row.reduce((sum,z)=>sum+z*z,0)/width) : null);
+    const strengths = vectors.map(row => row ? (measure==='head_attribution'?
+      row.reduce((sum,z)=>sum+z,0):Math.sqrt(row.reduce((sum,z)=>sum+z*z,0)/width)) : null);
     return {source,missing,vectors,strengths};
-  }, [enabled,traceId,snapshot,block,position,width,count,bundle,sourceError,captured,path,lookup.data,lookup.error]);
+  }, [enabled,traceId,snapshot,block,position,width,count,bundle,sourceError,measure,captured,path,lookup.data,lookup.error]);
 }

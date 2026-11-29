@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模型分析 · AI2050 静态评审</title>
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="../model-records-data.js"></script>
+  <script defer src="../explorer-system-field.js"></script>
+  <script defer src="../model-analysis-native-b23.js"></script>
+  <script defer src="../model-analysis-history-review-data.js"></script>
+  <script defer src="../model-analysis-study/excerpts.js"></script>
+  <script defer src="../model-research-desk/material.js"></script>
+  <script defer src="../model-research-desk/records.js"></script>
+  <script defer src="../model-research-desk/figures.js"></script>
+  <script defer src="../model-explorer-scene.js"></script>
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>AI2050</b><h1>模型分析</h1></div>
+    <nav class="modes" aria-label="分析模式">
+      <button data-mode="live" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>实时模式</button>
+      <button data-mode="archive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3z M5 9v11h14V9 M10 13h4"/></svg>测试记录</button>
+      <button data-mode="feature" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16 M6 15c8 0 11-3 11-9 M4 4h4 M15 5h4 M4 20h4"/></svg>特征分析</button>
+    </nav>
+    <div class="top-actions"><span class="offline">静态评审</span><label class="model">模型 <select id="model" aria-label="模型快照"></select></label></div>
+  </header>
+
+  <main>
+    <section class="spatial" id="spatial" aria-labelledby="scene-title">
+      <div class="viewport" id="viewport">
+        <canvas id="scene" tabindex="0" aria-label="三维模型层栈与局部单元"></canvas>
+        <div class="scene-heading">
+          <h2 id="scene-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"/></svg>三维观察空间</h2>
+          <p id="source"></p>
+          <div class="readout"><strong id="coord"></strong><span id="reading"></span></div>
+        </div>
+        <div class="scene-actions">
+          <button id="structure" type="button" aria-pressed="false">仅看结构</button>
+          <button id="fullscreen" type="button" aria-pressed="false">全屏</button>
+        </div>
+        <div id="legend" class="legend"></div>
+        <div class="camera" aria-label="相机操作"><span>拖动旋转 · 滚轮缩放</span><button data-zoom="1.16" aria-label="放大">＋</button><button data-zoom="0.862" aria-label="缩小">−</button><button id="reset" title="复位视角" aria-label="复位视角">↺</button></div>
+        <section id="overlay" class="overlay" aria-label="二维分析" hidden>
+          <header><strong id="plot-title"></strong><button id="close-plot" aria-label="关闭二维分析">×</button></header>
+          <canvas id="plot" tabindex="0" aria-label="二维数据图"></canvas>
+          <p id="plot-caption"></p>
+        </section>
+      </div>
+
+      <form class="location" id="location" aria-label="三维位置与部件">
+        <label>层 <select id="layer" aria-label="层"></select></label>
+        <label>部件 <select id="kind" aria-label="部件"><option value="S">隐藏状态</option><option value="H">Head</option><option value="U">MLP</option></select></label>
+        <label>位置 <select id="site" aria-label="token 位置"></select></label>
+        <button id="head-overview" type="button" hidden>本层 Head 总览</button>
+        <div class="locator"><label for="address">原生地址</label><input id="address" aria-label="原生地址" placeholder="B36/U2429" spellcheck="false" required autocomplete="off"><button type="submit">定位</button></div>
+        <span id="loc-error" role="status"></span>
+      </form>
+    </section>
+
+    <section class="dock" aria-label="分析控制台">
+      <nav class="tabs" aria-label="控制台任务">
+        <button data-tab="task" aria-pressed="true">运行与对照</button>
+        <button data-tab="object" aria-pressed="false">对象详情</button>
+        <button data-tab="plugin" aria-pressed="false">插件分析</button>
+        <button data-tab="evidence" aria-pressed="false">证据原文</button>
+      </nav>
+      <div id="panel" class="panel"></div>
+    </section>
+  </main>
+  <dialog id="plugin-manager" aria-labelledby="plugin-manager-title">
+    <form method="dialog"><header><h2 id="plugin-manager-title">管理插件</h2><button aria-label="关闭插件管理">×</button></header></form>
+    <p>四个常用插件常驻控制台。可添加分布统计，分析当前向量。</p>
+    <label><input id="extra" type="checkbox"> 分布统计</label>
+  </dialog>
+</body>
+</html>

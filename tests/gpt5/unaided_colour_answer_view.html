@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>颜色答题评分与原生轨迹</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1240px;margin:1rem auto;font:16px system-ui}select,input{background:#253646;color:inherit;border:1px solid #45586c;border-radius:4px;padding:.45rem}iframe{width:100%;height:78vh;border:0}p{line-height:1.6}code{white-space:pre-wrap}</style>
+<h1>颜色答题评分与原生轨迹</h1><label>物名 <input id="search"></label>
+<select id="item" aria-label="原题"></select><label>生成预算 <select id="cap"><option>32</option><option>8</option></select></label>
+<p id="summary"></p><code id="raw"></code><iframe id="field" title="原运行四位置 3D"></iframe>
+<script>const d=__DATA__,el=s=>document.getElementById(s),item=el('item'),field=el('field');
+const why={affirmative:'肯定回答',negated_or_contrasted:'含否定或对比',multiple_colours:'多种颜色',uncertain_or_conditional:'条件未定',qualified_part:'涉及部位',no_basic_colour:'未识别基本色',unresolved_statement:'未判定',truncated:'截断',noncolour_response:'非色回答',empty_or_colour:'空或含颜色词'};
+const form={bare:'纯色词',punctuation:'色词加标点',markup:'色词加格式',sentence:'肯定句',other:'其他'};
+function draw(){
+ if(item.selectedIndex<0){field.hidden=true;el('summary').textContent='无';el('raw').textContent='无';return}
+ const r=d.rows[Number(item.value)],b=r.budget[el('cap').value];el('raw').textContent=b.raw||'无';
+ el('summary').textContent=(b.eos?'已结束':'未结束')+'　原评分 '+b.original+'　新评分 '+(why[b.reason]||b.reason)+'　'+form[b.form]+(r.attribute==='color'?'　提取 '+(b.value||'无')+'　人类典型色 '+r.reference:'');
+ field.hidden=false;const link=d.native+'#'+encodeURIComponent(r.case_id);
+ if(field.getAttribute('src')!==link)field.setAttribute('src',link);
+}
+function filter(hash){const term=el('search').value.toLowerCase().trim();item.replaceChildren();
+ d.rows.forEach((r,i)=>{if(!term||r.noun.includes(term)||r.case_id===term)item.add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+r.attribute,i))});
+ if(hash){const i=d.rows.findIndex(r=>r.case_id===hash);if(i>=0)item.value=String(i)}draw()}
+item.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(d.rows[+item.value].case_id));draw()};
+el('cap').onchange=draw;el('search').oninput=()=>filter();window.onhashchange=()=>filter(decodeURIComponent(location.hash.slice(1)));
+filter(decodeURIComponent(location.hash.slice(1)));</script></html>

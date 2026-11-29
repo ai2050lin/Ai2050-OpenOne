@@ -16,6 +16,7 @@
 set -Eeuo pipefail
 
 SERVICE=${SERVICE:-ai2050-center}
+SERVICE=${SERVICE%.service}
 BACKUP_DIR=${BACKUP_DIR:-/root/ai2050-backups}
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-90}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -60,6 +61,7 @@ command -v curl >/dev/null || die "需要 curl"
 
 # ---------- 2. 当前部署 ----------
 step "当前部署（systemd: $SERVICE）"
+[[ "$SERVICE" =~ ^[a-zA-Z0-9_.@-]+$ && "$SERVICE" != -* ]] || die "systemd 服务名称无效"
 UNIT=$(systemctl show -p FragmentPath --value "$SERVICE")
 [ -n "$UNIT" ] && [ -f "$UNIT" ] || die "找不到 systemd 服务 $SERVICE（可用 SERVICE=<名称> 指定）"
 OLD_DIR=$(systemctl show -p WorkingDirectory --value "$SERVICE")
@@ -119,7 +121,7 @@ dst.close(); src.close()
 EOF
   ok "数据库 → $DB_BAK（$(du -h "$DB_BAK" | cut -f1)，完整性已检查）"
 fi
-for ARCHIVE_DB in research_library/library.sqlite3 research_library/test_archive/archive.sqlite3; do
+for ARCHIVE_DB in research_library/library.sqlite3 research_library/test_archive/archive.sqlite3 fleet.sqlite3; do
   if [ -f "$DATA_DIR/$ARCHIVE_DB" ]; then
     ARCHIVE_BAK="$BACKUP_DIR/$(echo "$ARCHIVE_DB" | tr '/' '_')-$OLD_VER-$TS.sqlite3"
     "$PY" - "$DATA_DIR/$ARCHIVE_DB" "$ARCHIVE_BAK" <<'EOF'
@@ -149,10 +151,24 @@ SRC="$STAGE/$NAME"
 [ -f "$SRC/deploy/center_app.py" ] || die "发布包内容不完整：缺 deploy/center_app.py"
 PKG_VER=$(tr -d '[:space:]' < "$SRC/VERSION" 2>/dev/null || true)      # 容忍 CRLF 与行尾空白
 [ "$PKG_VER" = "$NEW_VER" ] || die "发布包里的 VERSION 是 '$PKG_VER'，与文件名的 $NEW_VER 不符"
+required_contracts=$("$PY" -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1],encoding="utf-8")).get("required_runnable_contracts",{})))' "$SRC/RELEASE_MANIFEST.json") || die "无法读取发布包合同清单"
+
+FLEET_HOLD=/etc/systemd/system/$SERVICE.service.d/99-ai2050-fleet-release-hold.conf
+FLEET_HOLD_NEEDED=false
+FLEET_HOLD_CREATED=false
+if grep -Fq 'AI2050_FLEET_EXTERNAL_PARTICIPATION' "$SRC/deploy/fleet_service.py" 2>/dev/null; then
+  FLEET_HOLD_NEEDED=true
+  printf '[Service]\nUnsetEnvironment=AI2050_FLEET_EXTERNAL_PARTICIPATION\n' > "$STAGE/fleet-release-hold.conf"
+  if [ -e "$FLEET_HOLD" ] || [ -L "$FLEET_HOLD" ]; then
+    [ ! -L "$FLEET_HOLD" ] && cmp -s "$FLEET_HOLD" "$STAGE/fleet-release-hold.conf" || \
+      die "现有 $FLEET_HOLD 与本次关闭配置不一致，请人工核对"
+  fi
+fi
 
 rollback() {
   trap - ERR
   printf '\n\033[31m✗ %s，回退到 %s\033[0m\n' "$1" "$OLD_VER" >&2
+  if [ "$FLEET_HOLD_CREATED" = true ]; then rm -f -- "$FLEET_HOLD"; fi
   for f in "${UNIT_FILES[@]}"; do cp -p "$UNIT_BAK/$(echo "$f" | tr '/' '_')" "$f"; done
   if [ $LAYOUT = fixed ] && [ -d "$PROGRAM_BAK" ]; then
     rsync -a --checksum --delete "$PROGRAM_BAK/" "$OLD_DIR/"
@@ -208,20 +224,43 @@ fi
 
 # ---------- 5. 重启与检查 ----------
 step "重启"
+if [ "$FLEET_HOLD_NEEDED" = true ] && [ ! -e "$FLEET_HOLD" ]; then
+  mkdir -p "$(dirname "$FLEET_HOLD")"
+  FLEET_HOLD_CREATED=true
+  install -m 0644 "$STAGE/fleet-release-hold.conf" "$FLEET_HOLD"
+fi
 systemctl daemon-reload
 systemctl restart "$SERVICE" || rollback "重启失败"
 deadline=$((SECONDS + HEALTH_TIMEOUT))
 body=''
+healthy=false
 while [ $SECONDS -lt $deadline ]; do
   body=$(curl -fsS -m 5 "$HEALTH" 2>/dev/null || true)
-  [ -n "$body" ] && break
+  if [ -n "$body" ] && "$PY" -c 'import json,sys; sys.exit(json.load(sys.stdin).get("version") != sys.argv[1])' "$NEW_VER" <<<"$body" 2>/dev/null; then
+    healthy=true
+    break
+  fi
   systemctl is-failed -q "$SERVICE" && rollback "服务启动后退出"
   sleep 2
 done
 [ -n "$body" ] || rollback "${HEALTH_TIMEOUT} 秒内 $HEALTH 没有响应"
-grep -q "\"version\": *\"$NEW_VER\"" <<<"$body" || rollback "health 报告的版本不是 $NEW_VER：$body"
+[ "$healthy" = true ] || rollback "${HEALTH_TIMEOUT} 秒内 health 未报告版本 $NEW_VER：$body"
 grep -q '"data_dir_in_release": *false' <<<"$body" || warn "health 报告 data_dir_in_release 不是 false：$body"
 ok "$HEALTH → $NEW_VER"
+if [ "$FLEET_HOLD_NEEDED" = true ]; then
+  if ! curl -fsS -m 10 "http://127.0.0.1:$PORT/api/fleet/state" | \
+      "$PY" -c 'import json,sys; sys.exit(json.load(sys.stdin).get("external_participation") is not False)'; then
+    rollback "参与层状态无法确认关闭"
+  fi
+  ok "外部参与已关闭：$FLEET_HOLD"
+fi
+if [ "$required_contracts" != '{}' ]; then
+  if ! curl -fsS -m 15 "http://127.0.0.1:$PORT/api/research/work-units" | \
+      "$PY" -c 'import json,sys; expected=json.loads(sys.argv[1]); actual={r["contract_id"]:r["contract_sha256"] for r in json.load(sys.stdin)["runnable_contracts"]}; sys.exit(any(actual.get(k)!=v for k,v in expected.items()))' "$required_contracts"; then
+    rollback "运行中的中心未读回随包安装的规范合同"
+  fi
+  ok "运行中的中心已读回随包安装的规范合同"
+fi
 trap - ERR
 
 step "完成：$OLD_VER → $NEW_VER"

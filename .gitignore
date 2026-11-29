@@ -37,6 +37,10 @@ results/glm5_phase712_qkv_factor_atlas_audit/phase712_deepseek7b_qkv_factor_case
 /tests/glm5/result/
 /tests/glm5/result/**
 
+# GPT5 run outputs include sealed questions, raw fields and private archive receipts.
+# New artifacts go through the research archive. Previously curated files stay tracked.
+/tests/gpt5/result/
+
 # Client visualization artifacts are served by the backend from the local
 # research result store. Never bundle or recommit generated tensors/atlases.
 /frontend/public/vis_data/
@@ -147,6 +151,11 @@ node_modules
 /tests/gpt5_temp/**
 !tests/gpt5_temp/**/
 !tests/gpt5_temp/**/*.py
+# TemporaryDirectory copies and third-party packages may contain Python files too.
+/tests/gpt5_temp/tmp*/
+/tests/gpt5_temp/eggshell_reader/
+/tests/glm5_temp/pkg_*/
+/tests/glm5_temp/*/scratch/
 /tests/deepseek_temp/**
 !tests/deepseek_temp/**/
 !tests/deepseek_temp/**/*.py

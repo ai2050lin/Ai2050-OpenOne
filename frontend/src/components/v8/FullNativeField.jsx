@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {useNative} from './MechanismTraceExplorer.jsx';
 import {EXAMPLE_SITES} from './GraphWorkspaceEvidence.jsx';
 import {readObservationArchive} from './nativeObservationArchive.js';
@@ -14,23 +15,23 @@ const ffnMeasures = [
   ['mlp_activation','门控后的激活'], ['mlp_gate','Gate · 门控预激活'], ['mlp_value','Up · 值投影'],
 ];
 
-function FieldCanvas({identity,kind,size,values,selected,source,missing,measure,comparisons,headColumns,onPick}){
+function FieldCanvas({identity,kind,size,values,selected,source,missing,measure,comparisons,headColumns,onPick,resultsHost}){
   const host=useRef(null),view=useRef(null),pick=useRef(onPick);
   useEffect(()=>{pick.current=onPick;},[onPick]);
   useEffect(()=>{
-    view.current=globalThis.AI2050NativeField.create(host.current,{onPick:index=>pick.current?.(index)});
+    view.current=globalThis.AI2050NativeField.create(host.current,{resultsHost,onPick:index=>pick.current?.(index)});
     return ()=>{view.current?.destroy();view.current=null;};
-  },[]);
+  },[resultsHost]);
   useEffect(()=>{
     view.current.update({identity,kind,size,values,selected,source,missing,measure,comparisons,headColumns,
       vectorLabel:headColumns?'整层 Head · 行为 H，列为 D':undefined});
-  },[identity,kind,size,values,selected,source,missing,measure,comparisons,headColumns]);
+  },[identity,kind,size,values,selected,source,missing,measure,comparisons,headColumns,resultsHost]);
   return <div ref={host}/>;
 }
 
 export default function FullNativeField({kind,model,snapshot,block,head,unit,ffnSize,headWidth,headCount,
     kvHeadCount,example,site=0,sample,trace,position,mlpOk,sourceError,bundled,atlas,
-    channel=0,onPick,onChannel,onHead}) {
+    channel=0,onPick,onChannel,onHead,resultsHost}) {
   const [hMeasure,setHeadMeasure]=useState('head_z');
   const [fMeasure,setFfnMeasure]=useState('mlp_activation');
   const [headScope,setHeadScope]=useState('head');
@@ -55,7 +56,7 @@ export default function FullNativeField({kind,model,snapshot,block,head,unit,ffn
   const archiveText=bundleData?.text||selectedRow?.text;
   const headChannel=channel>=0&&channel<headWidth?channel:0;
   const selected=wholeHeads?head*headWidth+headChannel:isHead?headChannel:unit;
-  let source=model+' · B'+block+(isHead&&!wholeHeads?'/H'+head:''),missing='',values=null,contextKey='',comparisons=null;
+  let source=model+' · B'+block+(isHead&&!wholeHeads?'/H'+head:''),missing='',values=null,contextKey='',comparisons=null,sparse=false;
   let archiveSha=null,partialHead=null;
   if(!haveObject){
     missing=haveBlock?'当前快照缺少可验证的对象编号或原生维度。':'嵌入层没有注意力头或 FFN 中间单元。';
@@ -72,6 +73,7 @@ export default function FullNativeField({kind,model,snapshot,block,head,unit,ffn
     source+=' · '+field.source;
     missing=field.missing||'';
     values=field.values||null;
+    sparse=field.sparse===true;
     if(wholeHeads&&values&&field.partialHead!=null){
       partialHead=new Float32Array(size).fill(NaN);
       partialHead.set(values,field.partialHead*headWidth);
@@ -111,7 +113,7 @@ export default function FullNativeField({kind,model,snapshot,block,head,unit,ffn
   }else if(example)missing=`该记录只发布 B${example.block} 的 FFN 激活，未采集当前对象。`;
   else missing=isHead?'当前快照与位置缺少所选 Head 的原场。请选择随包归档或包含模块读出的轨迹。':
     '当前快照与位置缺少所选块的 FFN 原场。请选择随包归档或包含模块读出的轨迹。';
-  if(values && (values.length!==size || !values.every(Number.isFinite))){
+  if(values && (values.length!==size || (!sparse&&!values.every(Number.isFinite)))){
     values=null;comparisons=null;missing='归档向量含非有限值，或长度与原生维度不一致。';
   }
   const name=choices.find(x=>x[0]===measure)[1];
@@ -124,17 +126,17 @@ export default function FullNativeField({kind,model,snapshot,block,head,unit,ffn
       {choices.map(([id,title])=><option key={id} value={id}>{title}</option>)}
     </select></label>}
     {haveObject?<FieldCanvas identity={[snapshot,contextKey,kind,block,wholeHeads?'layer':isHead?head:'ffn',measure].join(':')}
-      kind={kind} size={size} values={partialHead||values} selected={selected} source={source} missing={missing} measure={name}
+      kind={kind} size={size} values={partialHead||values} selected={selected} source={source} missing={missing} measure={name} resultsHost={resultsHost}
       comparisons={comparisons} headColumns={wholeHeads?headWidth:null}
       onPick={index=>{if(wholeHeads){onHead?.(Math.floor(index/headWidth));onChannel?.(index%headWidth);}
         else if(isHead)onChannel?.(index);else onPick?.(index);}}/>:
       <p role="status">{missing}</p>}
-    {archiveSha&&(values||partialHead)&&<details><summary>核对原始归档</summary>
+    {resultsHost&&archiveSha&&(values||partialHead)&&createPortal(<details><summary>核对原始归档</summary>
       {bundleData.manifestSha256&&<p>BF16 原始位型 · 清单 SHA-256 <code>{bundleData.manifestSha256}</code></p>}
       {bundleData.receiptSha256&&<p>中心技术归档回执 SHA-256 <code>{bundleData.receiptSha256}</code></p>}
       <p>原始数组或块 SHA-256 <code>{archiveSha}</code></p>
       {bundled.data.trace&&<p>轨迹 <code>{bundled.data.trace}</code></p>}
       {archiveText&&<p>{archiveText}</p>}
-    </details>}
+    </details>,resultsHost)}
   </section>;
 }

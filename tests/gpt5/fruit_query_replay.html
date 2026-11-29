@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>真实品系 · 颜色来源</title>
+<style>body{font:16px system-ui;color:#203245;max-width:1200px;padding:0 1rem;margin:1rem auto}label{display:inline-block;margin-right:.8rem}input,select{padding:.35rem;max-width:95vw}#plot{height:52vh}pre{white-space:pre-wrap;overflow-wrap:anywhere}#problem{max-width:100%}</style>
+<h1>换一个品系，模型从哪一行读颜色？</h1>
+<label>品系或试验 <input id="search" type="search"></label><label>原题 <select id="problem"></select></label>
+<p><label>观察量 <select id="metric"><option value="prob">来源概率变化</option><option value="value">所选通道的加权值变化</option><option value="mlp">B39 八单元响应</option><option value="edits">干预后的选词</option></select></label>
+<label>Head 通道 <input id="channel" type="number" min="0" max="127" value="0"></label><label>Token 位置 <input id="position" type="number" min="0" value="0"></label></p>
+<div id="plot">无</div><output id="point">无</output><p id="outcome"></p><details><summary>原题、来源与干预原值</summary><pre id="raw"></pre></details>
+<!--PLOTLY--><script id="payload" type="application/json">__PAYLOAD__</script><script>
+const payload=JSON.parse(document.getElementById('payload').textContent),el=id=>document.getElementById(id),plot=el('plot'),rows=payload.rows,by=new Map(rows.map(r=>[r.id,r]));let revision=0,current=null,bits=null;
+const labels=['所请求行','竞争行','其他前缀'];const scratch=new DataView(new ArrayBuffer(4));const measured=rows.filter(r=>r.detail).map(r=>r.detail);
+const limitA=Math.max(1,...measured.map(a=>Math.max(...a.gu.full.A.map((v,i)=>Math.abs(v-a.gu.native.A[i])))));
+const limitMargin=Math.max(1,...measured.map(a=>Math.max(...Object.values(a.arms).filter(v=>v!==null).map(v=>Math.abs(v-a.arms.native)))));
+function valueAt(i,c){const offset=2*(i*128+c);scratch.setUint32(0,((bits.charCodeAt(offset)+256*bits.charCodeAt(offset+1))*65536)>>>0);return scratch.getFloat32(0)}
+function selectPoint(i){if(!current?.detail){el('point').textContent='无';return}const r=current,a=r.detail,c=Math.max(0,Math.min(127,Number(el('channel').value)||0));i=Math.max(0,Math.min(r.ids.length-1,Number(i)||0));el('position').value=i;const v=valueAt(i,c),d=a.p[1][i]-a.p[0][i];el('point').textContent='位置 '+i+'　token '+r.ids[i]+' '+JSON.stringify(r.tokens[i])+'　'+labels[a.z[i]]+'　原概率 '+a.p[0][i]+'　换查询 '+a.p[1][i]+'　V['+c+'] '+v+'　加权值变化 '+(v*d);el('point').dataset.value=v}
+async function draw(){const seq=++revision,r=by.get(el('problem').value),metric=el('metric').value,c=Math.min(127,Math.max(0,Math.trunc(Number(el('channel').value)||0)));el('channel').value=c;plot.dataset.ready='';current=r;bits=r?.detail?atob(r.detail.values):null;
+el('outcome').textContent=r?r.acc+'　'+r.trial+'　往年 '+r.own+'　后年 '+r.actual+'　原回答 '+(r.answer??'无'):'无';el('raw').textContent=r?r.prompt+'\n早年及后年观测 '+JSON.stringify(r.observations)+'\n'+(r.detail?JSON.stringify({写入剂量:r.detail.doses,分差:r.detail.arms,首词:r.detail.tops,KL:r.detail.kl,原始文件:r.detail.file,B39单元:r.detail.units,门值乘积:r.detail.gu,末层恢复:r.detail.b39??r.detail.missing_b39,其余位置等幅缺测:r.detail.rest},null,2):(r.missing??'无')):'无';
+el('channel').disabled=metric!=='value'&&metric!=='prob';el('position').disabled=el('channel').disabled;
+if(!r?.detail){Plotly.purge(plot);plot.textContent='无';selectPoint(0);plot.dataset.ready='empty';return}
+if(metric==='mlp'||metric==='edits'){
+const a=r.detail,isMlp=metric==='mlp',keys=isMlp?a.units:Object.keys(a.arms).filter(k=>a.arms[k]!==null);
+const x=isMlp?a.gu.native.G:keys.map(k=>a.doses[k]),y=isMlp?a.gu.full.U:keys.map(k=>a.kl[k]),z=isMlp?a.gu.full.A.map((v,i)=>v-a.gu.native.A[i]):keys.map(k=>a.arms[k]-a.arms.native),lim=isMlp?limitA:limitMargin;
+if(!plot.data)plot.replaceChildren();await Plotly.react(plot,[{type:'scatter3d',mode:'markers',x,y,z,text:keys.map(String),marker:{size:6,color:z,cmin:-lim,cmax:lim,colorscale:'RdBu',showscale:true},hovertemplate:'%{text}<br>%{x}, %{y}, %{z}<extra></extra>'}],{scene:{xaxis:{title:isMlp?'原查询的 G':'实际写入剂量'},yaxis:{title:isMlp?'交换查询后的 U':'全词表 KL'},zaxis:{title:isMlp?'乘积 A 的变化':'本行颜色分差变化'}},margin:{l:0,r:0,t:0,b:0},uirevision:metric},{responsive:true,displaylogo:false});
+if(seq!==revision)return;function show(i){const k=keys[i];el('point').textContent=isMlp?'B39 单元 '+k+'　原生 G/U/A '+['G','U','A'].map(n=>a.gu.native[n][i]).join(' / ')+'　交换后 '+['G','U','A'].map(n=>a.gu.full[n][i]).join(' / '):k+'　首词 '+JSON.stringify(a.tops[k])+'　分差 '+a.arms[k]+'　剂量 '+x[i]+'　KL '+y[i]}
+plot.removeAllListeners('plotly_click');plot.on('plotly_click',e=>show(e.points[0].pointNumber));show(0);plot.dataset.ready=r.id+'|'+metric+'|'+c;return}
+if(!plot.data)plot.replaceChildren();const a=r.detail,d=r.ids.map((_,i)=>(a.p[1][i]-a.p[0][i])*(metric==='value'?valueAt(i,c):1)),lim=metric==='prob'?1:payload.channel_limit;
+await Plotly.react(plot,[{type:'scatter3d',mode:'markers',x:d.map((_,i)=>i),y:a.z,z:d,text:r.tokens,marker:{size:4,color:d,cmin:-lim,cmax:lim,colorscale:'RdBu',showscale:true},hovertemplate:'位置 %{x}　%{text}<br>变化 %{z}<extra></extra>'}],{scene:{xaxis:{title:'原题 token 位置'},yaxis:{title:'来源位置',tickvals:[0,1,2],ticktext:labels},zaxis:{title:metric==='prob'?'交换查询引起的概率变化':'Δp × V 通道值'}},margin:{l:0,r:0,t:0,b:0},uirevision:'fixed'},{responsive:true,displaylogo:false});
+if(seq!==revision)return;plot.removeAllListeners('plotly_click');plot.on('plotly_click',e=>selectPoint(e.points[0].pointNumber));el('position').max=r.ids.length-1;selectPoint(el('position').value);plot.dataset.ready=r.id+'|'+metric+'|'+c}
+function filter(){const str=el('search').value.trim().toLowerCase(),chosen=el('problem').value;el('problem').replaceChildren();for(const r of rows.filter(r=>[r.id,r.name,r.trial].some(v=>(v||'').toLowerCase().includes(str))))el('problem').add(new Option(r.id,r.id));if(by.has(chosen)&&Array.from(el('problem').options).some(o=>o.value===chosen))el('problem').value=chosen;draw()}
+el('search').oninput=filter;el('problem').onchange=draw;el('metric').onchange=draw;el('channel').onchange=draw;el('position').oninput=()=>selectPoint(el('position').value);el('search').value=decodeURIComponent(location.hash.slice(1));filter();
+</script></html>

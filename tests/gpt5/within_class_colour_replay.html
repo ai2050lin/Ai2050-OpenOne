@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>同类实物的颜色</title>
+<style>body{max-width:1140px;margin:1rem auto;padding:0 1rem;font:16px system-ui;color:#203245}label{display:inline-block;margin-right:1rem}input,select{padding:.4rem;max-width:90vw}#plot{height:51vh}pre{white-space:pre-wrap}output{display:block;margin:.7rem 0}</style>
+<h1>同类物品，具体名称能告诉我们多少颜色信息？</h1>
+<label>物名或上位类 <input id="find" type="search"></label><label>原题 <select id="item"></select></label>
+<label>观察 <select id="view"><option value="color">实物与颜色预测</option><option value="h">B26/H36 · 128 通道</option><option value="b36">B36 · 已采八单元</option><option value="b39">B39 · 已采四单元</option></select></label><label>MLP 数值 <select id="factor"><option>G</option><option>U</option><option>A</option></select></label>
+<div id="plot"></div><output id="detail">无</output><details><summary>原题与逐项得分</summary><pre id="raw"></pre></details>
+<script>__LIB__</script><script type="application/json" id="json">__DATA__</script><script>
+const d=JSON.parse(document.getElementById('json').textContent),el=k=>document.getElementById(k),raw=d.rows,by=new Map(raw.map(r=>[r.id,r])),plot=el('plot'),measured=raw.filter(r=>r.native);
+let version=0;const lim={h:0,b36:[0,0,0],b39:[0,0,0]};
+for(const r of measured){lim.h=Math.max(lim.h,...r.native.h.map(Math.abs));for(const k of ['b36','b39'])for(const a of r.native[k])for(let j=0;j<3;++j)lim[k][j]=Math.max(lim[k][j],Math.abs(a[j]))}
+const opts=el('item'),factor=el('factor');function filter(){const term=el('find').value.toLowerCase(),old=opts.value;opts.replaceChildren();for(const r of raw)if([r.id,r.noun,r.parent||''].some(s=>s.toLowerCase().includes(term)))opts.add(new Option(r.id,r.id));if(Array.from(opts.options).some(o=>o.value===old))opts.value=old;else if(!term&&measured.length)opts.value=measured[0].id;draw()}
+async function draw(){const seq=++version,r=by.get(opts.value),view=el('view').value,j=factor.selectedIndex;factor.disabled=!['b36','b39'].includes(view);plot.dataset.ready='';
+el('raw').textContent=r?r.prompt+'\n'+(r.native?'原答首 token '+JSON.stringify(r.raw)+'　对照物 '+r.peer+' '+JSON.stringify(r.other_raw)+'\n词义 '+r.definition+'\n留出照片 '+r.images+'，实例 '+r.objects+'；预测 '+JSON.stringify(r.pred)+'\n命中份额 '+JSON.stringify(r.hits)+'\n读出 token '+r.native.token+'，位置 '+r.native.position+'，物名位置 '+r.native.span+'\n只采了首 token。完整生成无。':(r.missing??'无')):'无';
+if(!r?.native){Plotly.purge(plot);plot.textContent='无';el('detail').textContent=r?.missing||'无';plot.dataset.ready='empty';return}if(!plot.data)plot.replaceChildren();
+let vals=[],axes=[],indices=[],limit=1;const mate=by.get(r.mate);
+if(view==='color'){indices=d.colors;axes=['实测照片','本物名','近类物名','上位类','拼写','本物类训练照片'];vals=[r.mass.map(v=>v/Math.max(1,r.objects)),...['own','sister','parent','spelling','photo_identity'].map(k=>r.p[k])]}
+else{axes=[r.noun,mate.noun];indices=view==='h'?Array.from({length:128},(_,i)=>i):d.units[view.slice(1)];vals=[r,mate].map(q=>view==='h'?q.native.h:q.native[view].map(a=>a[j]));limit=view==='h'?lim.h:lim[view][j]}
+let x=[],y=[],z=[],txt=[];for(let t=0;t<vals.length;t++)for(let i=0;i<vals[t].length;i++){x.push(i);y.push(t);z.push(vals[t][i]);txt.push(axes[t]+'　'+indices[i]+'　'+vals[t][i])}
+await Plotly.react(plot,[{type:'scatter3d',mode:'markers',x,y,z,text:txt,hovertemplate:'%{text}<extra></extra>',marker:{size:4,color:z,cmin:view==='color'?0:-limit,cmax:limit,colorscale:'RdBu',showscale:true}}],{margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{title:view==='color'?'基本颜色':view==='h'?'Head 通道':'MLP 单元',...(indices.length<=12?{tickvals:indices.map((_,i)=>i),ticktext:indices.map(String)}:{})},yaxis:{title:'对象或来源',tickvals:axes.map((_,i)=>i),ticktext:axes},zaxis:{title:view==='color'?'频率或色词条件概率':'原值'}},uirevision:view},{responsive:true,displaylogo:false});if(seq!==version)return;
+el('detail').textContent=r.noun+' / '+mate.noun+'　'+r.parent+'　首 token '+JSON.stringify(r.raw);plot.removeAllListeners('plotly_click');plot.on('plotly_click',e=>el('detail').textContent=txt[e.points[0].pointNumber]);plot.dataset.ready=r.id+'|'+view+'|'+j}
+el('find').oninput=filter;opts.onchange=draw;el('view').onchange=draw;factor.onchange=draw;el('find').value=decodeURIComponent(location.hash.slice(1));filter();
+</script></html>

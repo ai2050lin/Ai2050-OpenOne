@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>自然冒号后的选词</title>
+<style>body{max-width:1080px;margin:1.5rem auto;padding:0 1rem;background:#121b24;color:#dbe7ef;font:16px/1.55 system-ui}input,select{background:#273647;color:inherit;padding:.35rem;border:1px solid #657888;border-radius:4px}label{margin-right:.75rem}h1{font-size:1.4rem}#fig{height:56vh}#info,#more{color:#b2c0cb}#prompt,#answer{white-space:pre-wrap}</style>
+<h1>物名与冒号之后的第二个 token</h1><label>查物名 <input id="search"></label><label>原题 <select id="item"></select></label>
+<p id="prompt"></p><p id="answer"></p><p id="info"></p><label>观察 <select id="mode"><option value="raw">词表原值</option><option value="prob">颜色和其他词的概率</option></select></label><div id="fig"></div><p id="point">无</p><p id="more"></p><script>/*PLOT*/</script><script>
+const db=__DATA__,el=id=>document.getElementById(id),fig=el('fig');
+const series={observed:'实际概率',frame:'句式基线',category:'物体大类',matched:'匹配的其他物名',identity:'同物另一问法'};
+function fill(id){let q=el('search').value.trim().toLowerCase();let a=db.rows.filter(x=>[x.noun,x.sense,x.case_id].some(s=>s.toLowerCase().includes(q)));el('item').replaceChildren(...a.map(x=>new Option(x.noun+' · '+x.sense,x.case_id)));if(a.some(x=>x.case_id===id))el('item').value=id;draw()}
+async function draw(){const r=db.rows.find(x=>x.case_id===el('item').value),mode=el('mode').value;let pts=[];el('prompt').textContent=r?.prompt||'无';el('point').textContent='无';
+el('answer').textContent=r?(r.second?'原答 '+JSON.stringify(':'+r.second.word)+' · token 25 → '+r.second.top+(r.second.tied?' · 首选并列':''):'第二步无 · '+r.reason):'无';
+el('info').textContent=r?('物义 '+r.sense+' · '+(r.split==='holdout'?'留出':'发现')+' · '+(r.source||r.reason)+' · '+(r.forecast?.donor?'对照原题 '+r.forecast.donor:r.split==='holdout'?'同类匹配无':'本题用于发现')):'无';
+el('more').textContent=r?(r.continued_text||'后续原答无 · '+r.reason_for_no_long_answer):'无';
+if(r && mode==='raw')pts=r.points||[];if(r && mode==='prob'){
+const data={observed:r.probs,...(r.forecast?.p||{})};Object.keys(series).forEach((s,k)=>{if(data[s]) data[s].forEach((num,i)=>pts.push([k,i,num,series[s]+' · '+db.labels[i]]))})}
+if(pts.length){await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:pts.map(v=>v[0]),y:pts.map(v=>v[1]),z:pts.map(v=>v[2]),customdata:pts,text:pts.map(v=>v[3]),hovertemplate:'%{text}<br>原值 %{z}<extra></extra>',marker:{size:5,color:pts.map(v=>v[1]),colorscale:'Viridis'}}],{paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{title:mode==='raw'?'生成步':'概率来源',...(mode==='prob'?{tickvals:[0,1,2,3,4],ticktext:Object.values(series)}:{tickvals:[1,2]})},yaxis:{title:mode==='raw'?'候选名次':'词类',...(mode==='prob'?{tickvals:db.labels.map((_,i)=>i),ticktext:db.labels}:{tickvals:[1,2]})},zaxis:{title:mode==='raw'?'原生 logit':'概率'}}},{displaylogo:false,responsive:true});fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>el('point').textContent=JSON.stringify(e.points[0].customdata))}else{Plotly.purge(fig);fig.textContent='无'}fig.dataset.ready=r?r.case_id+'|'+mode:'empty'}
+el('search').oninput=()=>fill();el('item').onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(el('item').value));draw()};el('mode').onchange=draw;fill(decodeURIComponent(location.hash.slice(1)));
+</script></html>

@@ -4,7 +4,8 @@
     python deploy/center_app.py --host 0.0.0.0 --port 5010
 
 挂载：distributed_service（模板、节点、结果、谱图、账号）、census_service（神经元普查分片）、data_admin_service（管理员数据管理，只读）、platform_service（公开配置、
-进展快照、贡献榜、参与者一键包）、server/neuron_census_service（神经元单元卡）；frontend/dist 存在时同源托管客户端。
+进展快照、贡献榜、参与者一键包）、server/neuron_census_service（神经元单元卡）、fleet_service（研究集群直播 /live、接入说明 /join.md、/api/fleet/*）；
+frontend/dist 存在时同源托管客户端。
 
 环境变量（生产部署见 deploy/README_DEPLOY.md）：
   AI2050_DIST_DIR            中心数据目录（SQLite、结果对象、普查作业）
@@ -114,6 +115,11 @@ def create_app():
     app.add_api_route('/api/rules/overview', rule_overview, methods=['GET'])
     from deploy.node_control import router as node_control_router
     app.include_router(node_control_router)
+    # 研究集群直播与开放参与（/api/fleet/*、/live、/join.md）。页面路由必须排在下面的 SPA 兜底路由之前，
+    # 否则 /live 会被兜底成客户端 index.html。/api/live/* 是本机模型工具，与此无关。
+    import fleet_service
+    app.include_router(fleet_service.router)
+    app.include_router(fleet_service.page_router)
 
     data_dir = Path(distributed_service._DATA_DIR).resolve()
     in_release = REPO.resolve() in data_dir.parents          # 数据目录在带版本号的程序目录里：换新版本目录时会「丢」数据
@@ -140,10 +146,12 @@ def create_app():
     @app.on_event('startup')
     def _warm() -> None:
         platform_service.start_refresher()          # 后台计算子进程（快照、规律分析、普查合并）
+        fleet_service.start_poller()                # 只读扫描 GPU 队列，翻译成直播事件
 
     @app.on_event('shutdown')
     def _stop() -> None:
         platform_service.stop_refresher()
+        fleet_service.stop_poller()             # 停只读轮询线程并关闭参与层连接
 
     return app
 

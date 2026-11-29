@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>完整词概率</title>
+<style>body{max-width:1050px;margin:1rem auto;padding:0 1rem;background:#101924;color:#e0eafb;font:16px/1.55 system-ui}h1{font-size:1.45rem}label{display:inline-flex;flex-direction:column;margin-right:.7rem;color:#a8c3df}select,input{background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:4px;padding:.35rem}#fig{height:430px}pre{white-space:pre-wrap;overflow-wrap:anywhere}b{color:#a4cbd8}p{margin:.5rem 0}</style>
+<h1>完整词概率</h1><label>物名<input type="search" id="search"></label><label>原题<select id="item"></select></label><label>读数<select id="form"></select></label><label>词<select id="word"></select></label>
+<div id="fig"></div><p><b>原题</b> <span id="prompt"></span></p><p><b>模型原答</b> <span id="output"></span> <span id="end"></span></p><p id="metric"></p><p id="missing"></p><p><b>所选词元和对数概率</b></p><pre id="point"></pre><details><summary>实际输入与生成词元</summary><pre id="trace"></pre></details>
+<script>/*PLOT*/</script><script>
+const db=__DATA__,s=db.spec,rows=db.rows,by=new Map(rows.map(r=>[r.case_id,r])),q=id=>document.getElementById(id),item=q('item'),form=q('form'),word=q('word'),fig=q('fig');
+const names={lower:'小写完整词',title:'首字母大写完整词',first:'大写首词元',wrong:'大写错续片对照'};
+Object.entries(names).forEach(([k,v])=>form.add(new Option(v,k)));s.words.forEach(w=>word.add(new Option(w,w)));
+function select(k){const text=q('search').value.trim().toLowerCase();item.replaceChildren();for(const r of rows){if(!text||r.noun.toLowerCase().includes(text)||r.case_id===text){item.add(new Option(r.noun+' · '+r.panel+' '+r.frame+' '+r.attribute,r.case_id))}}if([...item.options].some(o=>o.value===k))item.value=k}
+let version=0;async function draw(){const v=++version,r=by.get(item.value),f=form.value,w=word.value,i=s.words.indexOf(w);fig.dataset.ready='';
+ if(!r){Plotly.purge(fig);for(const k of ['prompt','output','end','point','trace','metric','missing'])q(k).textContent='无';fig.textContent='无';fig.dataset.ready='empty';return}
+ const j=s.indices.indexOf(i),cond=f!=='lower'&&j>=0?r.conditional?.[j]:null,seq=f==='lower'?s.sequences.lower[i]:s.sequences.title[i],showIds=f==='first'?seq.slice(0,1):f==='wrong'&&j>=0?[seq[0],s.wrong[j]]:seq;
+ q('prompt').textContent=r.prompt;q('output').textContent=r.output;q('end').textContent=r.eos?'自然结束':'达到生成上限';q('missing').textContent=r.scores?'':'无 · '+r.missing;
+ q('point').textContent=JSON.stringify({word:w,form:f,ids:showIds,score:r.scores?.[f][i]??null,first_logz:r.first_logz,conditional:cond??null},null,2);
+ q('trace').textContent=JSON.stringify({input:r.input_ids,generated:r.generated_ids,field:r.full_field,first:r.first},null,1);
+ const metric=r.metrics?.find(t=>t.direction===((f==='lower'?'title-lower':'lower-'+f)));q('metric').textContent=metric?'同名相对于同色错名的优势 '+metric.advantage.toFixed(3):'';
+ if(!r.scores){Plotly.purge(fig);fig.textContent='无';fig.dataset.ready=[r.case_id,f,w].join('|');return}
+ if(!fig.data)fig.replaceChildren();
+ const data=Object.keys(names).map(k=>({type:'scatter3d',mode:'lines+markers',name:names[k],x:s.words,y:s.words.map(()=>names[k]),z:r.scores[k],customdata:s.words.map(w=>[k,w]),hovertemplate:'%{x} · %{y}<br>%{z:.5f}<extra></extra>'}));
+ await Plotly.react(fig,data,{paper_bgcolor:'#101924',font:{color:'#cfdfed'},uirevision:'sequence',margin:{l:0,r:0,t:4,b:0},scene:{xaxis:{title:'词'},yaxis:{title:'测量'},zaxis:{title:'对数概率',range:db.range}}},{responsive:true,displaylogo:false});
+ if(v!==version)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const [k,w]=e.points[0].customdata;form.value=k;word.value=w;draw()});fig.dataset.ready=[r.case_id,f,w].join('|')}
+q('search').oninput=()=>{select(item.value);draw()};item.onchange=form.onchange=word.onchange=draw;select(decodeURIComponent(location.hash.slice(1)));draw()
+</script></html>

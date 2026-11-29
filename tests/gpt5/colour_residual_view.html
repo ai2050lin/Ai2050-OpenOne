@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>B39 原值与同词残差</title><style>/*STYLE*/</style>
+<h1>B39 原值与同词残差</h1>
+<label>物名或原题 <input type="search" id="query"></label><label>物对与问法 <select id="pair"></select></label>
+<label>预测来源 <select id="method"><option value="own">同物对两问</option><option value="peer">另一属两问</option><option value="zero">只用条件均值</option></select></label>
+<canvas width="980" height="340" id="plot" aria-label="B39 全部单元三维散点"></canvas><small id="axes"></small>
+<p><label>B39 单元 <input type="number" min="0" max="17407" value="0" id="unit"></label></p>
+<dl><dt>左、右原值 / 实际差</dt><dd id="raw"></dd>
+<dt>左、右条件均值 / 均值差 / 实际残差 / 预测残差 / 还原后的预测总差</dt><dd id="adjust"></dd>
+<dt>供体原值与均值来源</dt><dd id="donor"></dd><dt>两道原题</dt><dd id="prompts"></dd>
+<dt>属名、种加词及答前位置 / token ID</dt><dd id="tokens"></dd>
+<dt>完整回答、首 token ID / 资料参照</dt><dd id="answers"></dd><dt>适用范围</dt><dd id="scope"></dd></dl>
+<script>
+const rows=/*ROWS*/,qs=/*QS*/,stored=/*NATIVE*/,bank=/*BANK*/,scale=/*SCALE*/;
+const el=s=>document.getElementById(s),sel=el('pair'),method=el('method'),unit=el('unit'),plot=el('plot'),ctx=plot.getContext('2d');
+let current=null,arr=null,means=null,seq=0,points=[],angle=.47,tilt=.23,drag=null;
+async function unpack(str,bfloat){
+ const bytes=Uint8Array.from(atob(str),c=>c.charCodeAt(0));
+ const buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ if(!bfloat)return new Float64Array(buf);
+ const u=new Uint16Array(buf),b=new Uint32Array(u.length);for(let i=0;i<u.length;i++)b[i]=u[i]<<16;return new Float32Array(b.buffer)
+}
+const levels={exact:'问法与首词',token:'跨问法首词',frame:'仅问法'};
+function support(q){return levels[q.mean.level]+'，'+q.mean.n+' 个家族'}
+function residual(k,j){return arr[k+1][j]-arr[k][j]-(means[k+1][j]-means[k][j])}
+function predicted(j){
+ if(method.value==='zero')return 0;
+ const k=method.value==='own'?2:6;return scale[method.value]*(residual(k,j)+residual(k+2,j))/2
+}
+function draw(){
+ const j=unit.valueAsNumber,ok=arr&&Number.isInteger(j)&&j>=0&&j<17408,held=current?.is_held;
+ const raw=ok?[arr[0][j],arr[1][j],arr[1][j]-arr[0][j]]:null;
+ el('raw').textContent=raw?raw.join(' / '):'无';
+ if(ok&&means){const l=means[0][j],r=means[1][j],p=held?predicted(j):null;
+   el('adjust').textContent=[l,r,r-l,residual(0,j),p??'无',held?p+r-l:'无'].join(' / ')
+ }else el('adjust').textContent='无';
+ el('donor').textContent=ok?[...current.own,...current.peer].map((ids,i)=>
+   (i<2?'同物对':'另一属')+' F'+(1+i%2)+'　'+[arr[2+i*2][j],arr[3+i*2][j]].join(' / ')+'　'+ids.map(k=>support(qs[k])).join(' / ')).join('\n'):'无';
+ ctx.clearRect(0,0,980,340);points=[];if(!ok&& !arr)return;
+ const ys=new Float64Array(17408),zs=new Float64Array(17408);let max=1e-12;
+ for(let i=0;i<17408;i++){ys[i]=held?residual(0,i):arr[0][i];zs[i]=held?predicted(i):arr[1][i];max=Math.max(max,Math.abs(ys[i]),Math.abs(zs[i]))}
+ for(let i=0;i<17408;i++){const x=i/8703.5-1,y=ys[i]/max,z=zs[i]/max,px=490+330*(x*Math.cos(angle)+z*Math.sin(angle)),py=170-130*(y*Math.cos(tilt)-(-x*Math.sin(angle)+z*Math.cos(angle))*Math.sin(tilt));
+ points.push([px,py]);ctx.fillStyle=y<0?'#bd8e96':'#77c3c4';ctx.fillRect(px,py,1.4,1.4)}
+ if(points[j]){ctx.strokeStyle='#ffd78c';ctx.beginPath();ctx.arc(...points[j],6,0,2*Math.PI);ctx.stroke()}
+}
+async function show(){
+ const step=++seq;current=sel.value===''?null:rows[Number(sel.value)];arr=null;means=null;
+ const r=current,ends=r?r.ids.map(k=>qs[k]):[];method.disabled=!r?.is_held;
+ el('axes').textContent=r?.is_held?'单元编号 × 实际残差 × 预测残差，后两轴共用本题尺度。':'单元编号 × 左端原值 × 右端原值。';
+ el('prompts').textContent=r?ends.map(q=>q.noun+' · '+q.prompt).join('\n'):'无';
+ el('tokens').textContent=r?ends.map(q=>[...q.g_positions,...q.e_positions,q.position].map(k=>k+' / '+q.input_ids[k]).join('，')).join('\n'):'无';
+ el('answers').textContent=r?ends.map(q=>q.output+' ('+q.first_token_id+') / '+q.expected+' · '+q.grade).join('\n'):'无';
+ el('scope').textContent=r?(r.is_held?'已知目标实际首词的事后检验。严格首词匹配'+(r.strict_match?'通过。':'未通过。'):
+ r.stage==='discovery'?'发现家族，用于估计参数。逐家族排除后的均值可复算，页面仅收录留出用均值。':'供体问法，未作留出评分。')+' 两端均值来源　'+ends.map(support).join(' / '):'无';
+ draw();if(!r)return;const keys=[...r.ids,...r.own.flat(),...r.peer.flat()];
+ const decode=(keys,data,bfloat)=>{const m=new Map();for(const k of keys)if(!m.has(k))m.set(k,unpack(data[k],bfloat));return Promise.all(keys.map(k=>m.get(k)))};
+ const [values,mu]=await Promise.all([decode(keys,stored,true),r.stage==='discovery'?null:decode(keys.map(k=>qs[k].mean.key),bank,false)]);
+ if(step!==seq)return;arr=values;means=mu;draw()
+}
+function filter(){const t=el('query').value.trim().toLowerCase();sel.replaceChildren();
+ rows.forEach((r,i)=>{if(!t||[r.id,...r.names,...r.ids].some(v=>v.toLowerCase().includes(t)))sel.add(new Option(r.names.join(' ↔ ')+' · F'+(r.frame+1),i))});show()}
+el('query').oninput=filter;sel.onchange=show;method.onchange=unit.oninput=draw;
+/*EVENTS*/
+el('query').value=decodeURIComponent(location.hash.slice(1));filter()
+</script></html>

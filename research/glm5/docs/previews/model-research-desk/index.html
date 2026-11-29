@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型分析 · AI2050 研究工作台</title>
+<link rel="stylesheet" href="desk.css">
+<script defer src="../model-records-data.js"></script>
+<script defer src="../explorer-system-field.js"></script>
+<script defer src="../model-analysis-native-b23.js"></script>
+<script defer src="../model-analysis-history-review-data.js"></script>
+<script defer src="../model-analysis-study/excerpts.js"></script>
+<script defer src="../model-explorer-scene.js"></script>
+<script defer src="material.js"></script><script defer src="records.js"></script><script defer src="figures.js"></script><script defer src="desk.js"></script>
+</head><body>
+<div id="app">
+  <header class="studio-head">
+    <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>AI2050</b><span class="divider"></span><h1>模型分析</h1></div>
+    <nav id="modes" aria-label="研究任务"></nav>
+    <div class="global-controls"><label class="model-select"><i data-icon="cube"></i><select id="model" aria-label="模型快照"></select></label><button id="full" aria-pressed="false"><i data-icon="expand"></i><span>全屏</span></button></div>
+  </header>
+  <main>
+    <section id="observer" aria-label="模型观察空间">
+      <section class="spatial" aria-labelledby="visual-title">
+        <header class="stage-head"><div class="stage-id"><span class="space-icon"><i data-icon="cube"></i></span><div><h2 id="visual-title">三维观察空间</h2><div id="visual-kind"></div></div></div>
+          <div class="stage-actions"><button data-act="locate"><i data-icon="target"></i>定位对象</button><button data-act="display"><i data-icon="sliders"></i>显示设置</button></div>
+        </header>
+        <div id="viewport">
+          <canvas id="scene" tabindex="0" aria-label="模型三维结构"></canvas>
+          <div class="hud"><div id="source-caption"></div><div id="selected-address"></div><small id="selected-reading"></small></div>
+          <div class="tint-choice" aria-label="三维着色"><button data-tint="true">实测着色</button><button data-tint="false">结构</button></div>
+          <div id="field-key"></div>
+          <div class="camera-bar" aria-label="相机"><span>拖动旋转 · 滚轮缩放</span><button data-act="zoom-in" title="放大" aria-label="放大">＋</button><button data-act="zoom-out" title="缩小" aria-label="缩小">−</button><button data-act="reset" title="复位视角" aria-label="复位视角"><i data-icon="target"></i></button></div>
+          <section id="plot-window" aria-label="二维分析窗口" hidden>
+            <header><strong id="plot-title"></strong><button data-view="space" aria-label="关闭二维窗口"><i data-icon="x"></i></button></header>
+            <canvas id="chart" tabindex="0" aria-label="二维响应视图"></canvas><div id="empty" hidden></div><div id="legend"></div>
+          </section>
+        </div>
+        <div class="space-tools"><div class="object-tools"><select id="layer" aria-label="定位模型层"></select><div id="kinds" class="pills" aria-label="对象类型"></div><button id="head-depth" hidden></button><div class="pagination"><button data-act="prev-units" aria-label="前一组">‹</button><span id="range"></span><button data-act="next-units" aria-label="后一组">›</button></div></div>
+          <div id="view-switch" aria-label="二维分析视图"></div></div>
+        <div id="sites"></div>
+      </section>
+      <section class="dock" aria-label="控制台"><div id="dock-grip" role="separator" aria-orientation="horizontal" aria-label="拖动调节控制台高度，上下键微调" tabindex="0"></div><div class="dock-head"><nav id="dock-tabs" aria-label="研究控制台"></nav><button id="grow" aria-label="扩大控制台">扩大面板</button><button id="fold" aria-expanded="true">收起面板</button></div>
+        <div id="dock-body"><div id="context"></div><div id="browse"></div><div id="work"><aside class="controls" id="controls"></aside><div id="panel"></div></div></div>
+      </section>
+    </section>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-title"><header><h2 id="dialog-title"></h2><button data-act="close" class="icon-only" aria-label="关闭"><i data-icon="x"></i></button></header><div id="dialog-body"></div></dialog>
+  <div id="note" role="status" hidden></div>
+</div>
+</body></html>

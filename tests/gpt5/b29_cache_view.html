@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>B29/H14 同首词缓存</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1050px;margin:1rem auto;padding:0 1rem;font:16px/1.55 system-ui}label{display:inline-block;margin:.2rem .6rem .2rem 0}input,select{background:#253646;color:inherit;padding:.35rem;border:1px solid #526477;border-radius:4px;max-width:100%}#fig{height:53vh}#point,#status{color:#bdcbd7}h1{font-size:1.45rem}</style>
+<h1>B29/H14 从物名读取后，第二个词怎样变化</h1>
+<label>查找物名 <input id="search"></label><label>原题 <select id="item"></select></label><p id="prompt"></p><p id="status"></p>
+<label>观察 <select id="mode"><option value="vocab">第二步选词</option><option value="kv">提示末位缓存</option></select></label>
+<span id="controls" hidden><label>操作 <select id="arm"><option value="0">原生</option><option value="1">阻断物名来源</option><option value="2">等幅旋转</option></select></label><label>缓存 <select id="field"><option value="0">K 键</option><option value="1">V 值</option></select></label><label>KV 头 <select id="group"></select></label></span>
+<div id="fig"></div><pre id="point">无</pre><script>/*PLOT*/</script><script>
+const db=__DATA__,el=id=>document.getElementById(id),fig=el('fig');
+const arms={native:'正常',noop:'同值回写',head_full:'直接阻断',rotate_full:'直接旋转',head_cache:'阻断缓存',rotate_cache:'旋转缓存',restored:'缓存恢复',native_cache:'原生缓存移植'};
+const b=new ArrayBuffer(4),bits=new Uint32Array(b),fv=new Float32Array(b);
+function value(raw,i){bits[0]=((raw.charCodeAt(2*i)|(raw.charCodeAt(2*i+1)<<8))<<16)>>>0;return fv[0]}
+function fill(id){const s=el('item'),q=el('search').value.trim().toLowerCase(),r=db.rows.filter(x=>[x.noun,x.sense,x.case_id].some(t=>t.toLowerCase().includes(q)));s.replaceChildren(...r.map(x=>new Option(x.noun+' · 问法 '+(x.frame+1),x.case_id)));if(id&&r.some(x=>x.case_id===id))s.value=id;draw()}
+async function draw(){const r=db.rows.find(s=>s.case_id===el('item').value),kind=el('mode').value,kv=kind==='kv',ps=[];el('controls').hidden=!kv;el('prompt').textContent=r?.prompt||'无';el('point').textContent='无';
+const txt=id=>JSON.stringify(db.tokens[String(id)]??'');
+el('status').textContent=r?(r.metrics?('共同首 token '+txt(r.first)+' ('+r.first+') · 原生第二 token '+txt(r.metrics.native.top)+' ('+r.metrics.native.top+') · '+(r.eligible?'技术门通过':'技术门未过：'+r.missing.join('、'))+' · 阻断缓存 KL '+r.metrics.head_cache.kl.toPrecision(5)+' · 等幅缓存 KL '+r.metrics.rotate_cache.kl.toPrecision(5)):'第二步无：'+r.missing.join('、')):'无';
+if(r && kv && r.cache){const raw=atob(r.cache),a=Number(el('arm').value),f=Number(el('field').value),g=Number(el('group').value);
+ for(let l=0;l<10;l++)for(let i=0;i<128;i++){const j=((((l*3+a)*2+f)*8+g)*128+i);ps.push([l+30,i,value(raw,j),'提示末位 · KV 头 '+g+' · '+(f?'V':'K')])}}
+if(r && !kv && r.metrics){Object.entries(arms).forEach(([key,name],i)=>{const m=r.metrics[key];ps.push([i,0,m.winner,name+' · '+txt(m.top)+' · token '+m.top],[i,1,m.runner_logit,name+' · '+txt(m.runner)+' · token '+m.runner])})}
+if(ps.length){await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:ps.map(v=>v[0]),y:ps.map(v=>v[1]),z:ps.map(v=>v[2]),customdata:ps,text:ps.map(v=>v[3]),hovertemplate:'%{text}<br>原值 %{z}<extra></extra>',marker:{size:kv?2.8:5,color:ps.map(v=>kv?v[2]:v[1]),colorscale:'Viridis'}}],{paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{title:kv?'块号':'操作',...(kv?{}:{tickvals:Object.keys(arms).map((k,i)=>i),ticktext:Object.values(arms)})},yaxis:{title:kv?'通道':'首选／次选',...(kv?{}:{tickvals:[0,1],ticktext:['首选','次选']})},zaxis:{title:kv?'缓存原值':'原始 logit'}}},{displaylogo:false,responsive:true});fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>el('point').textContent=JSON.stringify(e.points[0].customdata))}
+else{Plotly.purge(fig);fig.textContent='无'}
+fig.dataset.ready=r?[r.case_id,kind,el('arm').value,el('field').value,el('group').value].join('|'):'empty'}
+for(let g=0;g<8;g++)el('group').add(new Option(g,g));el('search').oninput=()=>fill();el('item').onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(el('item').value));draw()};for(const k of ['mode','arm','field','group'])el(k).onchange=draw;
+fill(decodeURIComponent(location.hash.slice(1)));
+</script></html>

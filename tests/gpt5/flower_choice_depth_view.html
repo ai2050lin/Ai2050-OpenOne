@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>花色选词的逐层原值</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1150px;margin:1.5rem auto;padding:0 1rem;font:16px system-ui}input,select{background:#253646;color:inherit;padding:.45rem;border:1px solid #45586c;border-radius:5px}section{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}#fig{height:56vh}#raw,pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}#hint{color:#b6c7d3} [hidden]{display:none!important}</style>
+<h1>花色选词的逐层原值</h1>
+<section><label>物种或颜色 <input id="search"></label><select id="item" aria-label="原题"></select>
+<label>观察 <select id="metric"><option value="margin">最终首词与竞争词</option><option value="pooled">十一种颜色的分数</option><option value="native">5,120 个残差坐标</option></select></label></section>
+<p id="description"></p><details><summary>模型输入与 token ID</summary><pre id="prompt"></pre></details>
+<section id="controls" hidden><label>边界 <select id="step"></select></label><label>归档原场 <input id="file" type="file" accept=".npz"></label></section>
+<p id="hint"></p><div id="fig"></div><pre id="raw">无</pre>
+<script>/*PLOT*/</script><script>/*ZIP*/</script><script>
+const d=__DATA__,el=id=>document.getElementById(id),fig=el('fig'),items=el('item');
+let chunk=null,loadError='',version=0,loadVersion=0;
+const active=()=>items.selectedIndex<0?null:d.items[Number(items.value)];
+function fileName(r,b){return b>=79?'discovery-'+r.batch+'-B39.npz':'answer-residual-'+String(r.batch).padStart(3,'0')+'-'+String(10*Math.floor(b/10)).padStart(2,'0')+'.npz'}
+function drawEmpty(reason,id){Plotly.purge(fig);fig.textContent=reason;fig.dataset.ready=id}
+function nativeValues(r,b){
+ const filename=fileName(r,b),spec=d.files[filename],key=spec.parent?(b===79?'post.npy':'y.npy'):'bits.npy';
+ const a=chunk.members[key],view=new DataView(a.buffer,a.byteOffset,a.byteLength),major=a[6];
+ if(major!==1&&major!==2)throw Error('归档数组版本不匹配');
+ const base=major===1?10:12,length=major===1?view.getUint16(8,true):view.getUint32(8,true),offset=base+length;
+ const header=new TextDecoder().decode(a.subarray(base,offset));
+ if(!header.includes("'<u2'")||!header.includes('False'))throw Error('原场数组类型或次序不匹配');
+ const stride=spec.parent?1:spec.steps.length,slot=spec.parent?0:spec.steps.indexOf(b);
+ const begin=offset+2*5120*(r.offset*stride+slot),buf=new ArrayBuffer(4),bits=new Uint32Array(buf),flt=new Float32Array(buf);
+ return Array.from({length:5120},(_,i)=>{bits[0]=view.getUint16(begin+2*i,true)<<16;return flt[0]})
+}
+async function draw(){
+ const ticket=++version,r=active(),mode=el('metric').value,b=Number(el('step').value);
+ el('controls').hidden=mode!=='native'||!r;el('raw').textContent='无';el('hint').textContent='';
+ el('description').textContent=r?'实物参照 '+r.reference+'　模型回答 '+r.answer+'　首词第一次领先 '+r.first+'，持续领先 '+r.sustained+'，中途退出 '+r.exits+' 次。':'无';
+ el('prompt').textContent=r?r.text+'\n\n输入 token ID　'+r.ids.join(' ')+'\n输出 token ID　'+r.output.join(' '):'无';
+ if(!r){drawEmpty('无','empty');return}
+ let x=[],y=[],z=[],inspect,axes,lo,hi,extra={};
+ if(mode==='native'){
+   const fn=fileName(r,b);el('hint').textContent='所需文件　'+fn+(b>=79?'（父运行 B39 原场）':'');
+   if(chunk?.name!==fn||loadError){drawEmpty('无 · '+(loadError||'请选择上列匹配的原场文件'),r.id+'|missing');return}
+   try{z=nativeValues(r,b)}catch(err){drawEmpty('无 · '+String(err),r.id+'|missing');return}
+   z.forEach((_,i)=>{x.push(i%64);y.push(Math.floor(i/64))});axes=['坐标列（i % 64）','坐标行（i ÷ 64 取整）','BF16 残差原值'];lo=-d.limits.native;hi=d.limits.native;
+   inspect=i=>({boundary:d.steps[b],coordinate:i,value:z[i]});
+ }else if(mode==='pooled'){
+   r.pooled.forEach((line,j)=>line.forEach((v,k)=>{x.push(j);y.push(k);z.push(v)}));
+   axes=['计算边界','基本色','拼写组分数'];[lo,hi]=d.limits.pooled;
+   extra={tickvals:d.colors.map((_,k)=>k),ticktext:d.colors};
+   inspect=i=>({boundary:d.steps[x[i]],color:d.colors[y[i]],value:z[i]});
+ }else{
+   r.margin.forEach((v,j)=>{x.push(j,j);y.push(0,1);z.push(v,r.pair[j])});
+   axes=['计算边界','竞争对象','原生 logit 分差'];lo=-d.limits.margin;hi=d.limits.margin;
+   extra={tickvals:[0,1],ticktext:['该处最强其他词','最终次选词']};
+   inspect=i=>({boundary:d.steps[x[i]],comparison:extra.ticktext[y[i]],value:z[i],top:r.top[x[i]],runner:r.runner[x[i]],ties:r.ties[x[i]],topGap:r.gap[x[i]]});
+ }
+ if(!fig.data)fig.replaceChildren();
+ const xticks=mode==='native'?{}:{tickvals:[0,10,20,30,40,50,60,70,80],ticktext:[0,10,20,30,40,50,60,70,80].map(j=>d.steps[j])};
+ await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x,y,z,customdata:z.map((_,i)=>JSON.stringify(inspect(i))),hovertemplate:'%{customdata}<extra></extra>',marker:{size:mode==='native'?2.5:4,color:z,colorscale:'Viridis',cmin:lo,cmax:hi}}],
+   {paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},scene:{xaxis:{title:axes[0],...xticks},yaxis:{title:axes[1],...extra},zaxis:{title:axes[2]}},margin:{l:0,r:0,t:0,b:0},uirevision:mode},{displaylogo:false,responsive:true});
+ if(ticket!==version)return;
+ fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{el('raw').textContent=JSON.stringify(inspect(e.points[0].pointNumber))});fig.dataset.ready=r.id+'|'+mode;
+}
+async function upload(){
+ const ticket=++loadVersion,f=el('file').files[0],r=active();chunk=null;loadError='';
+ if(!f||!r){await draw();return}
+ try{
+   const fn=fileName(r,Number(el('step').value));if(f.name!==fn)throw Error('所选文件名与原题边界不符');
+   const bytes=await f.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
+   const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');if(sha!==d.files[fn].hash)throw Error('原场 SHA-256 不符');
+   if(ticket!==loadVersion)return;
+   chunk={name:fn,members:fflate.unzipSync(new Uint8Array(bytes),{filter:a=>['bits.npy','post.npy','y.npy'].includes(a.name)})};
+ }catch(err){if(ticket!==loadVersion)return;loadError=err.message}
+ await draw()
+}
+function populate(){
+ const q=el('search').value.trim().toLowerCase();items.replaceChildren();
+ d.items.forEach((r,i)=>{if([r.id,r.name,...r.aliases].some(v=>v.toLowerCase().includes(q)))items.add(new Option(r.name,i))});
+ const id=decodeURIComponent(location.hash.slice(1)),found=[...items.options].find(o=>d.items[+o.value].id===id);if(found)items.value=found.value;loadError='';draw()
+}
+d.steps.forEach((s,i)=>el('step').add(new Option(s,i)));el('step').value=78;
+el('step').onchange=()=>{loadError='';draw()};el('metric').onchange=draw;el('file').onchange=upload;el('search').oninput=populate;window.onhashchange=populate;
+items.onchange=()=>{loadError='';history.replaceState(null,'','#'+encodeURIComponent(active().id));draw()};populate()
+</script></html>

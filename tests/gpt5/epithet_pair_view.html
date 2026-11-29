@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>同属物种 · 种名末位与末层 MLP</title><style>/*STYLE*/</style>
+<h1>同属物种 · 种名末位与末层 MLP</h1>
+<label>物名或题号 <input id="query" type="search"></label><label>同属物对 <select id="pair"></select></label>
+<label>部件 <select id="layer"><option value="mlp">答前 B39 MLP</option><option value="early">种加词末位 B8 输入</option></select></label>
+<label>预测 <select id="method"><option value="b8">本属 B8</option><option value="pooled">词元平均嵌入</option><option value="peer">另一属相同种加词的 B8</option><option value="zero">固定属名基线</option></select></label>
+<canvas width="980" height="340" id="plot" aria-label="成对物种的原生值和预测差"></canvas><small id="axes"></small>
+<p><label>坐标或单元 <input type="number" min="0" value="0" id="unit"></label></p>
+<dl><dt>左端 / 右端 / 差值（右减左） / 预测差</dt><dd id="raw">无</dd><dt>两道原题</dt><dd id="prompts"></dd><dt>属名末、种名末、答前的位置及 token</dt><dd id="tokens"></dd><dt>自由回答、首词 ID 与资料参照</dt><dd id="answers"></dd><dt>预测范围</dt><dd id="scope"></dd></dl>
+<script>
+const rows=/*ROWS*/,stored=/*NATIVE*/,forecasts=/*FORECAST*/,el=s=>document.getElementById(s),sel=el('pair'),layer=el('layer'),method=el('method'),unit=el('unit'),plot=el('plot'),ctx=plot.getContext('2d');
+let current=null,left=null,right=null,fit=null,peer=null,seq=0,points=[],angle=.47,tilt=.23,drag=null;
+const inflate=async s=>await new Response(new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+const bf=buf=>{const u=new Uint16Array(buf),a=new Uint32Array(u.length);for(let i=0;i<u.length;i++)a[i]=u[i]<<16;return new Float32Array(a.buffer)};
+function value(i){if(!left)return null;const early=layer.value==='early',offset=early?0:5120,l=left[i+offset],r=right[i+offset];
+ return [l,r,r-l,early||!fit?null:method.value==='zero'?0:method.value==='peer'?peer[i]:fit[i+(method.value==='pooled'?17408:0)]]}
+function draw(){const early=layer.value==='early',n=early?5120:17408,idx=unit.valueAsNumber;
+ unit.max=n-1;method.disabled=!current||early||!fit;el('axes').textContent=early||!fit?'编号 × 左端原值 × 右端原值；两端共用本图尺度。':'编号 × 实际激活差 × 预测差；两者共用本图尺度。';
+ const vals=Number.isInteger(idx)&&idx>=0&&idx<n?value(idx):null;el('raw').textContent=vals?vals.map(x=>x??'无').join(' / '):'无';
+ ctx.clearRect(0,0,980,340);points=[];if(!left)return;
+ const yy=new Float64Array(n),zz=new Float64Array(n);let max=1e-10;
+ for(let i=0;i<n;i++){const [l,r,d,p]=value(i);yy[i]=p===null?l:d;zz[i]=p===null?r:p;max=Math.max(max,Math.abs(yy[i]),Math.abs(zz[i]))}
+ for(let i=0;i<n;i++){let x=2*i/(n-1)-1,y=yy[i]/max,z=zz[i]/max;
+  let px=490+330*(x*Math.cos(angle)+z*Math.sin(angle)),py=170-130*(y*Math.cos(tilt)-(-x*Math.sin(angle)+z*Math.cos(angle))*Math.sin(tilt));
+  points.push([px,py]);ctx.fillStyle=y<0?'#bc8b95':'#75c6c3';ctx.fillRect(px,py,1.4,1.4)}
+ if(points[idx]){ctx.strokeStyle='#ffd78c';ctx.beginPath();ctx.arc(...points[idx],6,0,2*Math.PI);ctx.stroke()}}
+async function show(){const step=++seq;current=sel.value===''?null:rows[Number(sel.value)];left=right=fit=peer=null;
+ const r=current;el('prompts').textContent=r?r.cases.map(x=>x.noun+' · '+x.prompt).join('\n'):'无';
+ el('tokens').textContent=r?r.cases.map(x=>x.reads.map(k=>k+' / '+x.input_ids[k]).join('，')).join('\n'):'无';
+ el('answers').textContent=r?r.cases.map(x=>x.output+' ('+x.first_token_id+') / '+x.expected+' · '+x.grade).join('\n'):'无';
+ el('scope').textContent=r?(r.stage==='confirm'?'不同家族与不同问法的留出预测':'无。发现题用于拟合。'):'无';draw();if(!r)return;
+ const [a,b,f,g]=await Promise.all([inflate(stored[r.ids[0]]),inflate(stored[r.ids[1]]),forecasts[r.id]?inflate(forecasts[r.id]):null,r.peer?inflate(forecasts[r.peer]):null]);
+ if(step!==seq)return;left=bf(a);right=bf(b);fit=f?new Float32Array(f):null;peer=g?new Float32Array(g):null;draw()}
+function filter(){const t=el('query').value.trim().toLowerCase();sel.replaceChildren();
+ rows.forEach((r,i)=>{if(!t||[r.id,...r.names,...r.ids].some(v=>v.toLowerCase().includes(t)))sel.add(new Option(r.names.join(' ↔ ')+' · '+r.stage+' '+(r.frame+1),i))});show()}
+el('query').oninput=filter;sel.onchange=show;method.onchange=unit.oninput=draw;layer.onchange=()=>{if(layer.value==='early'&&unit.valueAsNumber>5119)unit.value=0;draw()};
+plot.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.clientX,e.clientY];plot.setPointerCapture(e.pointerId)};
+plot.onpointermove=e=>{if(!drag)return;angle+=(e.clientX-drag[2])*.007;tilt+=(e.clientY-drag[3])*.007;drag[2]=e.clientX;drag[3]=e.clientY;draw()};
+plot.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4){let b=plot.getBoundingClientRect(),x=(e.clientX-b.left)*980/b.width,y=(e.clientY-b.top)*340/b.height,best=9,k=-1;
+ points.forEach((p,i)=>{let d=Math.hypot(p[0]-x,p[1]-y);if(d<best){best=d;k=i}});if(k>=0){unit.value=k;draw()}}drag=null};
+el('query').value=decodeURIComponent(location.hash.slice(1));filter();
+</script></html>

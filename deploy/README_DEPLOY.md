@@ -298,3 +298,15 @@ python scripts/download_lang_bench_v3.py --meta-only     # 只重算 meta 摘要
 完整本机服务 `server/server.py` 与独立中心都随生命周期启动研究快照后台，退出时停止；已有旧快照也必须继续刷新，不能只在首次缺文件时运行。沿用 `AI2050_SNAPSHOT_DISABLE` 与 `AI2050_SNAPSHOT_SECONDS`。客户端升级不会自动升级远端中心；新增研究库需中心代码和离线数据包同时更新。1.0.1 安装包、blockmap 和 SHA256SUMS.txt 位于 `frontend/dist-installer/1.0.1/`。本轮验收启动的是同包解出的程序，未运行安装向导、未覆盖已有安装。
 
 1.0.2 新增工作包、最近拼图修订与样本完整MLP响应回查。更新 research_library.py、parameter_reader.py、parameter_service.py、node_service.py、datapack.py、语言树与对应前端；保留原有持久库。桌面主进程新增本机 `/parameters/identity` 白名单和完整哈希核验超时，旧节点服务需要重启加载新代码。安装包在 `frontend/dist-installer/1.0.2/`。公开中心仍不能开放本机权重工具；普通客户端只读取研究数据包，核验模型通过本机节点完成。升级后先更新主数据，再按提示下载研究库附加包。
+
+## 9. 研究集群参与层：直播、开放参与、解释检验、多 GPU 调度（2026-11-28）
+
+中心新增 `fleet_service.py`（API + 事件存储 + GPU 队列只读轮询）、`fleet_checker.py`（解释检验器）、`fleet_live.html`（`/live` 直播页，无构建步骤）、`fleet_planner.py`（规划席位常驻循环）；`build_center_release.py` 已包含。`center_app.py` 在 SPA 兜底路由之前挂载 `/live`、`/join.md` 与 `/api/fleet/*`，并在启动时拉起轮询线程。持久库 `<AI2050_DIST_DIR>/fleet.sqlite3` 与中心数据库一起备份。
+
+边界不变：Registry 是唯一事实源，参与层只读投影；机器检验只能证伪（解释必须超过「最强基线 + margin」），人工裁决需研究者同步到 Registry；planner 的 GPU 申请进入 `proposed`，管理员批准后才走 Work Unit 链路；留出集真值只有管理员能登记。`project.json` / `hypotheses.json` 仍不随发布包。
+
+多 GPU：`node_agent` 新增 GPU 模型锁（同一台机器一次只跑一个模型，按锁文件 mtime 判活）、`register --vram-mb`、领取/心跳自报 `vram_free_mb`；`distributed_service` 新增 `nodes.vram_total_mb / vram_free_mb` 列（加法迁移）与可选心跳体，冻结了 `min_vram_mb` 的 Work Unit 不会派给自报显存不足的节点。旧版 agent 不带这些字段时行为与之前完全一致。
+
+接入方式、角色、端点、留出集格式、启动命令与已知限制见 [README_FLEET.md](README_FLEET.md)；测试 `tests/glm5/test_fleet_service.py`（30 例，含进程内中心的 planner 全链路）。
+
+**发布包自检（2026-11-28 起）**：中心 1.0.49 的包漏了 `deploy/workspace_service.py` 顶部引用的 `workspace_color_replay.py` 与 `workspace_study_replay.py`，本机测试全过（用的是仓库目录），到服务器上启动即 `ModuleNotFoundError`，靠 `upgrade_center.sh` 自动回退。此后 `build_center_release.py` 在打包前检查包内模块引用闭合（漏文件即构建失败）；交付前另跑 `tests/glm5/test_center_release_package.py`，设置 `AI2050_RELEASE_PKG=<tar.gz>` 可直接验收打好的包（解包到隔离目录并启动中心）。`upgrade_center.sh` 的备份列表已加入 `fleet.sqlite3`。

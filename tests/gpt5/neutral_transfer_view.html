@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>细色词的物名配对检验</title>
+<style>body{max-width:1060px;margin:1rem auto;padding:0 1rem;background:#101924;color:#e0eafb;font:16px/1.55 system-ui}h1{font-size:1.45rem}label{display:inline-flex;flex-direction:column;margin-right:.65rem;color:#aac2da}select,input{background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:4px;padding:.35rem}#fig{height:425px}pre{white-space:pre-wrap;overflow-wrap:anywhere}b{color:#a4cbd8}p{margin:.45rem 0}</style>
+<h1>细色词的物名配对检验</h1><label>物名<input id="search" type="search"></label><label>原题<select id="item"></select></label>
+<label>视图<select id="mode"><option value="raw">答前原始 logit</option><option value="logp">完整单片词对数概率</option><option value="profiles">同物与错配轮廓</option><option value="contributions">逐词对同物优势的贡献</option></select></label>
+<label>拼写<select id="form"><option value="lower">小写</option><option value="title">首字母大写</option></select></label>
+<label>目标词<select id="word"></select></label><label>词表<select id="group"></select></label>
+<div id="fig"></div><p><b>所选值</b> <output id="point"></output></p><p><b>原题</b> <span id="prompt"></span></p><p><b>自然答词</b> <span id="answer"></span> <span id="end"></span></p><p><b>同物参照与错配参照</b> <span id="peer"></span></p>
+<details><summary>原始词元、读出位置与来源</summary><pre id="trace"></pre></details>
+<script>/*PLOT*/</script><script>
+const d=__DATA__,get=x=>document.getElementById(x),menu=get('item'),fig=get('fig'),form=get('form'),mode=get('mode'),group=get('group'),word=get('word');
+const by=new Map(d.rows.map(r=>[r.case_id,r])),order=new Map(d.order.map((w,i)=>[w,i])),groups=['fine','control1','control2','control3'],labels=['细色词','非色词一','非色词二','非色词三'];
+d.groups.fine.forEach(w=>word.add(new Option(w,w)));groups.forEach((g,i)=>group.add(new Option(labels[i],g)));
+function choices(k){menu.replaceChildren();const s=get('search').value.trim().toLowerCase();for(const r of d.rows){if(s&&!r.noun.toLowerCase().includes(s)&&r.case_id!==s)continue;menu.add(new Option(r.noun+' · '+(r.panel==='reference'?'参照问色':r.arm==='color'?'问色':'问形状')+(r.frame?' · 长句':''),r.case_id))}if([...menu.options].some(o=>o.value===k))menu.value=k}
+let v=0;async function draw(){const gen=++v,r=by.get(menu.value);fig.dataset.ready='';
+if(!r){Plotly.purge(fig);fig.textContent='无';for(const k of ['prompt','answer','end','point','peer','trace'])get(k).textContent='无';fig.dataset.ready='empty';return}
+const m=mode.value,f=form.value,g=group.value,tar=word.value,j=d.groups.fine.indexOf(tar),w=d.groups[g][j],i=order.get(w),key=[r.case_id,m,f,g,tar].join('|'),derived=m==='profiles'||m==='contributions';
+get('prompt').textContent=r.prompt;get('answer').textContent=r.output;get('end').textContent=r.eos?'自然结束':'达到生成上限';
+const p=by.get(d.refs[r.peer]);get('peer').textContent=r.ref_answer+' / '+(p?p.noun+' · '+p.output:'无');
+get('trace').textContent=JSON.stringify({case:r.case_id,input:r.input_ids,output:r.generated,sites:r.sites,output_token:r.first,readout_position:r.input_ids.length-1,readout_token:r.input_ids.at(-1),vocabulary:r.origin,reference:r.ref_case,peer_reference:d.refs[r.peer]||null},null,1);
+if(derived ? !r.metrics?.[f] : !r.logps){Plotly.purge(fig);fig.textContent='无';get('point').textContent='无 · '+(r.missing||'未采集');fig.dataset.ready=key;return}
+let series,x,point;const range=d.ranges[m],tg=(f==='lower'?d.groups.fine:d.title);
+if(derived){x=tg;const t=r.metrics[f][g],k=t.words.indexOf(w);
+  series=m==='profiles'?[['请求差',t.request],['同物参照',t.reference],['错配参照',t.peer_reference]]:groups.map((q,n)=>[labels[n],r.metrics[f][q].word_contributions]);
+  point=k<0?'无 · 该词大写口径需要多片':JSON.stringify({word:w,own:t.own,wrong:t.wrong,gain:t.gain,request:t.request[k],reference:t.reference[k],other:t.peer_reference[k],contribution:t.word_contributions[k]});
+}else{x=d.groups.fine;const a=m==='raw'?r['raw_'+f]:r.logps[f];series=groups.map((q,n)=>[labels[n],d.groups[q].map(w=>a[order.get(w)])]);let ids=f==='lower'?[d.features[w].id]:d.features[w].upper;
+point=a[i]==null?'无 · 完整大写拼写需要多片':JSON.stringify({word:w,token:ids,value:a[i]});}
+get('point').textContent=point;if(!fig.data)fig.replaceChildren();const traces=series.map(([name,vals])=>({type:'scatter3d',mode:'lines+markers',name,x,y:x.map(()=>name),z:vals,marker:{size:4},hovertemplate:'%{x} · %{y}<br>%{z}<extra></extra>'}));
+await Plotly.react(fig,traces,{margin:{l:0,r:0,t:4,b:0},paper_bgcolor:'#101924',font:{color:'#cfdfed'},uirevision:m,scene:{xaxis:{title:'目标词'},yaxis:{title:'读数'},zaxis:{title:mode.selectedOptions[0].text,range}}},{displaylogo:false,responsive:true});if(gen!==v)return;
+fig.removeAllListeners('plotly_click');fig.on('plotly_click',ev=>{const p=ev.points[0];word.value=x[p.pointNumber];if(m!=='profiles')group.value=groups[p.curveNumber];draw()});fig.dataset.ready=key}
+get('search').oninput=()=>{choices(menu.value);draw()};menu.onchange=mode.onchange=form.onchange=group.onchange=word.onchange=draw;choices(decodeURIComponent(location.hash.slice(1)));draw()
+</script></html>

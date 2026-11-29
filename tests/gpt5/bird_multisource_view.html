@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>馆藏标本与照片色名</title><style>*{box-sizing:border-box}body{max-width:1280px;margin:auto;padding:19px;background:#101925;color:#e7edf5;font:15px system-ui}h1{font-size:22px}label{display:inline-grid;gap:4px;margin:4px;color:#bdc9d6}input,select{max-width:92vw;background:#172638;color:#fff;border:1px solid #465a70;padding:7px}#fig{height:57vh;min-height:300px}output{display:block;padding:10px;border-left:2px solid #79afa7}small{color:#abb8c6}</style>
+<h1>馆藏标本与照片色名</h1><label>物种或馆藏号<input list="names" id="find"><datalist id="names"></datalist></label><label>物种 · 羽区<select id="item"></select></label><p id="info"></p><div id="fig"></div><output id="value"></output><small>颜色是不同个体照片上的人类标注。每个羽区最多显示每种性别两件馆藏标本的一次原始扫描。纵深区分标本，波长单位 nm，反射量保持原表数值。</small>
+<script>/*PLOT*/</script><script>
+const D=__DATA__,E=k=>document.getElementById(k),F=E('fig');
+for(const c of D.cases)E('item').add(new Option(c.name+' · '+c.p,c.id));
+for(const s of new Set([...D.cases.map(c=>c.s),...Object.values(D.rows).map(r=>r.voucher)].filter(Boolean))){let o=document.createElement('option');o.value=s;E('names').append(o)}
+function value(r,i){E('value').textContent=[r.voucher,r.sex,r.part,D.w[i]+' nm','原值 '+r.values[i],D.files[r.file].split('/').pop(),r.sheet+' 第 '+r.row+' 行'].join(' · ');E('value').dataset.raw=r.values[i]}
+async function draw(id){let c=D.cases[id]||D.cases[D.first];E('item').value=c.id;E('find').value=c.s||c.name;history.replaceState(null,'','#'+c.id);
+E('info').textContent=[c.name,c.p,'照片色名 '+(c.h||'无'),'照片 ID '+(c.photos.join('、')||'无'),'雄 '+c.male+' 件','雌 '+c.female+' 件'].join(' · ');
+const rec=c.examples.map(k=>D.rows[k]);if(!rec.length){if(F.data)Plotly.purge(F);F.textContent='无';E('value').textContent='无可核验的馆藏扫描';delete E('value').dataset.raw;F.dataset.case=c.id;return}
+F.textContent='';let traces=rec.map((r,k)=>({type:'scatter3d',mode:'lines+markers',x:D.w,y:D.w.map(()=>k),z:r.values,name:r.voucher,marker:{size:2}}));
+await Plotly.newPlot(F,traces,{margin:{l:0,r:0,b:0,t:0},paper_bgcolor:'#101925',font:{color:'#d4e1ed'},scene:{xaxis:{title:'波长 nm'},yaxis:{title:'标本'},zaxis:{title:'原表反射量'}}},{responsive:true,displaylogo:false});F.on('plotly_click',a=>{let p=a.points[0];value(rec[p.curveNumber],p.pointNumber)});value(rec[0],0);F.dataset.case=c.id}
+E('item').onchange=()=>draw(+E('item').value);E('find').onchange=()=>{let q=E('find').value.trim().toLowerCase();let c=D.cases.find(c=>c.examples.length&&(c.s===q||c.name.toLowerCase()===q||c.examples.some(k=>D.rows[k].voucher.toLowerCase()===q)))||D.cases.find(c=>c.s===q||c.name.toLowerCase()===q);if(c)draw(c.id)};draw(location.hash.length>1?+location.hash.slice(1):D.first);
+</script></html>

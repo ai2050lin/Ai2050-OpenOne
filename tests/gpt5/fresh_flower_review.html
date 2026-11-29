@@ -1,0 +1,81 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>真实植物的颜色选词</title>
+<style>
+body{margin:1.5rem auto;padding:0 1rem;max-width:1120px;background:#121b24;color:#dbe7ef;font:16px system-ui}section{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;margin:1rem 0}input,select{background:#253646;color:inherit;border:1px solid #45586c;border-radius:5px;padding:.42rem}#fig{height:56vh}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#bbc9d6}
+</style><h1>真实植物的颜色选词</h1>
+<section><label>查找 <input id="search" type="search"></label><select id="item" aria-label="原题"></select></section>
+<pre id="info"></pre><section><label>原场 <select id="field"><option value="hs">残差</option><option value="g">B39 门 G</option><option value="u">B39 值 U</option><option value="a">B39 门控乘积</option></select></label>
+<label>位置 <select id="pos"><option value="0">物名末 token</option><option value="1">物名后一 token</option><option value="2" selected>回答起点</option></select></label>
+<label>状态 <select id="layer"></select></label><label><input id="lock" type="checkbox" checked> 锁定色标</label></section>
+<div id="fig"></div><pre id="raw">无</pre><label>加载完整原场 <input id="file" type="file" accept=".npz"></label> <small id="status"></small>
+<script>/*PLOT*/</script><script>/*FFLATE*/</script><script type="application/json" id="data">__DATA__</script><script>
+const d=JSON.parse(document.getElementById('data').textContent), el=id=>document.getElementById(id);
+const item=el('item'),fig=el('fig'),loaded=new Map(),fields=['g','u','a'];
+let drawing=0;
+for(let i=0;i<=40;i++) el('layer').add(new Option(i?'B'+(i-1)+' 后':'输入嵌入',i));
+el('layer').value='40';
+function current(){return item.selectedIndex<0?null:d.items[Number(item.value)]}
+function key(r,k){return k==='hs'?r.hp:r.bp}
+function readArray(bytes){
+  if(!bytes || bytes[0]!==147)throw Error('原场缺少 NPY 数据');
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),base=bytes[6]===1?10:12;
+  const n=base===10?view.getUint16(8,true):view.getUint32(8,true),h=new TextDecoder().decode(bytes.subarray(base,base+n));
+  if(!h.includes("'fortran_order': False"))throw Error('数组顺序不符');
+  const shape=h.match(/'shape':\s*\(([^)]*)\)/)[1].split(',').map(s=>s.trim()).filter(Boolean).map(Number);
+  return {h,shape,v:new DataView(bytes.buffer,bytes.byteOffset+base+n,bytes.byteLength-base-n)};
+}
+function coordinates(r,k,l,p){
+  const preview=k==='hs'?r.hs[l][p]:r.field[k], indices=k==='hs'?d.coords:d.units;
+  const full=loaded.get(key(r,k));if(!full)return [indices,preview];
+  if(full.ids[r.row]!==r.id)throw Error('题号不符');
+  const ar=full.arrays[k],count=k==='hs'?5120:17408,start=k==='hs'?((r.row*41+l)*3+p)*count:r.row*count;
+  const bits=new Uint32Array(count);for(let i=0;i<count;i++)bits[i]=ar.v.getUint16(2*(start+i),true)<<16;
+  const values=new Float32Array(bits.buffer);
+  if(!indices.every((idx,j)=>values[idx]===preview[j]))throw Error('全场与已归档的坐标原值不符');
+  return [Array.from({length:count},(_,i)=>i),Array.from(values)];
+}
+async function render(){
+  const version=++drawing,r=current(),k=el('field').value,hs=k==='hs',l=hs?Number(el('layer').value):40,p=hs?Number(el('pos').value):2;
+  el('pos').disabled=el('layer').disabled=!hs;el('raw').textContent='无';fig.dataset.ready='pending';
+  el('info').textContent=r?[r.name+' · '+r.taxon+' · '+r.family,r.prompt,'参照 '+r.expected+'　模型 '+(r.answer??'无'),'生成 token ID　'+(r.step_ids?.join(' → ')||'无')].join('\n'):'无';
+  if(!r||r.missing){Plotly.purge(fig);fig.textContent=r?'无 · '+r.missing:'无';el('status').textContent='';el('file').disabled=true;fig.dataset.ready=r?.id||'empty';return}
+  el('file').disabled=false;const [index,z]=coordinates(r,k,l,p);if(!fig.data)fig.replaceChildren();
+  const max=el('lock').checked?d.limits[k]:Math.max(1e-8,...z.map(Math.abs));
+  el('status').textContent=key(r,k)+' · 当前显示 '+z.length+' / '+(hs?5120:17408);
+  function detail(i){return {case:r.id,field:k,position:r.pos[p],token:r.token_text[p],token_id:r.tokens[p],state:l,index:index[i],value:z[i]}}
+  el('raw').textContent=JSON.stringify(detail(0));
+  const scene={xaxis:{title:'原生编号 mod 128'},yaxis:{title:'原生编号 ÷ 128（取整）'},zaxis:{title:'原值'}};
+  await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:index.map(i=>i%128),y:index.map(i=>Math.floor(i/128)),z,customdata:index,marker:{size:z.length>1000?2:4,color:z,colorscale:'RdBu',cmin:-max,cmax:max,showscale:true},hovertemplate:'编号 %{customdata} · 原值 %{z}<extra></extra>'}],{scene,uirevision:k,paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{t:4,b:0,l:0,r:0}},{displaylogo:false,responsive:true});
+  if(version!==drawing)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{el('raw').textContent=JSON.stringify(detail(e.points[0].pointNumber))});fig.dataset.ready=[r.id,k,l,p,z.length].join('|');
+}
+function refresh(){render().catch(err=>{el('raw').textContent=String(err);fig.dataset.ready='error'})}
+function populate(id){
+  const term=el('search').value.trim().toLowerCase();item.replaceChildren();
+  d.items.forEach((r,i)=>{if([r.name,r.taxon,r.id].some(s=>s.toLowerCase().includes(term))){item.add(new Option(r.name+' · '+(r.frame+1)+' · '+r.form+' · '+r.stage,i));if(r.id===id)item.value=i}});
+  refresh();
+}
+el('file').onchange=async()=>{
+  const r=current(),k=el('field').value,file=el('file').files[0];if(!r||r.missing||!file)return;
+  try{
+    if(file.name!==key(r,k))throw Error('此题需要 '+key(r,k));
+    const buf=await file.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',buf);
+    if(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')!==d.hashes[file.name])throw Error('原场校验和不符');
+    const names=k==='hs'?['hs']:fields,required=new Set(['ids',...names].map(s=>s+'.npy'));
+    const zip=fflate.unzipSync(new Uint8Array(buf),{filter:f=>required.has(f.name)}),ia=readArray(zip['ids.npy']),w=Number(ia.h.match(/<U(\d+)/)?.[1]);
+    if(!w||ia.shape.length!==1||ia.v.byteLength!==ia.shape[0]*w*4)throw Error('题号数组格式不符');
+    const ids=Array.from({length:ia.shape[0]},(_,row)=>{let s='';for(let j=0;j<w;j++){const c=ia.v.getUint32((row*w+j)*4,true);if(c)s+=String.fromCodePoint(c)}return s});
+    const rows=d.items.filter(q=>q.hp===file.name||q.bp===file.name);
+    if(rows.length!==ids.length||!rows.every(q=>ids[q.row]===q.id))throw Error('题号与原场不匹配');
+    const arrays={};for(const name of names){const a=readArray(zip[name+'.npy']),shape=name==='hs'?[ids.length,41,3,5120]:[ids.length,17408];if(!a.h.includes("'<u2'")||String(a.shape)!==String(shape)||a.v.byteLength!==2*shape.reduce((n,x)=>n*x,1))throw Error('维度或原生精度不符');arrays[name]=a}
+    loaded.set(file.name,{arrays,ids});refresh();
+  }catch(err){el('status').textContent=String(err)}finally{el('file').value=''}
+};
+el('search').oninput=()=>populate();item.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(current().id));refresh()};
+for(const id of ['pos','layer','lock'])el(id).onchange=refresh;
+let residualControls=['40','2'];
+el('field').onchange=()=>{
+  if(el('field').value==='hs'){[el('layer').value,el('pos').value]=residualControls}
+  else if(!el('layer').disabled){residualControls=[el('layer').value,el('pos').value];el('layer').value='40';el('pos').value='2'}
+  refresh();
+};
+window.onhashchange=()=>populate(decodeURIComponent(location.hash.slice(1)));populate(decodeURIComponent(location.hash.slice(1)));
+</script></html>

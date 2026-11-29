@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>英语十一色与德语共有五色</title>
+<style>
+body { margin:1.5rem auto; max-width:1050px; padding:0 1rem; background:#121b24; color:#dbe7ef; font:16px system-ui; }
+input, select { padding:.45rem; background:#253646; color:inherit; border:1px solid #45586c; border-radius:5px; }
+#fig { height:52vh; }
+#raw, pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+pre { max-height:23rem; overflow:auto; }
+</style>
+<h1>英语十一色与德语共有五色</h1>
+<p id="status"></p>
+<label>查物名 <input id="search" type="search"></label>
+<select id="items" aria-label="物名"></select>
+<select id="mode" aria-label="3D 数据">
+  <option value="votes">人类选择比例</option>
+  <option value="tokens">原词分词</option>
+</select>
+<p id="gate"></p>
+<p id="native"></p>
+<div id="fig" aria-label="逐物人类选择比例与原词 token"></div>
+<p id="raw">无</p>
+<details id="sources"><summary>读数与原始来源</summary><pre id="source"></pre></details>
+<script>/*PLOT*/</script>
+<script>
+const d = __DATA__;
+const el = id => document.getElementById(id);
+const select = el('items'), fig = el('fig');
+let revision = 0;
+el('status').textContent = d.status;
+
+function filter(selected) {
+  const value = el('search').value.trim().toLowerCase();
+  select.replaceChildren();
+  for (const [index, item] of d.items.entries()) {
+    if ([item.name, ...item.aliases, item.id].some(v => v.toLowerCase().includes(value))) {
+      select.add(new Option(item.name, index));
+    }
+  }
+  if (selected >= 0) select.value = String(selected);
+  draw();
+}
+
+async function draw() {
+  const version = ++revision;
+  const item = select.selectedIndex >= 0 ? d.items[Number(select.value)] : null;
+  const mode = el('mode').value;
+  fig.dataset.ready = '';
+  el('gate').textContent = item?.note || '无';
+  el('native').textContent = item?.missing || '无';
+  el('raw').textContent = '无';
+  el('source').textContent = item ? JSON.stringify(item.source, null, 2) : '';
+  el('sources').hidden = !item;
+  if (!item?.[mode].length) {
+    Plotly.purge(fig);
+    fig.textContent = '无';
+    fig.dataset.ready = 'empty';
+    return;
+  }
+  if (!fig.data) fig.replaceChildren();
+  const pts = item[mode];
+  const labels = mode === 'votes' ? ['英语十一色','英语条件五色','德语原值'] : ['英语','德语'];
+  const axisX = mode === 'votes'
+    ? {title:'基本色',range:[-.4,d.colours.length-.6],tickmode:'array',tickvals:d.colours.map((_,i)=>i),ticktext:d.colours}
+    : {title:'原词分词位置',range:[0,8]};
+  await Plotly.react(fig,[{
+    type:'scatter3d', mode:'markers',
+    x:pts.map(p=>p.x), y:pts.map(p=>p.y), z:pts.map(p=>p.z),
+    text:pts.map(p=>p.label), hovertemplate:'%{text}<br>%{z}<extra></extra>',
+    marker:{size:5,color:pts.map(p=>['#52b3d1','#f4b67e','#9dd8ad'][p.y])}
+  }],{
+    paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{l:0,r:0,t:0,b:0},uirevision:mode,
+    scene:{xaxis:axisX,yaxis:{tickvals:labels.map((_,i)=>i),ticktext:labels},
+      zaxis:mode==='votes'?{title:'人类比例',range:[0,1]}:{title:'词元 ID',range:[0,151935]}}
+  },{displaylogo:false,responsive:true});
+  if (version !== revision) return;
+  fig.removeAllListeners('plotly_click');
+  fig.on('plotly_click',event=>{
+    el('raw').textContent=JSON.stringify(pts[event.points[0].pointNumber]);
+  });
+  fig.dataset.ready=item.id+'|'+mode;
+}
+
+const clearSearchAndSelect = () => {
+  el('search').value='';
+  const id=decodeURIComponent(location.hash.slice(1));
+  filter(d.items.findIndex(r=>r.id===id));
+};
+el('search').addEventListener('input',()=>filter(-1));
+el('mode').addEventListener('change',draw);
+select.addEventListener('change',()=>{
+  history.replaceState(null,'','#'+encodeURIComponent(d.items[Number(select.value)].id));
+  draw();
+});
+window.addEventListener('hashchange',clearSearchAndSelect);
+clearSearchAndSelect();
+</script>
+</html>

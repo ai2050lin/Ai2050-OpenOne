@@ -2,6 +2,8 @@ import {getJson} from '../app/rdc_fusion/api.js';
 import {useWorkspaceResource} from './nativeObservationArchive.js';
 import { databaseHref } from './testDatabaseLocation.js';
 import { workbenchHref } from './v8Util.js';
+import ConsoleHelp from './ConsoleHelp.jsx';
+import ConsoleReadoutState from './ConsoleReadoutState.jsx';
 import './head_evidence.css';
 
 export const WORKSPACE_MODES = [['live','实时模式'],['archive','测试记录'],['features','特征分析']];
@@ -142,26 +144,28 @@ export function NeuronExample({sample,kind,onKind,unit,onLocate,onGroup}) {
   const types=[['unit','原生神经元'],['group','原生单元组'],['sae','稀疏字典特征']];
   const stableUnit=unit ?? sample?.units[0];
   return <section className="ow-mode-panel" aria-label="特征分析工作区">
-    <div className="ow-section-head"><div><h3>特征分析</h3><p>当前模型的原生索引和已有证据</p></div></div>
+    <div className="ow-section-head"><h3 className="ow-console-heading">特征分析
+      <ConsoleHelp label="特征分析说明">按当前快照的原生编号查看单元、单元组和对应的实验归档。</ConsoleHelp></h3></div>
     <div className="ow-step-list" role="group" aria-label="特征类型">
       {types.map(([value,name])=><button key={value} className="fw-tbtn" aria-pressed={kind===value} onClick={()=>onKind(value)}>{name}</button>)}
     </div>
-    {kind==='sae'?<p>当前工作区尚未接入与此快照绑定的 SAE 字典。</p>:
-      !sample?<p>当前模型无随包样例。在 3D 点选单元，可查询相应的特征、参数与研究档案。</p>:
+    {kind==='sae'?<ConsoleReadoutState reason="当前快照未接入 SAE 字典。"/>:
+      !sample?<ConsoleReadoutState reason="当前模型无随包样例。可以在 3D 点选单元，查看该单元的特征、参数与研究档案。"/>:
       kind==='unit'?<>
-        <div className="ow-feature-entry"><div><h4>B{sample.block}/U{stableUnit}</h4><p>Phase {sample.phase} · 原生 MLP 单元</p></div>
+        <div className="ow-feature-entry"><div><h4 className="ow-console-heading">B{sample.block}/U{stableUnit}
+          <ConsoleHelp label="单元证据说明">这是单题观测，单元语义与独立因果作用仍待验证。</ConsoleHelp></h4><p>Phase {sample.phase} · 原生 MLP 单元</p></div>
           <button className="fw-tbtn" onClick={()=>onLocate(stableUnit)}>在 3D 中定位</button></div>
         <table className="ow-value-table"><thead><tr><th>采集位置</th><th>激活值</th></tr></thead><tbody>
           {sample.positions.map((entry,index)=><tr key={entry.site}><td>{EXAMPLE_SITES[index]}</td>
             <td>{sample.field('mlp',sample.block+1,index)[stableUnit]?.toFixed(4)??'未采集'}</td></tr>)}
-        </tbody></table><p>这是单题观测，单元语义与独立因果作用仍待验证。</p><ExampleSource sample={sample}/>
+        </tbody></table><ExampleSource sample={sample}/>
       </>:<>
-        <div className="ow-feature-entry"><div><h4>B{sample.block} 固定 {sample.units.length} 个 MLP 单元</h4>
+        <div className="ow-feature-entry"><div><h4 className="ow-console-heading">B{sample.block} 固定 {sample.units.length} 个 MLP 单元
+          <ConsoleHelp label="单元组证据说明">本次 Code 读出正确率未提供该组必要性的证据。</ConsoleHelp></h4>
           <p>Phase {sample.phase} · 冻结原生单元组</p></div><button className="fw-tbtn" onClick={onGroup}>在 3D 中标出整组</button></div>
         <dl className="ow-feature-results">{sample.comparisons.map(row=><div key={row.arm}>
           <dt>{row.arm==='mask0'?'原模型':'三段位置联合屏蔽'}</dt><dd>{row.joint_family_correct} / {row.families} 家族正确</dd>
         </div>)}</dl>
-        <p>本次 Code 读出正确率未提供该组必要性的证据。</p>
         <details className="ow-provenance"><summary>原生单元编号</summary>
           <div className="ow-step-list">{sample.units.map(index=><button className="fw-tbtn" key={index}
             onClick={()=>{onKind('unit');onLocate(index);}}>U{index}</button>)}</div>

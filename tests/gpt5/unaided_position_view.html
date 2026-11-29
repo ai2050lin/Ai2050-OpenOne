@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>无档案颜色读出</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1240px;margin:1rem auto;font:16px system-ui}select,input{background:#253646;color:inherit;border:1px solid #45586c;border-radius:4px;padding:.45rem}iframe{width:100%;height:74vh;border:0}p{line-height:1.5}code{white-space:pre-wrap}</style>
+<h1>无档案物名的颜色读出</h1><label>物名 <input id="search"></label> <select id="item" aria-label="原题"></select>
+<p id="question"></p><p id="summary"></p><p>模型实际回答　<code id="raw"></code></p>
+<iframe id="field" title="同一原题的原生坐标"></iframe>
+<script>const data=__DATA__,el=s=>document.getElementById(s),item=el('item'),field=el('field');
+function draw(){
+ if(item.selectedIndex<0){field.hidden=true;['question','summary','raw'].forEach(k=>el(k).textContent='无');return}
+ const r=data.rows[+item.value];el('question').textContent=r.prompt;
+ el('summary').textContent='人类参照 '+r.reference+'　B39 读出　'+r.forecasts.map((v,i)=>['物名','属性词','标点','答前'][i]+' '+v).join('　');
+ el('raw').textContent=(r.raw||'无')+(r.eos?'':'（截断）');
+ field.hidden=false;const link=data.native+'#'+encodeURIComponent(r.case_id);
+ if(field.getAttribute('src')!==link)field.setAttribute('src',link);
+}
+function filter(hash){const term=el('search').value.trim().toLowerCase();item.replaceChildren();
+ data.rows.forEach((r,i)=>{if(!term||r.noun.includes(term)||r.case_id===term)item.add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+r.attribute,i))});
+ if(hash){const i=data.rows.findIndex(r=>r.case_id===hash);if(i>=0)item.value=String(i)}draw()}
+item.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(data.rows[+item.value].case_id));draw()};
+el('search').oninput=()=>filter();window.onhashchange=()=>filter(decodeURIComponent(location.hash.slice(1)));
+filter(decodeURIComponent(location.hash.slice(1)));</script></html>

@@ -24,10 +24,47 @@ const suggestions = {reuse_results:'可复用结果',reuse_acquisition:'可复�
 const advancedKeys=['snapshot','target','method','archive_state','artifact_role','decision'];
 const phases = id => id.replace(/^gf-/, 'Phase ');
 const privateApi = (path, options) => authJson(base+path, { ...options, redirect:'error' });
+function colorReport(run) {
+  if(!run.plan.analysis?.method_version?.startsWith('color-atlas-'))return null;
+  try {
+    const summary=JSON.parse(run.final?.summary||'null');
+    return summary?.run_id===run.id && typeof summary.state==='string' ? summary : null;
+  } catch {
+    return null;
+  }
+}
+function ColorResult({report}) {
+  const splits={pilot:'试跑',discovery:'发现',confirm:'新家族',heldout_frame:'新句式'};
+  const [state,split]=report.state.split(':',2);
+  const states={numeric_stopped:'回放数值未过门',behavior_stopped:'行为未过门',
+    prediction_stopped:'两套留出的预测门未同时通过',prediction_passed:'部分部件的留出预测过门',
+    causal_supported:'B36 末位置换通过等幅对照与恢复',causal_unresolved:'B36 干预未在两套句式同时过门'};
+  const metrics=Object.entries(report.prediction||{}).flatMap(([key,units])=>
+    Object.entries(units).map(([unit,row])=>({key,unit,row})));
+  const causal=Object.entries(report.causal||{});
+  return <section aria-label="颜色绑定实验结果">
+    <h5>{states[state]||state}{split&&' · '+(splits[split]||split)}</h5>
+    {report.inherited_splits?.length>0&&<p>复用自 <code>{report.parent_run}</code> · {report.inherited_splits.map(key=>splits[key]||key).join('、')}</p>}
+    {Object.entries(report.numeric||{}).map(([key,row])=><p key={key}>{splits[key]||key} · 最大分差误差 {row.max_margin_error} · 首 token {row.top1_identical?'一致':'有变化'}</p>)}
+    {!!metrics.length&&<table className="v6-table"><thead><tr><th>留出范围</th><th>部件</th><th>梯度 MSE</th><th>均值 MSE</th><th>剂量 MSE</th><th>结果</th></tr></thead>
+      <tbody>{metrics.map(({key,unit,row})=><tr key={key+unit}><td>{splits[key]||key}</td><td>{unit==='head'?'Head':'MLP'}</td>
+        {['gradient','mean','dose'].map(id=><td key={id}>{row.mse?.[id]?.toPrecision(4)??'缺测'}</td>)}
+        <td>{row.passed?'过门':'未过门'}</td></tr>)}</tbody></table>}
+    {!!causal.length&&<table className="v6-table"><thead><tr><th>材料</th><th>匹配家族</th><th>联合减对照</th><th>原生恢复</th><th>结果</th></tr></thead>
+      <tbody>{causal.map(([key,row])=><tr key={key}><td>{splits[key]||key}</td><td>{row.matched_families} / {row.families??'—'}</td>
+        <td>{row.joint_minus_control?.toPrecision(4)??'缺测'}</td><td>{row.exact_restore?'通过':'未过门'}</td>
+        <td>{row.passed?'过门':'未过门'}</td></tr>)}</tbody></table>}
+    {report.unverified?.length>0&&<p>待验证 <span>{report.unverified.map(item=>({
+      'source-token edges':'来源 token 路径','matched multi-edge ablation':'等幅联合阻断',
+      'native receiver restoration':'原生恢复','VPD':'VPD 分解','other colors':'其他颜色',
+    })[item]||item).join('、')}</span></p>}
+  </section>;
+}
 function fromCenter(run) {
   const p = run.plan;
+  const color=colorReport(run);
   return {id:run.id, title:p.title, question:p.family_ids.join('、'), objective:p.objective, principle:p.principle,
-    type:decisions[run.decision], status:run.state, model:p.acquisition.model_id, snapshot:p.acquisition.model_snapshot,
+    type:decisions[run.decision], status:run.state, model:p.acquisition.model_id, snapshot:p.acquisition.model_snapshot, color,
     mechanisms:[...p.domains,...p.family_ids],result:run.final?.summary,
     gate:p.criteria, counter:run.final?.counterexamples, novelty:run.reason, refs:p.history_refs,
     sourceRun:run.source_run_id, plan:p, preflightId:run.preflight_id, runs:[{id:run.id,activity:run.state, result:run.final?.summary}],
@@ -60,10 +97,11 @@ function Detail({row,onSelect,onRetest,onReplay,onOpenNativeArchive,archives}) {
     <h4>{row.title}</h4>
     {row.mechanisms?.length>0 && <p>目标语言机制 · {row.mechanisms.join('、')}</p>}
     {row.objects && <p>内部计算对象 · {row.objects.join('、')}</p>}
-    <dl>{[['目标',row.objective],['测试原理',row.principle],['实际结果',row.result],['反例与限制',row.counter],['行为门与未过门原因',row.gate],
+    {row.color&&<ColorResult report={row.color}/>}
+    <dl>{[['目标',row.objective],['测试原理',row.principle],['实际结果',row.color?'见颜色绑定实验结果':row.result],['反例与限制',row.counter],['行为门与未过门原因',row.gate],
       ['本次复测新增验证',row.novelty],['来源运行',row.sourceRun],['技术归档',row.archive],['科学复核',row.review]].map(([label,value],i)=>(i<5 || value) && <div key={label}><dt>{label}</dt><dd>{typeof value==='string' && value || '来源未单列此项'}</dd></div>)}</dl>
     {row.stages && <ul>{row.stages.map(([name,state])=><li key={name}>{name} · {state}</li>)}</ul>}
-    <h5>实际运行与数据来源</h5>{row.publication && <p>{row.publication}</p>}{row.runs?.length ? <ul>{row.runs.map(r=><li key={r.id}>{r.activity} · {r.identity || '运行 ID'} <code>{r.id}</code> {r.model} {r.result} {r.note}</li>)}</ul> : <p>{row.type==='历史综述' || row.status==='阶段综述'?'本轮为历史复核，没有新增模型运行。':'没有独立运行 ID 绑定到这条索引。'}</p>}
+    <h5>实际运行与数据来源</h5>{row.publication && <p>{row.publication}</p>}{row.runs?.length ? <ul>{row.runs.map(r=><li key={r.id}>{r.activity} · {r.identity || '运行 ID'} <code>{r.id}</code> {r.model} {row.color?'':r.result} {r.note}</li>)}</ul> : <p>{row.type==='历史综述' || row.status==='阶段综述'?'本轮为历史复核，没有新增模型运行。':'没有独立运行 ID 绑定到这条索引。'}</p>}
     {links.size>0 && <div className="tr-related">关联测试 {[...links].map(id=><button type="button" key={id} onClick={()=>onSelect(id)}>{id.startsWith('gf-')?phases(id):id}</button>)}</div>}
     {row.earlier?.length>0 && <details><summary>逐轮历史记录（{row.earlier.length}）</summary><div className="tr-list">{row.earlier.map(item=><button type="button" key={item.id} onClick={()=>onSelect(item.id)}>{item.label} · {item.title}</button>)}</div></details>}
     <details><summary>复核出处与版本</summary><p>记录 <code>{row.id}</code> {row.model}</p>{row.memo && <p>{row.memo} · Phase {row.phase}<br/><code>{row.phase_sha256}</code>（段落正文）</p>}
@@ -72,7 +110,7 @@ function Detail({row,onSelect,onRetest,onReplay,onOpenNativeArchive,archives}) {
       {sources.map(s=><p key={s.path+s.sha256}>{s.path}<br/><code>{s.sha256}</code></p>)}{row.other_sources?.map(s=><p key={s}>同内容出处 · {s}</p>)}{row.plan && <pre>{JSON.stringify(row.plan,null,2)}</pre>}</details>
     {row.public_report && <p><a href={API_BASE+'/api/research-library/artifacts/'+row.public_report} target="_blank" rel="noreferrer">打开成果库同一运行的报告</a></p>}
     {row.caseFile && <ArchivedCaseResults key={row.caseFile.sha256} artifact={row.caseFile} run={row.id} snapshot={row.snapshot} onReplay={onReplay} onOpenArchive={onOpenNativeArchive}
-      archiveEntry={archives.find(item=>item.run===row.id&&item.snapshot===row.snapshot&&item.caseId)}/>}
+      archiveEntries={archives.filter(item=>(item.analysisRun || item.run)===row.id&&item.snapshot===row.snapshot&&item.caseId)}/>}
     {onReplay&&row.plan&&!row.caseFile&&<p className="v8-note">该运行没有可读取的逐题产物。可查看计划、结果摘要和归档状态。</p>}
     {row.preflightId && <details><summary>原始查重回执</summary><code>{row.preflightId}</code>
       <button type="button" onClick={async()=>{try{setReceiptError('');setReceipt(await privateApi('/preflights/'+encodeURIComponent(row.preflightId)));}catch(e){setReceiptError(e.message);}}}>读回当时的候选与匹配理由</button>

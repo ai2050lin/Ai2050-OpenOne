@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>物名与绿灰选词</title>
+<style>html{color-scheme:dark}body{font:16px system-ui;margin:1.4rem auto;max-width:1120px;background:#101721;color:#dae5ef}h1{font-size:1.4rem}select,button{padding:.5rem;background:#1e2d3d;color:inherit;border:1px solid #516579;border-radius:5px}label{margin-right:1rem}#fig{height:53vh}section{padding:.7rem 0;border-bottom:1px solid #344454}small{color:#aab9c7}</style>
+<h1>无色卡物名与绿灰选词</h1><label>原题 <select id="item"></select></label><label>原场 <select id="field"><option value="unit">B39 · 52 个候选单元激活</option><option value="head">B29/H14 · 128 个输出通道</option><option value="attention">B29/H14 · 各输入位置的注意力</option></select></label><label><input type="checkbox" id="lock" checked>锁定色标</label>
+<section id="question"></section><section id="result"></section><div id="fig"></div><output id="raw">无</output><section><small id="sense"></small></section>
+<script>/*PLOT*/</script><script>
+const d=__DATA__, el=id=>document.getElementById(id),opts=el('item'),fields=el('field');
+for(const r of d.rows)opts.add(new Option(r.name+' · '+r.sense+' · 问法 '+(1+r.frame),r.case_id));
+const limits=Object.fromEntries(['unit','head','attention'].map(k=>[k,Math.max(...d.rows.flatMap(r=>r[k].map(Math.abs)))]));
+function selectHash(){const key=decodeURIComponent(location.hash.slice(1));const r=d.rows.find(x=>x.case_id===key||x.sense===key||x.name.toLowerCase()===key.toLowerCase());if(r)opts.value=r.case_id}
+async function render(){
+ const r=d.rows.find(x=>x.case_id===opts.value),k=fields.value,v=r[k],ids=k==='unit'?d.units:v.map((_,i)=>i),lim=el('lock').checked?limits[k]:Math.max(...v.map(Math.abs),.00001);
+ el('question').textContent=r.prompt;el('result').textContent='自由首词 '+JSON.stringify(r.top)+'　实测绿减灰分差 '+r.margin.toFixed(3)+'　B39 跨类预测 '+r.forecasts.B39.toFixed(3)+'　随机组预测 '+r.forecasts.random52.toFixed(3)+'　照片参照 '+r.expected;
+ if(r.target_forecasts){
+  const m=r.target_forecasts.margin,f=r.target_forecasts.effect;
+  el('result').textContent='自由首词 '+JSON.stringify(r.top)+'　照片参照 '+r.expected+'　原生绿减灰 '+r.margin.toFixed(3)+'　干预净效应 '+r.effect.toFixed(3);
+  el('result').textContent+=f?'　分差预测（候选／随机中位） '+m.B39.toFixed(3)+' / '+m.random_median.toFixed(3)+'　净效应预测（候选／随机中位） '+f.B39.toFixed(3)+' / '+f.random_median.toFixed(3):'　预测无 · 原实验逐臂剂量未全部匹配';
+ }
+ el('sense').textContent=r.sense+' · '+r.category+' · '+r.gloss;el('raw').textContent='无';
+ const axes=['编号 mod 128','编号 ÷ 128 取整',k==='attention'?'注意力概率':'原值'];
+ const layout={margin:{l:0,r:0,t:8,b:0},paper_bgcolor:'#101721',font:{color:'#d2e1ee'},scene:{uirevision:k,xaxis:{title:axes[0]},yaxis:{title:axes[1]},zaxis:{title:axes[2]},bgcolor:'#14202c'}};
+ const fig=el('fig');await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:ids.map(i=>i%128),y:ids.map(i=>Math.floor(i/128)),z:v,customdata:ids,hovertemplate:'编号 %{customdata}<br>值 %{z}<extra></extra>',marker:{size:5,color:v,colorscale:k==='attention'?'Viridis':'RdBu',cmin:k==='attention'?0:-lim,cmax:lim,showscale:true}}],layout,{responsive:true,displaylogo:false});
+ fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const i=e.points[0].pointNumber;el('raw').textContent=(k==='unit'?'B39 单元 ':k==='head'?'B29/H14 通道 ':'输入位置 ')+ids[i]+' = '+v[i]+(k==='attention'?' · token ID '+r.input_ids[i]:'')});fig.dataset.ready=r.case_id+'|'+k;
+}
+opts.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(opts.value));render()};fields.onchange=el('lock').onchange=render;window.onhashchange=()=>{selectHash();render()};selectHash();render();
+</script></html>

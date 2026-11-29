@@ -3,7 +3,7 @@ import { API_BASE, getSession } from '../app/rdc_fusion/api.js';
 import { readCaseReplay } from './workspaceRecordReplay.js';
 import { workbenchHref } from './v8Util.js';
 
-export default function ArchivedCaseResults({artifact,run,snapshot,onReplay,onOpenArchive,archiveEntry}) {
+export default function ArchivedCaseResults({artifact,run,snapshot,onReplay,onOpenArchive,archiveEntries=[]}) {
   const [result,setResult] = useState(null);
   const [page,setPage] = useState(0);
   const [message,setMessage] = useState('');
@@ -28,11 +28,12 @@ export default function ArchivedCaseResults({artifact,run,snapshot,onReplay,onOp
       const cases = lines.map(line=>JSON.parse(line));
       const groups = new Map();
       for (const row of cases) {
-        if (typeof row?.correct!=='boolean') continue;
+        const correct=row?.correct??row?.correct_first_token;
+        if (typeof correct!=='boolean') continue;
         const arm = typeof row.arm==='string' ? row.arm : '全部';
         const group = groups.get(arm) || {total:0,correct:0};
         group.total++;
-        group.correct+=Number(row.correct);
+        group.correct+=Number(correct);
         groups.set(arm,group);
       }
       setResult({bytes,cases,groups:[...groups]});
@@ -75,15 +76,21 @@ export default function ArchivedCaseResults({artifact,run,snapshot,onReplay,onOp
       </div>
       {result.cases.slice(page*size,(page+1)*size).map((row,i)=>{
         const replay=onReplay&&readCaseReplay(row,{run,snapshot,artifact:artifact.sha256});
-        const published=archiveEntry?.caseId===row.case_id&&archiveEntry.run===row.run_id&&
-          archiveEntry.snapshot===row.model_snapshot&&archiveEntry.trace===row.trace_id ? archiveEntry : null;
+        const nativeCase=row.case_id||row.id;
+        const published=archiveEntries.find(entry=>entry.snapshot===snapshot&&
+          (entry.presentation==='native_study' ? (entry.analysisRun||entry.run)===run&&nativeCase&&(!row.run_id||row.run_id===run) :
+          entry.caseId===row.case_id&&entry.run===row.run_id&&(entry.presentation==='color_pair' ?
+            !row.model_snapshot||row.model_snapshot===entry.snapshot :
+            entry.snapshot===row.model_snapshot&&entry.trace===row.trace_id)));
         const locator=published&&new URLSearchParams({lens:'spatial',view:'graph',gview:'structure',snapshot,
           observeMode:'archive',observeArchive:published.id,sblock:published.location.layer,
           smodule:published.location.module,sindex:published.location.index});
+        const studyCase=published?.presentation==='native_study'?nativeCase:'';
+        if(studyCase)locator.set('observeStudyCase',studyCase);
         return <details key={i}><summary>
           {String(row?.case_id ?? row?.id ?? ('观测 '+(page*size+i+1)))}{row?.arm && ' · '+row.arm}
         </summary>
-          {published?(onOpenArchive?<button type="button" className="fw-tbtn" onClick={()=>onOpenArchive(published.id,{scene:true})}>在 3D 中回放本题</button>:
+          {published?(onOpenArchive?<button type="button" className="fw-tbtn" onClick={()=>onOpenArchive(published.id,{scene:true,studyCase,...(studyCase?{row:''}:{})})}>在 3D 中回放本题</button>:
             <a className="fw-tbtn" href={workbenchHref(locator.toString())}>在 3D 中回放本题</a>):
             replay?<button type="button" className="fw-tbtn" onClick={()=>setMessage(onReplay(replay)||'已打开模型分析。')}>在 3D 中回放本题</button>:
               <p className="v8-note">本题的逐题结果已核验。中心未提供可回放的原场。</p>}

@@ -1,0 +1,14 @@
+const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.AI2050_PLAYWRIGHT_CORE||'C:/Users/Admin/.workbuddy/binaries/node/workspace/node_modules/playwright-core');
+(async()=>{const w=path.resolve(process.argv[2]),v=JSON.parse(await fs.readFile(path.join(w,'validation.json'),'utf8'));process.env.TEMP=path.join(w,'cross-browser-tmp');process.env.TMP=process.env.TEMP;await fs.mkdir(process.env.TEMP,{recursive:true});
+ const b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
+ try{const page=await b.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));await page.goto(pathToFileURL(path.join(w,'cross-3d.html')).href+'#'+encodeURIComponent(v.case));
+ const ready=s=>page.waitForFunction(s=>document.getElementById('fig').dataset.ready===s,s);
+ const select=async function(m,id=v.case){await page.selectOption('#mode',m);await ready(id+'|'+m)};
+ const point=key=>page.evaluate(key=>{const p=document.getElementById('fig'),i=p.data[0].customdata.indexOf(key);if(i<0)throw Error(key);p.emit('plotly_click',{points:[{pointNumber:i}]});return p.data[0].z[i]},key);
+ await ready(v.case+'|matrix');assert.equal(await page.evaluate(()=>document.getElementById('fig').data[0].z.length),24);await select('pred');assert.equal(await point('family_frame / genus'),v.prediction);
+ await select('head');assert.equal(await point('B28/H6 通道 127'),v.end_channel);await select('a');await page.locator('#file').setInputFiles(v.file);await page.locator('#idx').waitFor({state:'visible'});
+ await page.fill('#idx','17407');await page.locator('#idx').press('Tab');await page.waitForFunction(()=>document.getElementById('fig').data[0].customdata.at(-1)==='B39 单元 17407');assert.equal(await point('B39 单元 17407'),v.end_unit);
+ await page.fill('#search',v.old_case);await select('matrix',v.old_case);await page.selectOption('#mode','head');await ready('empty');assert.match(await page.locator('#fig').textContent(),/未在此原题保存/);
+ assert.deepEqual(errors,[]);await fs.writeFile(path.join(w,'browser-check.json'),JSON.stringify({errors,matched:v.case,parent:v.old_case,wordings:6,correct_four_by_six:true,prediction:v.prediction,channel127:v.end_channel,unit17407:v.end_unit}));
+ }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

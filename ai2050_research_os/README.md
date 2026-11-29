@@ -222,6 +222,30 @@ Layer 区域：各层 residual2（缺失时按冻结优先级回退）的 Hidden
 
 **历史处置（已裁决：新建发布仓库）**：2026-10-04 用户选定 A 路线。已从主仓 HEAD（`1b3070146`）`git archive` 导出 13,116 文件干净树，在 `D:\AI2050\Ai2050-OpenOne-publish` 建立单 commit 发布仓库（`3589dbb` "release v1"），gc --aggressive 后 **size-pack = 46.97 MiB**（树 182.5MB 压缩后），工作区干净，presence 22/22、node_modules/tests/result/MNIST 等 heavy 路径全部 absent。主仓库本地保留全部历史（含 3.2GB 旧 pack），未受影响。**发布 push 指引**：在 GitHub 新建空仓库 → `cd D:\AI2050\Ai2050-OpenOne-publish && git remote add origin <新仓库URL> && git push -u origin main`；旧仓库 `Ai2050-OpenOne` 可改名归档或删除（自行决定，不影响发布仓）。
 
+### 研究集群参与层：直播、开放参与、解释检验与多 GPU 调度 [2026-11-28]
+
+**背景**：研究者希望把本项目的机制可解释性研究做成可直播、可让外部人与智能体参与、可由多台 GPU 机器自动运行的公开研究（参照公开直播式研究项目的做法：开放席位、机器可判的检验、红队与墓地、一份接入说明）。
+
+**本轮完成**（代码与文档见 `deploy/README_FLEET.md`）：
+
+1. **直播层**（`deploy/fleet_service.py`、`fleet_live.html`）：参与层状态存在 `<AI2050_DIST_DIR>/fleet.sqlite3`，与 Registry、中心队列库物理分离；GPU 队列（tasks / results / audits / census）由**只读轮询器**翻译成事件（`queued / claim / done / upload / verdict / fail / expire`），首次只建基线不回放历史；`/live` 页用 SSE（`/api/fleet/stream`）+ 8 秒轮询；`/join.md?role=` 是给任何智能体工具的一份接入说明。
+2. **检验器与墓地**（`deploy/fleet_checker.py`）：解释必须附带对留出集的逐条预测，检验为 AUC（detect）或 Spearman（rank），通过条件 = 覆盖率 ≥ min_coverage 且分数 ≥ max(min_score, 最强基线 + margin)；留出集真值只有管理员能登记，公开接口只给条目。墓地 = 参与层 `tested_failed / rejected / bounded_rejected` + 反例 + Registry `bounded_rejected` 的只读投影。
+3. **规划循环与红队**（`deploy/fleet_planner.py`）：planner 席位每轮读 Registry 当前瓶颈与开放任务，写 `fleet_plan_request.v1`，取回 `fleet_plan_response.v1`，校验后提交带合同的任务（合同四要素齐全；`analysis` 可带机器规则，`interpretation` 必须指定留出集，`redteam` 必须指定目标主张，`gpu_request` 一律 `proposed` 等管理员批准）；旧回写不重复消费；closeout 只写草稿文件。
+4. **多 GPU 调度**（`deploy/node_agent.py`、`deploy/distributed_service.py`）：同一台机器一次只跑一个模型（锁文件按 mtime 判活，不用 `os.kill(pid, 0)`——Windows 上会结束目标进程）；节点自报显存总量与可用量，冻结了 `resource_request.min_vram_mb` 的 Work Unit 不派给显存不足的节点；旧 agent 不带字段时行为不变。
+
+**边界（与 §11.6、§13、§十七一致）**：
+
+- 参与层是**参与层**，不是事实源：它对 Registry 只读投影（`/api/fleet/registry`），任何席位都无法修改 Registry；人工裁决（accepted / rejected / bounded_rejected）只在参与层记录，需研究者同步到 Registry 后才生效。
+- 机器检验只能证伪：`tested_passed` 的含义是「未被证伪」，不是「已确认」；没有自动理论闭合，没有自动晋级。
+- 新增 JSON 形状均带 schema 版本：`fleet_state.v1`、`fleet_live.v1`、`heldout_set.v1`、`interpretation_test.v1`、`refutation.v1`、`fleet_plan_request.v1`、`fleet_plan_response.v1`。
+- `registry/project.json` 与 `hypotheses.json` 未加入发布包：是否公开当前研究状态由研究者决定。
+
+**验证**：`tests/glm5/test_fleet_service.py` 30/30（检验器指标与退化情形、留出集校验与真值隐藏、存储与租约到期重开、轮询器基线与每种迁移只发一次、轮询线程停止与重启、API 权限/审批/裁决/发言限速、SSE 补发、GPU 模型锁的等待/超时/死锁接管/换模型冷却、显存过滤、进程内真实中心上的 planner 全链路）；既有回归 `test_phase2765_lifecycle.py` 3/3、`dist_protocol/test_center_app.py` 2/2、`test_upload_resilience.py` 9/9、`test_census_job.py` 8/8。
+
+**发布包自检（同日补）**：中心 1.0.49 的发布包漏了 `workspace_service.py` 引用的两个模块，本机测试全过而服务器启动失败（已自动回退）。教训是「仓库里能跑」不等于「包里能启动」。此后打包脚本在打包前检查引用闭合，交付前用 `tests/glm5/test_center_release_package.py` 把包解到隔离目录并真正启动中心验收。
+
+**严格审视**：①席位没有防女巫机制，防作弊仍靠「机器可判 + 管理员裁决 + Registry 同步」；②没有任务依赖图与多席位编排；③pytest 风格的既有用例（`test_research_queue_attention.py` 等）本机 venv 无 pytest，未在本轮运行；④长驻进程（中心、planner、agent）须由研究者亲手启动，本轮只在进程内验证。
+
 ---
 
 ## 一、系统定位

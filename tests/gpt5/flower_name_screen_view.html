@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>属名与颜色选词 · 来源与末层</title>
+<style>body{max-width:1100px;margin:1.6rem auto;padding:0 1rem;font:16px system-ui;color:#20364a}header,section{display:flex;align-items:center;flex-wrap:wrap;gap:.6em}input,select{font:inherit}#fig{height:50vh}small{color:#506270}[hidden]{display:none!important}</style>
+<h1>属名与颜色选词</h1><header><input id="search" placeholder="学名或四格编号" aria-label="查找"><select id="question" aria-label="原题"></select></header>
+<p id="result"></p><section><select id="mode" aria-label="测量"><option value="mass">各头对来源的注意力概率</option><option value="dg">换属名后的来源写入距离</option><option value="de">换种加词后的来源写入距离</option><option value="source">候选头 · 128 个来源通道</option><option value="attr">B39 · 单元梯度归因</option></select>
+<select id="role" aria-label="来源"><option>属名</option><option>种加词</option><option>名字后第一位置</option></select><label id="uc" hidden>单元 <input id="unit" type="number" min="0" max="17407" value="0"></label><label><input id="lock" type="checkbox" checked>锁定色标</label></section>
+<div id="fig"></div><output id="value"></output><p id="prompt"></p>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=i=>document.getElementById(i),d=JSON.parse(el('data').textContent),p=el('fig'),a={},fields=['mass','dg','de','source','attr'];let generation=0;
+async function inflate(s){const z=Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Float32Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+function filter(){const v=el('search').value.toLowerCase(),q=el('question');q.replaceChildren();d.rows.forEach((r,i)=>{if(r.id.toLowerCase().includes(v))q.add(new Option(r.id,i))});draw()}
+async function draw(){const seq=++generation,e=el('question'),m=el('mode').value,j=el('role').selectedIndex,i=+e.value,r=d.rows[i];p.dataset.ready='loading';el('value').textContent='无';el('uc').hidden=m!=='attr';el('role').hidden=m==='attr';
+ const has=e.selectedIndex>=0;el('prompt').textContent=has?r.q:'无';el('result').textContent=has?'完整回答 '+r.word+'　资料 '+r.expect+'　换属后 '+r.donor+'　读出位置 '+r.last.join(' / token '):'无';
+ if(!has||m==='attr'&&!r.eligible){Plotly.purge(p);p.textContent=has?'无 · 这一对的答词相同或缺有效颜色对照。':'无';p.dataset.ready='empty';return}
+ let x=[],y=[],z=[],ids=[],xlabel='层',ylabel='Head',label='';
+ if(['mass','dg','de'].includes(m)){label=m==='mass'?'注意力概率':'来源写入残差的 L2 距离';for(let b=0;b<40;b++)for(let h=0;h<40;h++){x.push(b);y.push(h);z.push(a[m][((i*40+b)*40+h)*3+j]);ids.push('B'+b+'/H'+h)}}
+ else {const attr=m==='attr',count=attr?17408:128,unit=Math.max(0,Math.min(17407,Math.trunc(+el('unit').value)||0)),start=attr?Math.floor(unit/256)*256:0;
+ const n=attr?Math.min(256,count-start):count;label=attr?'梯度 × 激活':'Σ 注意力概率 × V';xlabel=attr?'单元编号 mod 128':'通道';ylabel=attr?'单元编号 ÷ 128 取整':'Head';
+ for(let k=start;k<start+n;k++){x.push(k%128);y.push(attr?Math.floor(k/128):d.candidate.head);z.push(attr?a[m][i*17408+k]:a[m][(i*3+j)*128+k]);ids.push(attr?'B39 单元 '+k:'B'+d.candidate.block+'/H'+d.candidate.head+' 通道 '+k)}}
+ const signed=['attr','source'].includes(m),limit=el('lock').checked?d.limits[fields.indexOf(m)]:Math.max(...z.map(Math.abs),.00001);if(!p.data)p.replaceChildren();
+ await Plotly.react(p,[{type:'scatter3d',mode:'markers',x,y,z,customdata:ids,marker:{size:4,color:z,cmin:signed?-limit:0,cmax:limit,colorscale:signed?'RdBu':'Viridis',showscale:true},hovertemplate:'%{customdata} · %{z}<extra></extra>'}],{scene:{xaxis:{title:xlabel},yaxis:{title:ylabel},zaxis:{title:label}},margin:{l:0,r:0,t:0,b:0},uirevision:'same'},{responsive:true,displaylogo:false});
+ if(generation!==seq)return;p.removeAllListeners('plotly_click');p.on('plotly_click',e=>{const k=e.points[0].pointNumber;el('value').textContent=ids[k]+'　'+label+' = '+z[k]});p.dataset.ready=r.id+'|'+m}
+async function start(){for(const f of fields)a[f]=await inflate(d[f]);el('search').oninput=filter;for(const n of ['question','mode','role','unit','lock'])el(n).onchange=draw;if(location.hash)el('search').value=decodeURIComponent(location.hash.slice(1));filter()}start()
+</script></html>

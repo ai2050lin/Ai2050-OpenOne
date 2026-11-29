@@ -32,7 +32,7 @@
   const positive = palette([32, 91, 173]);
   const negative = palette([191, 78, 39]);
 
-  function create(host, {onPick} = {}) {
+  function create(host, {onPick, resultsHost} = {}) {
     const root = document.createElement('section');
     root.className = 'native-field';
     root.setAttribute('data-native-inspector', '');
@@ -70,7 +70,15 @@
           <span data-field-data-label>原值</span><output data-field-value></output></div></div>
       <p class="nf-status" data-field-stats></p>`;
     host.replaceChildren(root);
-    const find = selector => root.querySelector(selector);
+    const readings = document.createElement('div');
+    if (resultsHost) {
+      readings.className = 'native-field nf-results';
+      for (const selector of ['.nf-reading','[data-field-source]','[data-field-missing]','[data-field-stats]']) {
+        readings.append(root.querySelector(selector));
+      }
+      resultsHost.append(readings);
+    }
+    const find = selector => root.querySelector(selector) || readings.querySelector(selector);
     const attr = name => find('[data-field-' + name + ']');
     const canvas = attr('canvas'), context = canvas.getContext('2d');
     const views = [...root.querySelectorAll('[data-field-view]')];
@@ -323,7 +331,7 @@
       const hit = cellAt(event), bubble = attr('tooltip');
       if (hit === null || event.pointerType === 'touch') { bubble.hidden = true; return; }
       const rect = canvas.getBoundingClientRect();
-      bubble.textContent = indexLabel(hit)+' · '+valueText(values?.[hit]);
+      bubble.textContent = resultsHost ? indexLabel(hit) : indexLabel(hit)+' · '+valueText(values?.[hit]);
       bubble.hidden = false;
       bubble.style.left = clamp(event.clientX - rect.left + 10, 0, Math.max(0, rect.width - bubble.offsetWidth))+'px';
       bubble.style.top = clamp(event.clientY - rect.top - bubble.offsetHeight - 5, 0, rect.height-bubble.offsetHeight)+'px';
@@ -345,6 +353,7 @@
       window.removeEventListener('resize', queueDraw);
       if (frame !== null) cancelAnimationFrame(frame);
       root.remove();
+      readings.remove();
     }};
   }
   globalThis.AI2050NativeField = Object.freeze({create});

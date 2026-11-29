@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>细色词与非色词的词表对照</title>
+<style>body{max-width:1080px;margin:1rem auto;padding:0 1rem;background:#101924;color:#e0eafb;font:16px/1.55 system-ui}h1{font-size:1.45rem}label{display:inline-flex;flex-direction:column;margin-right:.65rem;color:#aac2da}select,input{background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:4px;padding:.35rem}#plot{height:425px}pre{white-space:pre-wrap;overflow-wrap:anywhere}b{color:#a4cbd8}p{margin:.45rem 0}</style>
+<h1>细色词与非色词的词表对照</h1>
+<label>物名<input type="search" id="search"></label><label>原题<select id="case"></select></label>
+<label>显示<select id="mode"><option value="lower">小写完整词对数概率</option><option value="title">大写完整单片词对数概率</option><option value="raw">小写词原始 logit</option></select></label>
+<label>目标词<select id="target"></select></label><label>词表<select id="group"></select></label>
+<div id="plot"></div><p id="missing"></p><p><b>所选词与原值</b> <output id="point"></output></p>
+<p><b>原题</b> <span id="question"></span></p><p><b>自然回答</b> <span id="answer"></span></p>
+<details><summary>配对依据和原始 token</summary><pre id="trace"></pre></details>
+<script>/*PLOT*/</script><script>
+const d=__DATA__,el=id=>document.getElementById(id),menu=el('case'),plot=el('plot'),mode=el('mode'),target=el('target'),group=el('group');
+const by=new Map(d.rows.map(r=>[r.case_id,r])),groups=['fine','control1','control2','control3'],names={fine:'细色词',control1:'非色词组一',control2:'非色词组二',control3:'非色词组三'};
+d.groups.fine.forEach(s=>target.add(new Option(s,s)));groups.forEach(k=>group.add(new Option(names[k],k)));
+function choices(key){let q=el('search').value.trim().toLowerCase();menu.replaceChildren();for(const r of d.rows){if(q&&!r.noun.toLowerCase().includes(q)&&r.case_id!==q)continue;let what=r.panel==='reference'?'参照问色':(r.arm==='color'?'问色':'问形状');menu.add(new Option(r.noun+' · '+what+(r.frame?' · 长句':''),r.case_id))}
+if([...menu.options].some(o=>o.value===key))menu.value=key}
+let version=0;
+async function render(){
+ const tick=++version,r=by.get(menu.value);plot.dataset.ready='';
+ if(!r){Plotly.purge(plot);plot.textContent='无';for(const k of ['point','question','answer','trace','missing'])el(k).textContent='无';plot.dataset.ready='empty';return}
+ const m=mode.value,g=group.value,j=d.groups.fine.indexOf(target.value),picked=d.groups[g][j],wp=d.word_order.indexOf(picked),params=d.features[picked];
+ const val=(w)=>{const i=d.word_order.indexOf(w);return i<0||!r.logps?null:m==='raw'?r.native_lower[i]:r.logps[m][i]};
+ const key=[r.case_id,m,g,target.value].join('|');
+ el('question').textContent=r.prompt;el('answer').textContent=r.output;
+ const fine=d.groups.fine[j];el('trace').textContent=JSON.stringify({case_id:r.case_id,input:r.input_ids,generated:r.generated,eos:r.eos,sites:r.sites,origin:r.origin,ref:r.ref_case,peer:r.peer,eligible_noncolour_words:d.audit[g]?.eligible[fine],match_audit:d.funnel[fine]},null,1);
+ const comparison=r.metrics?.[m==='raw'?'lower':m]?.[g]?.gain;
+ el('missing').textContent=comparison!=null?'同物余弦优势 '+comparison:('同物优势：无 · '+(r.missing||'词表未过材料门'));
+ if(!r.logps){Plotly.purge(plot);plot.textContent='无';el('point').textContent='无 · '+(r.frame?'旧长问法行为未过门':'本轮未开启留出词表比较');plot.dataset.ready=key;return}
+ const token=picked?(m==='title'?params.upper:[params.id]):null;
+ el('point').textContent=JSON.stringify({target:fine,word:picked,token:token,value:val(picked),reason:!picked?'无匹配词':val(picked)==null?'完整拼写需要多片，此口径只取完整单片词':null});
+ const traces=groups.map(k=>({type:'scatter3d',mode:'markers',name:names[k],x:d.groups.fine,y:d.groups.fine.map(()=>names[k]),z:d.groups[k].map(val),
+    text:d.groups[k],marker:{size:4},hovertemplate:'%{text} · %{y}<br>%{z}<extra></extra>'}));
+ if(!plot.data)plot.replaceChildren();
+ await Plotly.react(plot,traces,{margin:{l:0,r:0,t:5,b:0},paper_bgcolor:'#101924',font:{color:'#cfdfed'},uirevision:m,
+   scene:{xaxis:{title:'目标色词'},yaxis:{title:'词表'},zaxis:{title:m==='raw'?'原始 logit':'对数概率',range:m==='raw'?d.raw_range:d.range}}},{displaylogo:false,responsive:true});
+ if(tick!==version)return;plot.removeAllListeners('plotly_click');plot.on('plotly_click',e=>{const p=e.points[0];target.value=d.groups.fine[p.pointNumber];group.value=groups[p.curveNumber];render()});plot.dataset.ready=key;
+}
+el('search').oninput=()=>{choices(menu.value);render()};menu.onchange=mode.onchange=target.onchange=group.onchange=render;choices(decodeURIComponent(location.hash.slice(1)));render();
+</script></html>

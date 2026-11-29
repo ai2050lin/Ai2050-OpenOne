@@ -1,0 +1,15 @@
+const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.AI2050_PLAYWRIGHT_CORE||'C:/Users/Admin/.workbuddy/binaries/node/workspace/node_modules/playwright-core');
+(async()=>{const w=path.resolve(process.argv[2]),v=JSON.parse(await fs.readFile(path.join(w,'screen-validation.json'),'utf8'));
+ process.env.TEMP=path.join(w,'screen-browser-tmp');process.env.TMP=process.env.TEMP;await fs.mkdir(process.env.TEMP,{recursive:true});
+ const b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
+ try{const page=await b.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto(pathToFileURL(path.join(w,'genus-source-3d.html')).href+'#'+encodeURIComponent(v.case));
+ const ready=s=>page.waitForFunction(s=>document.getElementById('fig').dataset.ready===s,s);
+ const click=i=>page.evaluate(i=>{const p=document.getElementById('fig');p.emit('plotly_click',{points:[{pointNumber:i}]});return p.data[0].z[i]},i);
+ await ready(v.case+'|mass');assert.equal(await click(v.block*40+v.head),v.mass);assert.match(await page.locator('#value').textContent(),/注意力概率/);
+ await page.selectOption('#mode','source');await ready(v.case+'|source');assert.equal(await click(127),v.channel);
+ await page.selectOption('#mode','attr');await ready(v.case+'|attr');await page.fill('#unit','17407');await page.locator('#unit').press('Tab');await page.waitForFunction(()=>document.getElementById('fig').data[0].customdata.at(-1)==='B39 单元 17407');
+ assert.equal(await click(255),v.last);await page.fill('#search',v.missing);await ready('empty');assert.match(await page.locator('#fig').textContent(),/对照/);
+ assert.deepEqual(errors,[]);await fs.writeFile(path.join(w,'screen-browser.json'),JSON.stringify({errors,mass:v.mass,channel_127:v.channel,last_unit:v.last,case:v.case,missing:v.missing}));
+ }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

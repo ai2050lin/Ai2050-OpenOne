@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { panScene, useScenePointer } from '../scenePointer.js';
 
 import { ASSOC_VIEWS, HEAD_CHANNEL_PLANE, assocHit, assocProject } from './assocLayerGeometry.js';
+import { drawRecursionSteps, RECURSION_BLOCK, recursionSceneLayout } from './mlpRecursion.js';
 import { EVIDENCE_COLORS } from './researchLocation.js';
 
 const ZONES = {
@@ -10,8 +11,25 @@ const ZONES = {
   mlp: { x0: -8, x1: 491, z0: 31, z1: 203 },
 };
 
-export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, marks, links = [], onPick, overlays, live, archive, headChannels }) {
+export default function AssocLayerScene({ dims, objs, layer, overview = false, view, tex: TX, marks, links = [], onPick, popup, popupWide, overlays, live, archive, headChannels, recursion, intervention, surfaceRef }) {
   const cv = useRef(null), st = useRef({ yaw: ASSOC_VIEWS[view][0], pitch: ASSOC_VIEWS[view][1], view, zoom: 1, hits: [], linkHits: [], W: 0, H: 0, dpr: 1 });
+  const popupRef = useRef(null);
+  const popupVisible = Boolean(popup);
+  const positionPopup = () => {
+    const {W,H,popupAnchor:anchor} = st.current;
+    const pop = popupRef.current;
+    if (!pop || !anchor || !W || !H) return;
+    const right = anchor[0]+12;
+    const side = right+pop.offsetWidth<=W-8 ? right : anchor[0]-pop.offsetWidth-12;
+    pop.style.left = Math.max(8,Math.min(W-pop.offsetWidth-8,side))+'px';
+    pop.style.top = Math.max(8,Math.min(H-pop.offsetHeight-8,anchor[1]+10))+'px';
+  };
+  useEffect(()=>{
+    if (!popupVisible) return undefined;
+    const observer = new ResizeObserver(positionPopup);
+    observer.observe(popupRef.current);
+    return ()=>observer.disconnect();
+  },[popupVisible]);
   const [tick, setTick] = useState(0), [tip, setTip] = useState(null);
   useEffect(() => {
     const el = cv.current, ro = new ResizeObserver(() => {
@@ -25,13 +43,18 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
     return () => { ro.disconnect(); el.removeEventListener('wheel', wheel); };
   }, []);
   const NL = dims.NL, LY = l => (l - (NL - 1) / 2) * (331.2 / Math.max(1, NL - 1)) + 20;
-  const proj = (x, y, z) => assocProject(st.current, x, y, z);
+  const proj = (x, y, z) => {
+    const state = st.current;
+    return assocProject(state.recursionLayout ? {...state, ...state.recursionLayout.scene} : state, x, y, z);
+  };
   useEffect(() => {
     const ctx = cv.current.getContext('2d'), s = st.current;
     if (s.view !== view) { s.view = view; s.yaw = ASSOC_VIEWS[view][0]; s.pitch = ASSOC_VIEWS[view][1]; }
     s.expandedHead = Boolean(headChannels);
     if (!s.W) return;
+    s.recursionLayout = recursion && NL > RECURSION_BLOCK + 1 ? recursionSceneLayout(s) : null;
     ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0); ctx.clearRect(0, 0, s.W, s.H); s.hits = []; s.linkHits = []; s.archiveHits=[];
+    s.recursionHits = [];
     const fontScale = Math.max(0.68, Math.min(1, s.W / 760));
     const label = (text, p, color = '#3e4b60', size = 12) => { ctx.fillStyle = color; ctx.font = `${size * fontScale}px sans-serif`; ctx.fillText(text, p[0], p[1]); };
     const quad = (h, fill, stroke, lw = 1) => {
@@ -45,8 +68,8 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
         s.dpr * (b[0] - p[0]) / img.height, s.dpr * (b[1] - p[1]) / img.height, s.dpr * p[0], s.dpr * p[1]);
       ctx.drawImage(img, 0, 0); ctx.restore();
     };
-    const alpha = l => l === layer ? 1 : l > layer ? 0.18 : 0.8;
-    const llm = { ...objs[0], x: -283, w: 202, d: 91 };
+    const alpha = l => l === layer ? 1 : overview ? 0.76 : l > layer ? 0.18 : 0.8;
+    const llm = { ...objs[0], x: overview ? 0 : -283, w: 202, d: 91 };
     for (let l = 0; l < NL; l++) {
       const h = { o: llm, l, y: LY(l), x0: llm.x - 101, x1: llm.x + 101, z0: -45.5, z1: 45.5 };
       ctx.globalAlpha = alpha(l); quad(h, l ? '#f7f9fc' : '#e8ecf2', l === layer ? '#d29a00' : '#97a6bb', l === layer ? 2.2 : 0.8);
@@ -62,9 +85,11 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
     for (let l = 0; l < NL; l += 6) { const p = proj(llm.x - 108, LY(l), 45.5); ctx.textAlign = 'right'; label(l ? `L${l}` : '词嵌入', [p[0], p[1] + 4], '#68748a', 11); }
     ctx.textAlign = 'left';
     const title = proj(llm.x - 105, LY(NL - 1) + 28, -45.5); label(llm.name, title);
-    const start = proj(llm.x + llm.w / 2, LY(layer), 0), end = proj(-16, 20, 0);
-    ctx.strokeStyle = '#d29a00'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(...start); ctx.lineTo(...end); ctx.stroke(); ctx.setLineDash([]);
-    label('局部放大', [(start[0] + end[0]) / 2 - 18, (start[1] + end[1]) / 2 - 8], '#986e00', 10);
+    if (!overview && objs.length>1) {
+      const start = proj(llm.x + llm.w / 2, LY(layer), 0), end = proj(-16, 20, 0);
+      ctx.strokeStyle = '#d29a00'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(...start); ctx.lineTo(...end); ctx.stroke(); ctx.setLineDash([]);
+      label('局部放大', [(start[0] + end[0]) / 2 - 18, (start[1] + end[1]) / 2 - 8], '#986e00', 10);
+    }
     for (const o of objs.slice(1)) {
       if (layer === 0 && o.id !== 'hs') continue;
       const h = { o, l: layer, y: 20, ...ZONES[o.id] };
@@ -80,7 +105,7 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
       quad(h, null, '#9cadc4'); s.hits.push(h);
       const p = proj(h.x0, 20, h.z0); label(o.name, [p[0], p[1] - 10]);
     }
-    if (s.W > 640 && s.H > 500) label(layer ? `第 ${layer} 层 · 块 B${layer - 1} 的内部` : '输入词嵌入 · 全部坐标', proj(0, 20, -220), '#183f77', 14);
+    if (!overview && s.W > 640 && s.H > 500) label(layer ? `第 ${layer} 层 · 块 B${layer - 1} 的内部` : '输入词嵌入 · 全部坐标', proj(0, 20, -220), '#183f77', 14);
     overlays?.({ ctx, proj, LY, llm, alpha });
     if (live?.curve) {
       const mx = Math.max(...live.curve.slice(1)) || 1;
@@ -115,20 +140,38 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
     }
     const selected = marks.find(mark=>!mark.feature);
     const origin = selected && point(selected);
+    s.popupAnchor = origin || proj(llm.x,LY(layer),0);
+    positionPopup();
     if (origin) {
       // Endpoints are layer anchors with explicit native IDs, not a geometric neuron embedding.
       let lastLabelY = -Infinity;
       links.slice(0, 6).map(link => ({ link, p: proj(llm.x - 105, LY(link.l), 45.5) })).sort((a, b) => a.p[1] - b.p[1]).forEach(({ link, p }) => {
         const y = Math.max(p[1] - 24, lastLabelY + 15); lastLabelY = y;
-        ctx.strokeStyle = link.kind === 'observation' ? '#71549a' : '#54789a'; ctx.lineWidth = 1;
-        ctx.setLineDash(link.kind === 'observation' ? [3, 4] : []); ctx.beginPath(); ctx.moveTo(...origin);
+        const weight = link.kind === 'recursion-weight';
+        ctx.strokeStyle = weight ? '#a65b22' : link.kind === 'observation' ? '#71549a' : '#54789a'; ctx.lineWidth = 1;
+        ctx.setLineDash(weight || link.kind === 'observation' ? [3, 4] : []); ctx.beginPath(); ctx.moveTo(...origin);
         ctx.bezierCurveTo(origin[0] - 70, origin[1], p[0] + 70, y, p[0], y); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(p[0], y); ctx.lineTo(...p); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(...p, 3, 0, 7); ctx.fill();
-        const text = `B${link.l - 1} ${link.o === 'mlp' ? 'U' : 'H'}${link.idx}`;
+        const name = `B${link.l - 1} ${link.o === 'mlp' ? 'U' : 'H'}${link.idx}`;
+        const text = weight ? `${name} · ${link.branches.join('/')}` : name;
         ctx.font = `${10 * fontScale}px sans-serif`; const w = ctx.measureText(text).width, x = Math.max(4, p[0] - 5 - w);
         label(text, [x, y + 3], ctx.strokeStyle, 10);
         s.linkHits.push({ x, y: y - 9, w: w + 6, h: 14, link });
       });
+    }
+    if (intervention?.layer===layer) {
+      const sites=intervention.units.map(idx=>point({id:'mlp',idx})).filter(Boolean);
+      if(sites.length) {
+        const center=[0,1].map(axis=>sites.reduce((sum,p)=>sum+p[axis],0)/sites.length);
+        const end=proj(llm.x + 68, LY(NL - 1) + 26, -42);
+        const color=intervention.passed?'#305a86':'#8c754e';
+        ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1.5;
+        for(const p of sites){ctx.beginPath();ctx.arc(p[0],p[1],2.5,0,Math.PI*2);ctx.stroke();}
+        ctx.setLineDash(intervention.passed?[]:[4,4]);
+        ctx.beginPath();ctx.moveTo(...center);ctx.quadraticCurveTo(center[0]-54,end[1]-22,...end);ctx.stroke();ctx.setLineDash([]);
+        ctx.beginPath();ctx.arc(end[0],end[1],3.5,0,Math.PI*2);ctx.fill();
+        label(intervention.passed?'联合置换 → 输出分差':'联合置换 → 对照未过门',[end[0]+7,end[1]-6],color,11);
+      }
     }
     if (headChannels) {
       const {head, grid, count, selected, texture} = headChannels;
@@ -158,9 +201,14 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
       label(`B${layer-1}/H${head} · ${count} 个 Z 通道`,[corner[0],corner[1]-7],'#183f77',11);
       s.hits.push(h);
     }
+    if (s.recursionLayout) {
+      s.recursionHits = drawRecursionSteps(ctx, s.recursionLayout, recursion);
+    }
   });
   const pickAt = e => {
     const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, s = st.current;
+    const step = s.recursionHits?.find(hit => Math.hypot(hit.x - x, hit.y - y) <= 8);
+    if (step) return {step, x, y};
     const expanded = s.hits.at(-1);
     const channel = expanded?.o.id==='headChannels' && assocHit(expanded,proj,x,y);
     if (channel) return {h:channel,x,y};
@@ -174,12 +222,21 @@ export default function AssocLayerScene({ dims, objs, layer, view, tex: TX, mark
   const pointer = useScenePointer({
     onPan: (dx, dy) => { st.current = panScene(st.current, dx, dy); setTick(t => t + 1); },
     onRotate: (dx, dy) => { st.current.yaw += dx * 0.006; st.current.pitch = Math.max(0.05, Math.min(1.4, st.current.pitch + dy * 0.005)); setTick(t => t + 1); },
-    onHover: e => { const hit = pickAt(e); setTip(hit.h ? { ...hit, left: Math.max(4, Math.min(hit.x + 12, st.current.W - 280)), top: Math.min(hit.y + 12, st.current.H - 60) } : null); }, onLeave: () => setTip(null),
-    onPick: e => { const { h, x, y, entry } = pickAt(e); if(entry)archive?.onPick?.(entry);onPick(h, x, y); },
+    onHover: e => { const hit = pickAt(e); setTip(hit.h || hit.step ? { ...hit, left: Math.max(4, Math.min(hit.x + 12, st.current.W - 280)), top: Math.min(hit.y + 12, st.current.H - 60) } : null); }, onLeave: () => setTip(null),
+    onPick: e => {
+      const { h, x, y, entry, step } = pickAt(e);
+      if (step) {recursion.setStep(step.step);return;}
+      if (entry) archive?.onPick?.(entry);
+      onPick(h, x, y);
+    },
   });
-  return <div className="aw-canvas">
+  return <div className="aw-canvas" ref={surfaceRef}>
     <canvas ref={cv} data-tick={tick} data-archive-count={archive?.points.length||0} data-head-channels={headChannels?.count||0}
-      aria-label={`LLM 全部 ${NL - 1} 层；当前第 ${layer} 层的 Head、HiddenState 与 MLP 原生单元${headChannels?`；H${headChannels.head} 已展开 ${headChannels.count} 个通道`:''}；可用精确定位选择`} {...pointer}/>
-    {tip && <div className="aw-tip" style={{ left: tip.left, top: tip.top }}>{dims.describe(tip.h)}</div>}
+      data-recursion-steps={recursion?.steps.length||0}
+      aria-label={overview?`全层概览 · ${NL - 1} 层，可点选模型层`:
+        `LLM 全部 ${NL - 1} 层；当前第 ${layer} 层${headChannels?`；H${headChannels.head} 已展开 ${headChannels.count} 个通道`:''}${recursion?'；MLP 递归证据可用控制台选择生成步':''}；可用分析系统定位`} {...pointer}/>
+    {popup&&<div className={'aw-pop'+(popupWide?' ow-pop-wide':'')} ref={popupRef}>{popup}</div>}
+    {tip && (tip.h || recursion) &&
+      <div className="aw-tip" style={{ left: tip.left, top: tip.top }}>{tip.step?.label || dims.describe(tip.h)}</div>}
   </div>;
 }

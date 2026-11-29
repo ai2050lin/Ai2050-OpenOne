@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>蛋壳逐窝底色</title><style>
+body{font:16px system-ui;background:#141e2b;color:#edf2f6;max-width:1080px;margin:24px auto;padding:0 14px}label{display:inline-block;margin:0 10px 10px 0}input,select{font:inherit;background:#243447;color:inherit;padding:4px;max-width:95vw}canvas{width:100%;height:auto;background:#1c2836;border-radius:7px;touch-action:none}pre{font:inherit;line-height:1.5;white-space:pre-line}small{opacity:.74}</style>
+<h1>蛋壳逐窝底色</h1><label>来源 <select id="mode"><option value="lot">馆藏窝与光谱</option><option value="photo">逐蛋相机底色</option></select></label>
+<label>馆藏号、物名或原表行 <input type="search" id="query"></label><select id="item" aria-label="选择记录"></select><h2 id="title"></h2><pre id="info"></pre>
+<canvas id="plot" width="1000" height="360" aria-label="三维原始测量点，拖动旋转或用下拉框选点"></canvas><p><small id="axes"></small></p>
+<label id="wlabel">波长 <select id="wave"></select> nm</label> <output id="raw"></output><p id="model"></p>
+<script>const rows=/*DATA*/, el=id=>document.getElementById(id),sel=el('item'),mode=el('mode'),wave=el('wave'),can=el('plot'),ctx=can.getContext('2d');let ang=.55,tilt=.2,drag=null,points=[];
+for(let i=400;i<=700;i++)wave.add(new Option(i,i));wave.value=500;
+function project(x,y,z){let a=x*Math.cos(ang)+z*Math.sin(ang),b=-x*Math.sin(ang)+z*Math.cos(ang);return [500+a*3,185-(y*Math.cos(tilt)-b*Math.sin(tilt))*3,b*Math.cos(tilt)+y*Math.sin(tilt)]}
+function draw(){ctx.clearRect(0,0,1000,360);let m=mode.value,o=project(0,0,0);
+let axes=m==='lot'?['a*','L*','b*']:['R','G','B'];[[46,0,0],[0,50,0],[0,0,50]].forEach((v,i)=>{let p=project(...v);ctx.strokeStyle='#798b99';ctx.beginPath();ctx.moveTo(o[0],o[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();ctx.fillStyle='white';ctx.fillText(axes[i],p[0]+4,p[1])});
+points=[];rows.forEach((r,i)=>{if(r.kind!==m)return;let pos;if(m==='lot'&&r.lab)pos=project(r.lab[1],r.lab[0]-50,r.lab[2]);if(m==='photo'&&r.rgb.every(v=>v!==null))pos=project(...r.rgb.map(v=>(v-.45)*100));if(pos)points.push({i,pos})});
+points.sort((a,b)=>a.pos[2]-b.pos[2]);for(let {i,pos} of points){ctx.fillStyle=rows[i].role==='held'?'#ffbe79':'#82b9cb';ctx.beginPath();ctx.arc(pos[0],pos[1],2.7,0,Math.PI*2);ctx.fill()}
+let a=points.find(v=>String(v.i)===sel.value);if(a){ctx.beginPath();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.arc(a.pos[0],a.pos[1],8,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1}}
+function display(){let r=sel.value===''?null:rows[Number(sel.value)],isLot=mode.value==='lot';el('wlabel').hidden=!isLot;wave.disabled=!r?.spectrum;
+el('axes').textContent=isLot?'D50、400–700 nm 的 L*、a*、b*。每点一窝；橙色为留出窝。':'R、G、B 为分割掉斑点的相机通道。每点一条原表记录。';
+el('title').textContent=r?[r.id,r.taxon||'无',r.english[0]].filter(Boolean).join(' · '):'无';
+el('raw').textContent=!r?'无':isLot?(r.spectrum?String(r.spectrum[Number(wave.value)-400])+' %':'无'):(r.rgb.every(v=>v!==null)?r.rgb.join(' / '):'无');
+let c=r?.comparison;el('info').textContent=r?[isLot?'馆藏窝 '+r.id+'　产地 '+(r.site?.join(', ')||'无')+'　完整蛋编号 '+r.complete_eggs:'EggData 原表第 '+r.id+' 行，整蛋人工色 '+(r.book||'无'),
+c?'同物种 '+c.own+'　近类 '+c.rival+'　两者预测误差 '+c.own_rmse.toFixed(3)+'、'+c.near_rmse.toFixed(3)+' 个百分点':'',...r.flags].filter(Boolean).join('\n'):'无';el('model').textContent=r?'Qwen 原答、token 与神经元原值：无。'+r.model_reason:'无';draw()}
+function filter(){let q=el('query').value.trim().toLowerCase();sel.replaceChildren();rows.forEach((r,i)=>{if(r.kind===mode.value&&(!q||[r.case_id,r.id,r.taxon,...r.english].some(n=>n&&n.toLowerCase()===q)))sel.add(new Option([r.id,r.taxon].filter(Boolean).join(' · '),String(i)))});display()}
+function select(i){mode.value=rows[i].kind;el('query').value='';filter();sel.value=i;display()}
+can.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.clientX,e.clientY];can.setPointerCapture(e.pointerId)};
+can.onpointermove=e=>{if(!drag)return;ang+=(e.clientX-drag[2])*.009;tilt=Math.max(-1.4,Math.min(1.4,tilt+(e.clientY-drag[3])*.009));drag[2]=e.clientX;drag[3]=e.clientY;draw()};
+can.onpointerup=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4){let b=can.getBoundingClientRect(),x=(e.clientX-b.left)*1000/b.width,y=(e.clientY-b.top)*360/b.height,v=points.map(t=>[Math.hypot(t.pos[0]-x,t.pos[1]-y),t.i]).sort((a,b)=>a[0]-b[0])[0];if(v&&v[0]<10)select(v[1])}drag=null};
+mode.onchange=()=>{el('query').value='';filter()};sel.onchange=display;wave.onchange=display;el('query').oninput=filter;
+filter();let id=decodeURIComponent(location.hash.slice(1)),idx=id?rows.findIndex(r=>r.case_id===id):rows.findIndex(r=>r.comparison);if(idx>=0)select(idx);
+</script></html>

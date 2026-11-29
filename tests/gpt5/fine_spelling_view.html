@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>同一物名的细色词与拼写</title>
+<style>body{max-width:1040px;margin:1.3rem auto;padding:0 1rem;background:#101924;color:#e0eafb;font:16px/1.55 system-ui}h1{font-size:1.4rem}label{display:inline-flex;flex-direction:column;margin-right:.75rem;color:#a8c3df}select,input{font:inherit;background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:4px;padding:.3rem}#fig{height:440px}pre{white-space:pre-wrap;overflow-wrap:anywhere}b{color:#a4cbd8}p{margin:.5rem 0}summary{cursor:pointer}</style>
+<h1>细色词的四种拼写</h1><label>物名<input type="search" id="search"></label><label>原题<select id="item"></select></label><label>拼写<select id="form"></select></label><label>词<select id="word"></select></label>
+<div id="fig"></div><p><b>所选拼写</b> <output id="point"></output></p><p id="missing"></p><p><b>原题</b> <span id="prompt"></span></p><p><b>完整生成记录</b> <span id="output"></span> <span id="end"></span></p><p id="metric"></p><details><summary>逐题复核</summary><pre id="trace"></pre></details>
+<script>/*PLOT*/</script><script>
+const db=__DATA__,s=db.spec,rows=db.rows,$=id=>document.getElementById(id),item=$('item'),form=$('form'),word=$('word'),fig=$('fig'),index=new Map(rows.map(r=>[r.case_id,r]));
+const labels={lower:'小写',title:'首字母大写',space_lower:'空格＋小写',space_title:'空格＋首字母大写'},panels={survey:'双问法',reference:'历史参照',request:'属性请求',pilot:'发现试跑'};
+for(const f of s.forms)form.add(new Option(labels[f],f));for(const w of s.words)word.add(new Option(w,w));
+function choose(key){item.replaceChildren();const q=$('search').value.trim().toLowerCase();for(const r of rows){if(!r.noun.toLowerCase().includes(q)&&!r.case_id.includes(q))continue;item.add(new Option(r.noun+' · '+panels[r.panel]+' '+(r.frame+1)+' · '+r.attribute,r.case_id))}if([...item.options].some(o=>o.value===key))item.value=key}
+let seq=0;async function draw(){const n=++seq;fig.dataset.ready='';const r=index.get(item.value),f=form.value,w=word.value,j=s.words.indexOf(w);
+ if(!r){Plotly.purge(fig);for(const id of ['point','missing','prompt','output','end','trace','metric'])$(id).textContent='无';fig.dataset.ready='empty';return}
+ const x=s.mapping[w][f],value=r.values?.[f][j]??null;
+ $('point').textContent=JSON.stringify({surface:x.text,id:x.id,logit:value});$('missing').textContent=value===null?'无 · '+(x.reason||r.missing||'缺此处词表'):'';
+ $('prompt').textContent=r.prompt;$('output').textContent=r.output;$('end').textContent=r.eos?'自然结束':'达到原生成上限';
+ const z=r.metrics?.find(t=>t.target_form===f&&t.source_form===(f==='lower'?'title':'lower'));
+ $('metric').textContent=z?'跨大小写同物优势 '+z.gain.toFixed(3)+' · 来源 '+z.source+' · 对照 '+z.wrong:'跨大小写比较　无';
+ $('trace').textContent=JSON.stringify({first:r.first,first_text:r.first_text,generated:r.generated_ids,prompt_tokens:r.input_ids,field:r.field,spelling_tokens:x.sequences,observed:r.outcomes[f],source:r.unique_id});
+ if(!r.values){Plotly.purge(fig);fig.textContent='无 · '+r.missing;fig.dataset.ready=[r.case_id,f,w].join('|');return}
+ if(!fig.data)fig.replaceChildren();const traces=s.forms.map(k=>({type:'scatter3d',mode:'lines+markers',name:labels[k],x:s.words,y:s.words.map(()=>labels[k]),z:r.values[k],connectgaps:false,customdata:s.words.map(w=>[k,w]),hovertemplate:'%{x} · %{y}<br>%{z}<extra></extra>'}));
+ await Plotly.react(fig,traces,{paper_bgcolor:'#101924',font:{color:'#cfdfed'},margin:{l:0,r:0,t:8,b:0},uirevision:'spelling',scene:{xaxis:{title:'词'},yaxis:{title:'拼写'},zaxis:{title:'原始 logit',range:db.range}}},{responsive:true,displaylogo:false});
+ if(n!==seq)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const [f,w]=e.points[0].customdata;form.value=f;word.value=w;draw()});fig.dataset.ready=[r.case_id,f,w].join('|')
+}
+$('search').oninput=()=>{choose(item.value);draw()};item.onchange=form.onchange=word.onchange=draw;choose(decodeURIComponent(location.hash.slice(1)));draw()
+</script></html>

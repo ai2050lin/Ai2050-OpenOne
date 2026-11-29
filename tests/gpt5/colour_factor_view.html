@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>物名激活与读出敏感度 · B39</title><style>
+body{font:16px system-ui;background:#151e29;color:#e6eef1;max-width:980px;margin:24px auto;padding:0 16px}label{display:inline-block;margin:0 12px 8px 0}select,input{background:#263849;color:inherit;padding:5px;max-width:100%}canvas{width:100%;background:#1b2736;touch-action:none}dt{color:#a3b7c7}dd{margin:0 0 .6em;white-space:pre-wrap}small{color:#a6bdc9}
+</style><h1>B39 · 激活与读出敏感度</h1>
+<label>物名或题号 <input type="search" id="query"></label><label>原题 <select id="item"></select></label>
+<label>预测方法 <select id="method"><option value="only_g">本题 g × 发现组平均 A</option><option value="only_A">本题 A × 发现组平均 g</option><option value="A_calibrated_g">本题 A × 按置信度校准的平均方向</option><option value="mean_s">发现组平均归因</option><option value="mean_a_mean_g">两个平均因子</option><option value="activity_scale">平均归因 × 激活强度</option><option value="confidence_scale">平均归因 × 置信度系数</option><option value="both_scales">平均归因 × 两种强度</option><option value="g_scaled_A">本题 g × 强度校准的平均 A</option><option value="zero">全零基线</option></select></label>
+<canvas id="plot" width="980" height="340" aria-label="末层单元原值与预测对照"></canvas>
+<p><small id="axes"></small></p><label>单元 <input id="unit" type="number" value="0" min="0" max="17407"></label>
+<dl><dt>激活 A / 敏感度 g / 本题归因 / 预测值</dt><dd id="readout">无</dd><dt>输入与答前位置</dt><dd id="prompt"></dd><dt>物名位置及 token ID</dt><dd id="span"></dd><dt>实际首词 / 完整回答 / 外部参照色</dt><dd id="answer"></dd><dt>比较范围</dt><dd id="scope"></dd></dl>
+<script>
+const rows=/*ROWS*/, avg=/*MEANS*/, packed=/*BINARY*/, by=id=>document.getElementById(id),sel=by('item'),method=by('method'),inp=by('unit'),can=by('plot'),ctx=can.getContext('2d'),cache={};
+let active=null,A=null,G=null,means=null,revision=0,points=[],a=.46,b=.19,drag=null;
+const unpack=async blob=>await new Response(new Blob([Uint8Array.from(atob(blob),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+function predicted(i){if(!active?.scores||!means)return null;let k=active.domain+'/'+active.top_id,t=avg[k],sa=active.activity_rms/t.mean_activity,sq=active.q/t.mean_q,n=17408;
+ switch(method.value){case 'only_A':return A[i]*means[n+i];case 'only_g':return G[i]*means[i];case 'A_calibrated_g':return A[i]*active.q*means[3*n+i];case 'g_scaled_A':return G[i]*means[i]*sa;case 'mean_s':return means[2*n+i];case 'mean_a_mean_g':return means[i]*means[n+i];case 'activity_scale':return means[2*n+i]*sa;case 'confidence_scale':return means[2*n+i]*sq;case 'both_scales':return means[2*n+i]*sa*sq;case 'zero':return 0}}
+function detail(){let k=inp.valueAsNumber;if(!A||!Number.isInteger(k)||k<0||k>=17408){by('readout').textContent='无';return}const ok=active.native_valid;
+ by('readout').textContent=[A[k],ok?G[k]:'无',ok?Math.fround(A[k]*G[k]):'无',predicted(k)??'无'].join(' / ')}
+function paint(){ctx.clearRect(0,0,980,340);points=[];if(!A||!active.native_valid)return;
+ const showPred=!!active.scores;let ys=new Float64Array(17408),zs=new Float64Array(17408),ym=1e-15,zm=1e-15;
+ for(let i=0;i<17408;i++){ys[i]=A[i]*G[i];zs[i]=showPred?predicted(i):G[i];ym=Math.max(ym,Math.abs(ys[i]));zm=Math.max(zm,Math.abs(zs[i]))}
+ if(showPred){ym=zm=Math.max(ym,zm)}
+ let cos=Math.cos(a),sin=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+ function project(x,y,z){return [490+330*(x*cos+z*sin),170-125*(y*cb-(-x*sin+z*cos)*sb)]}
+ const o=project(0,0,0);ctx.strokeStyle='#8095a8';ctx.fillStyle='#e1e9ea';
+ for(let v of [[1,0,0,'单元'],[0,1,0,'本题归因'],[0,0,1,showPred?'预测':'敏感度']]){let q=project(...v);ctx.beginPath();ctx.moveTo(...o);ctx.lineTo(...q);ctx.stroke();ctx.fillText(v[3],...q)}
+ for(let i=0;i<17408;i++){let p=project(i/8703.5-1,ys[i]/ym,zs[i]/zm);points.push(p);ctx.fillStyle=ys[i]<0?'#bd8e96':'#77c3c4';ctx.fillRect(...p,1.3,1.3)}
+ let p=points[inp.valueAsNumber];if(p){ctx.strokeStyle='#ffdf9a';ctx.beginPath();ctx.arc(...p,6,0,Math.PI*2);ctx.stroke()}}
+async function display(){let n=++revision;active=sel.value===''?null:rows[Number(sel.value)];let r=active;A=G=means=null;let eligible=!!r?.scores;
+ method.disabled=!eligible;by('axes').textContent=eligible?'编号 × 本题归因 × 预测归因。两种归因共用本题色点坐标尺度。点选或拖动旋转。':'编号 × 本题归因 × 读出敏感度。各轴按本题独立缩放。';
+ by('prompt').textContent=r?r.prompt+'\n位置 '+r.position+' · token '+r.input_token:'无';by('span').textContent=r?r.span.map(i=>i+' / '+r.input_ids[i]).join('，'):'无';
+ by('answer').textContent=r?r.first+'（ID '+r.top_id+'） / '+(r.complete_answer??'无')+' / '+r.expected:'无';
+ by('scope').textContent=r?([r.missing_forecast||'跨家族留出评分',r.missing_full_reason].filter(Boolean).join('。')):'无';detail();paint();if(!r)return;
+ let key=r.domain+'/'+r.top_id;const raw=await unpack(packed[r.case_id]);let held=null;
+ if(eligible){if(!cache[key])cache[key]=new Float64Array(await unpack(avg[key].blob));held=cache[key]}
+ if(n!==revision)return;let words=new Uint16Array(raw,0,17408),bits=new Uint32Array(17408);for(let i=0;i<17408;i++)bits[i]=words[i]<<16;
+ A=new Float32Array(bits.buffer);G=new Float32Array(raw,34816,17408);means=held;detail();paint()}
+function filter(){let text=by('query').value.trim().toLowerCase();sel.replaceChildren();rows.forEach((r,i)=>{if(!text||[r.name,r.case_id,r.source_case].some(x=>x.toLowerCase()===text))sel.add(new Option(r.name+' · '+r.frame+' · '+r.source_case,i))});display()}
+by('query').oninput=filter;sel.onchange=display;method.onchange=inp.oninput=()=>{detail();paint()};
+can.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.clientX,e.clientY];can.setPointerCapture(e.pointerId)};
+can.onpointermove=e=>{if(!drag)return;a+=(e.clientX-drag[2])*.007;b+=(e.clientY-drag[3])*.007;drag[2]=e.clientX;drag[3]=e.clientY;paint()};
+can.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4&&points.length){let box=can.getBoundingClientRect(),x=(e.clientX-box.left)*980/box.width,y=(e.clientY-box.top)*340/box.height,best=10,idx=null;points.forEach((p,i)=>{let d=Math.hypot(x-p[0],y-p[1]);if(d<best){idx=i;best=d}});if(idx!==null){inp.value=idx;detail();paint()}}drag=null};
+by('query').value=decodeURIComponent(location.hash.slice(1));filter();
+</script></html>

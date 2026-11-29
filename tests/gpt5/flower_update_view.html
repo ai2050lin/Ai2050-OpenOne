@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>植物名字与问法的更新</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1120px;margin:1.5rem auto;padding:0 1rem;font:16px system-ui}input,select{background:#253646;color:inherit;padding:.45rem;border:1px solid #45586c;border-radius:5px}section{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem}#fig{height:56vh}pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#a2d1ef}</style>
+<h1>植物名字与问法的逐层更新</h1>
+<section><label>物种 <input id="search"></label><select id="item" aria-label="原题"></select><label>颜色 <select id="axis"><option>白减黄</option><option>资料色与对照色</option></select></label>
+<label>观察 <select id="metric"><option>本题</option><option>同问法换名字</option><option>同名字换问法</option><option>四项分解</option></select></label></section>
+<p id="description"></p><details><summary>模型输入与原生轨迹</summary><pre id="prompt"></pre><a id="parent">同一道原题的 5,120 维残差原值</a></details>
+<div id="fig"></div><pre id="raw">无</pre>
+<script>/*PLOT*/</script><script>
+const d=__DATA__,el=id=>document.getElementById(id),fig=el('fig'),sel=el('item');
+const cells=d.groups.flatMap((g,f)=>g.cells.map((c,s)=>({f,s,c}))),decomp=['共同','名字','问法','交互'];
+let seq=0;
+async function draw(){
+ const t=++seq,cur=sel.selectedIndex<0?null:cells[Number(sel.value)];
+ el('raw').textContent='无';el('prompt').textContent='';el('parent').hidden=!cur;
+ if(!cur){el('description').textContent='无';Plotly.purge(fig);fig.textContent='无';fig.dataset.ready='empty';return}
+ const {f,s,c}=cur,g=d.groups[f],axis=el('axis').selectedIndex,mode=el('metric').selectedIndex;
+ const labels=axis?g.axes:['white','yellow'],scores=g.values[axis];
+ el('description').textContent=c.name+'　实物 '+c.reference+'　回答 '+c.answer+'　配对 '+g.cells[s^1].name+'　分数方向 '+labels.join(' − ');
+ el('prompt').textContent=c.prompt+'\n输入 token ID　'+c.tokens.join(' ')+'\n生成 token ID　'+c.outputTokens.join(' ');
+ el('parent').href=d.parent+'#'+encodeURIComponent(c.id);
+ const slots=mode===0?[s]:mode===1?[s,s^1]:mode===2?[s,s^2]:[0,1,2,3];
+ const series=slots.map((j,k)=>{
+   const group=mode===3,cell=g.cells[j],label=group?decomp[j]:cell.name+' · 问法 '+(cell.frame+1);
+   const raw=d.steps.map((boundary,i)=>{
+     if(group)return {boundary,axis:labels,component:label,value:g.factors[axis][j][i]};
+     return {boundary,axis:labels,case:cell.id,before:scores[j][i],after:scores[j][i+1],value:scores[j][i+1]-scores[j][i]};
+   });
+   return {type:'scatter3d',mode:'lines+markers',name:label,x:d.steps.map((_,i)=>i+1),y:d.steps.map(()=>k),
+     z:raw.map(a=>a.value),customdata:raw.map(a=>JSON.stringify(a)),hovertemplate:'%{customdata}<extra></extra>',
+     marker:{size:3.5,color:raw.map(a=>a.value),colorscale:'RdBu',reversescale:true,cmin:-d.bound,cmax:d.bound}}
+ });
+ if(!fig.data)fig.replaceChildren();
+ await Plotly.react(fig,series,{paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},margin:{l:0,r:0,t:0,b:0},scene:{
+ xaxis:{title:'注意力或 MLP 写回后',tickvals:[1,16,32,48,64,80],ticktext:[1,16,32,48,64,80].map(i=>d.steps[i-1])},
+ yaxis:{title:'比较对象',tickvals:slots.map((_,k)=>k),ticktext:series.map(a=>a.name)},zaxis:{title:'本次更新的分差变化'}},uirevision:'trace'},{displaylogo:false,responsive:true});
+ if(t!==seq)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const p=e.points[0];el('raw').textContent=series[p.curveNumber??0].customdata[p.pointNumber]});fig.dataset.ready=c.id+'|'+axis+'|'+mode;
+}
+function populate(){const q=el('search').value.trim().toLowerCase(),id=decodeURIComponent(location.hash.slice(1));sel.replaceChildren();
+ cells.forEach(({c},i)=>{if([c.id,c.name].some(v=>v.toLowerCase().includes(q)))sel.add(new Option(c.name+' · 问法 '+(c.frame+1),i))});
+ const o=[...sel.options].find(v=>cells[+v.value].c.id===id);if(o)sel.value=o.value;draw()}
+el('search').oninput=populate;el('axis').onchange=draw;el('metric').onchange=draw;sel.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(cells[+sel.value].c.id));draw()};window.onhashchange=populate;populate()
+</script></html>

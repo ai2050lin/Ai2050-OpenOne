@@ -1,5 +1,17 @@
-/* Native-index anatomy for the offline design review. Geometry carries no activation values. */
+/* Native-index anatomy for the offline design review. Optional measured layers use aligned, caller-supplied data. */
 (() => {
+  function ink(base, target, t) {
+    return 'rgb('+base.map((v,i)=>Math.round(v+(target[i]-v)*t)).join(',')+')';
+  }
+  function tileInk(value, max, enhanced) {
+    const ratio=Math.min(1, Math.abs(value)/(max||1));
+    const t=enhanced?Math.asinh(3*ratio)/Math.asinh(3):ratio;
+    const end=value<0?[204,99,51]:[24,137,137];
+    return {height:4+Math.min(1,t)*38,colors:{
+      top:ink([232,238,241],end,t),front:ink([194,204,219],end.map(v=>v*.79),t),
+      side:ink([187,199,213],end.map(v=>v*.65),t),line:ink([161,178,195],end.map(v=>v*.75),t)
+    }};
+  }
   const font = '"Segoe UI","Microsoft YaHei UI",sans-serif';
   const mono = 'Consolas,"SFMono-Regular",monospace';
   const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -65,7 +77,7 @@
       targets = [];
 
       const compact = width < 610;
-      const scale = Math.min(width / (compact ? 465 : 850), height / 267) * camera.scale;
+      const scale = Math.min(width / (compact ? 465 : 850), height / (scene.workspace?320:267)) * camera.scale;
       const sy = Math.sin(camera.yaw), cy = Math.cos(camera.yaw);
       const sp = Math.sin(camera.pitch), cp = Math.cos(camera.pitch);
       const project = (origin, x, y, z) => [
@@ -85,9 +97,9 @@
       const showUnits = unit != null && head == null;
       const showChannels = scene.channelView && scene.mode==='head';
       // A contiguous window exposes native MLP indices without sampling or inventing activations.
-      const firstIndex = showUnits ? Math.floor(unit / 40) * 40 : 0;
-      const visibleCount = showChannels ? scene.channels : showUnits ? Math.min(40, scene.width - firstIndex) : scene.heads;
-      const stackHeight = compact ? 146 : 128;
+      const firstIndex = showUnits ? Math.floor(unit / (scene.pageSize||40)) * (scene.pageSize||40) : 0;
+      const visibleCount = showChannels ? scene.channels : showUnits ? Math.min(scene.pageSize||40, scene.width - firstIndex) : scene.heads;
+      const stackHeight = scene.workspace ? (compact?154:160) : compact ? 146 : 128;
       const layerStep = stackHeight / Math.max(1, scene.layers - 1);
       const layerY = n => n * layerStep + (n >= block ? 7 : 0) + (n > block ? 10 : 0);
 
@@ -96,7 +108,8 @@
           project(origin, x + dx * sx / 2, y, z + dz * sz / 2));
       }
 
-      function box(origin, x, y, z, sx, sizeY, sz, colors, hitLayer) {
+      function box(origin, x, y, z, sx, sizeY, sz, colors, hitLayer, hitUnit) {
+        const pickId=hitLayer===undefined?hitUnit:{layer:hitLayer};
         const top = topFace(origin, x, y + sizeY, z, sx, sz);
         const base = topFace(origin, x, y, z, sx, sz);
         // Front faces follow the camera; the hidden sides stay occluded as the user rotates.
@@ -105,11 +118,11 @@
           if (facing > 0) {
             const points=[top[a], top[b], base[b], base[a]];
             path(points, a % 2 ? colors.side : colors.front, colors.line, 0.55);
-            if(hitLayer!==undefined)targets.push({points,id:{layer:hitLayer}});
+            if(pickId!==undefined)targets.push({points,id:pickId});
           }
         }
         path(top, colors.top, colors.line, 0.65);
-        if(hitLayer!==undefined)targets.push({points:top,id:{layer:hitLayer}});
+        if(pickId!==undefined)targets.push({points:top,id:pickId});
         return top;
       }
 
@@ -148,8 +161,14 @@
       const selected = { top:'#8cb0fa', side:'#3c6fc7', front:'#5a88db', line:'#315fab' };
       for (let i=0; i<scene.layers; i++) {
         const active = !isGlobal && i===block;
+        let layerColors=active?selected:cool;
+        if(scene.layerRms){
+          const t=Math.log1p(scene.layerRms[i+1])/Math.log1p(scene.layerMax||1);
+          layerColors={top:ink([224,234,249],[87,106,195],t),side:ink([184,201,225],[64,77,147],t),
+            front:ink([210,223,242],[101,115,188],t),line:active?'#233d87':'#9baac5'};
+        }
         box(stack, active ? selectedX : 0, layerY(i), 0, stackX,
-          Math.min(2,layerStep*0.58), stackZ, active ? selected : cool, onSelectBlock ? i : undefined);
+          Math.min(2,layerStep*0.58), stackZ, layerColors, onSelectBlock ? i : undefined);
       }
       // Draw the top layer's attention footprint as a small set of engraved bands.
       for (let i=1; i<=3; i++) {
@@ -182,7 +201,7 @@
         canvas.setAttribute('aria-label',scene.model+'，'+scene.tensorLabel+'，形状 '+scene.tensorShape.join(' × ')+'，行 '+scene.tensorRow+'，列 '+scene.tensorCol);
         return;
       }
-      const columns = showUnits ? Math.min(10,visibleCount) : Math.ceil(Math.sqrt(visibleCount*1.55));
+      const columns = showUnits ? Math.min(scene.workspace?16:10,visibleCount) : Math.ceil(Math.sqrt(visibleCount*1.55));
       const rows = Math.ceil(visibleCount/columns);
       const gapX = (boardX-12)/columns, gapZ = (boardZ-12)/rows;
       const units = Array.from({length:visibleCount},(_,offset) => {
@@ -194,9 +213,11 @@
       const activeUnit = {top:'#4380ee',side:'#1b4d9e',front:'#2c62be',line:'#2155ae'};
       let hot;
       for (const {id,x,z} of units) {
-        const active = id===(showChannels ? scene.channel : showUnits ? unit : head), topY = active ? 14 : 5;
-        const points = box(detail,x,0,z,gapX*0.77,topY,gapZ*0.72,active ? activeUnit : neutral);
-        targets.push({points,id});
+        const active = id===(showChannels ? scene.channel : showUnits ? unit : head);
+        const measured=scene.values && Number.isFinite(scene.values[id])?tileInk(scene.values[id],scene.valueMax,scene.enhanced):null;
+        const topY=measured?measured.height:(active?14:5);
+        const points = box(detail,x,0,z,gapX*0.78,topY,gapZ*0.76,measured?measured.colors:(active?activeUnit:neutral),undefined,id);
+        if(active&&measured)path([...points,points[0]],null,'#233574',2.2);
         if (active) hot = project(detail,x,topY,z);
       }
 
@@ -223,8 +244,8 @@
           ctx.fillStyle='#f6faff'; ctx.fillRect(tagX-3,tagY-8,labelWidth,16);
           text(label,tagX,tagY,{color:'#234e9d',family:mono,weight:700,size:compact?11:13});
         }
-        const baseline = height - (compact ? 16 : 18);
-        text('结构示意 · '+scene.layers+' 个块',stack[0], baseline,{align:'center',size:compact?10:12});
+        const baseline = height - (scene.workspace ? (compact?37:35) : (compact?16:18));
+        text((scene.workspace?(scene.layerRms?'逐块隐藏状态 RMS · ':'模型结构 · '):'结构示意 · ')+scene.layers+' 个块',stack[0], baseline,{align:'center',size:compact?10:12});
         const detailLabel = showChannels ? 'H'+head+' · D0–D'+(visibleCount-1) : showUnits ? (isHidden?'hs['+scene.stateIndex+']':'MLP')+' · '+prefix+firstIndex+'–'+prefix+(firstIndex+visibleCount-1) : 'B'+block+' · '+scene.heads+' 个注意力头';
         text(detailLabel,detail[0],baseline,{align:'center',size:compact?10:12});
       }

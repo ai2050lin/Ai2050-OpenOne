@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>物种花色 · 逐题回放</title>
+<style>body{margin:1.6em auto;max-width:1140px;padding:0 1em;color:#20364a;font:16px system-ui}header,section{display:flex;align-items:center;flex-wrap:wrap;gap:.7em}select,input{padding:.35em;font:inherit}#question{max-width:100%}#index{width:6em}#plot{height:51vh;min-height:300px}#note,#more{color:#506270;white-space:pre-wrap}p{line-height:1.55}h1{font-size:1.5em}</style>
+<style>[hidden]{display:none!important}#quartet{margin:.6em 0}#quartet button{font:inherit;padding:.3em;text-align:left}#quartet caption{text-align:left}</style>
+<h1>四个真实学名的花色</h1><header><label>原题 <input id="search" placeholder="学名或四格编号"></label><select id="question" aria-label="原题"></select></header>
+<table id="quartet"></table>
+<p id="note"></p><section><select id="field" aria-label="原值"><option value="color">颜色与预测</option><option value="g">B39 · 门投影 G</option><option value="u">B39 · 值投影 U</option><option value="a">B39 · 乘积 A</option><option value="head">注意力头</option></select>
+<span id="controls"><label>单元 <input id="index" type="number" min="0" max="17407" value="0"></label> <label><input type="checkbox" id="all">整层</label> <label><input type="checkbox" id="lock" checked>锁定色标</label></span></section>
+<section id="resControls" hidden><label>原场文件 <input id="npz" type="file" accept=".npz"></label><label>坐标 <input id="coord" type="number" min="0" max="5119" value="0"></label><span id="filename"></span></section>
+<div id="plot"></div><div id="raw"></div><p id="prompt"></p><details><summary>原始输入和输出 token</summary><p id="more"></p></details>
+<script>/*__PLOTLY__*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+const d=JSON.parse(document.getElementById('payload').textContent), el=id=>document.getElementById(id),p=el('plot'),loaded={};let generation=0;globalThis.flowerParts={};
+el('field').add(new Option('B0–39 · 三个位置的残差均方根','rms'),1);el('field').add(new Option('残差 · 原坐标','residual'),2);
+let source=null;const terms=['属名末位','种加词末位','回答前末位'];
+function rectangle(q){const tab=el('quartet');tab.replaceChildren();if(!q)return;
+ const title=tab.createCaption();title.textContent='同一问法的四个真实物种';const peers=d.rows.filter(r=>r.family===q.family&&r.frame===q.frame);
+ for(let i=0;i<2;i++){const row=tab.insertRow();for(const v of peers.filter(r=>r.i===i)){const b=document.createElement('button');b.textContent=v.noun+' · 资料 '+v.expect+' / 回答 '+(v.answer??'无');b.onclick=()=>{el('search').value=v.id;populate()};row.insertCell().appendChild(b)}}}
+async function readBits(file,identity){const buf=await file.arrayBuffer(),bytes=new Uint8Array(buf),v=new DataView(buf);
+ const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');if(hex!==identity.sha)throw Error('SHA-256 不符');
+ let end=bytes.length-22;while(end>=0&&v.getUint32(end,true)!==0x06054b50)end--;if(end<0)throw Error('ZIP 文件不完整');
+ let pos=v.getUint32(end+16,true);const decoder=new TextDecoder();
+ while(v.getUint32(pos,true)===0x02014b50){const size=v.getUint32(pos+20,true),n=v.getUint16(pos+28,true),e=v.getUint16(pos+30,true),c=v.getUint16(pos+32,true),off=v.getUint32(pos+42,true),name=decoder.decode(bytes.slice(pos+46,pos+46+n));
+ if(name==='bits.npy'){const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);const data=await new Response(new Blob([bytes.slice(start,start+size)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();const head=new DataView(data);const header=head.getUint8(6)===1?10+head.getUint16(8,true):12+head.getUint32(8,true);return new Uint16Array(data,header)}
+ pos+=46+n+e+c}throw Error('无原场 bits.npy')}
+function populate(){const needle=el('search').value.trim().toLowerCase(),s=el('question');s.replaceChildren();d.rows.forEach((q,i)=>{if([q.id,q.alias||''].some(v=>v.toLowerCase().includes(needle)))s.add(new Option(q.id,i))});draw()}
+function load(file){if(!loaded[file])loaded[file]=new Promise((resolve,reject)=>{const tag=document.createElement('script');tag.onload=resolve;tag.onerror=()=>{delete loaded[file];reject(Error(file))};tag.src=file;document.head.appendChild(tag)});return loaded[file]}
+async function unpack(s){const a=Uint8Array.from(atob(s),v=>v.charCodeAt(0));const b=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();return new Float32Array(Uint32Array.from(new Uint16Array(b),v=>v<<16).buffer)}
+async function draw(){const key=++generation,f=el('field').value,q=el('question').selectedIndex<0?null:d.rows[+el('question').value];p.dataset.ready='loading';el('raw').textContent='无';el('controls').hidden=!['g','u','a'].includes(f);el('prompt').textContent=q?.prompt||'无';el('more').textContent=q?JSON.stringify({input:q.ids,entity_positions:q.positions,output:q.tokens??null}):'无';
+el('note').textContent=q?('参考 '+q.expect+'　'+q.grade+'　'+Object.entries(q.refs).map(v=>v.join(' ')).join(' / ')+'\n'+(q.missing||('实际回答 '+JSON.stringify(q.answer)+'　'+(q.eos?'已结束':'截断')+'　末位置 '+(q.ids.length-1)+'　token '+q.ids.at(-1)))):'无';
+function empty(v){Plotly.purge(p);p.textContent=v;p.dataset.ready='empty'}
+rectangle(q);el('resControls').hidden=f!=='residual';el('filename').textContent=q?.file?'可打开 '+q.files[0]+' 等八个原场分片':'无';if(!q){empty('无');return}if(f==='head'){empty('无 · 本轮未采集注意力头。');return}
+if(q.missing){empty(q.missing);return}
+let traces,axes,get;
+if(f==='color'){const models=['model','global_prior','genus','epithet'],names=['模型（限十一色）','全体先验','同属先验','异属同种加词先验'];traces=models.map((m,j)=>({type:'scatter3d',mode:'markers',x:d.colors,y:d.colors.map(()=>names[j]),z:q.dist[m],name:names[j],marker:{size:5},hovertemplate:'%{x} · %{z:.4f}<extra></extra>'}));axes=['基本色','预测器','条件概率'];get=(i,j)=>names[j]+' · '+d.colors[i]+' = '+q.dist[models[j]][i];
+}else if(f==='rms'||f==='residual'){
+ let blocks=Array.from({length:40},(_,i)=>i),values=q.rms;if(f==='residual'){
+ const n=Number(el('coord').value);if(!Number.isInteger(n)||n<0||n>5119){empty('坐标范围 0–5119');return}
+ if(!source||!q.files.includes(source.name)){empty('请选择本题对应的五层原场分片');return}
+ const manifest=d.fields[source.name];blocks=manifest.layers;values=blocks.map((_,l)=>terms.map((_,t)=>{const word=source.bits[((l*manifest.rows+q.row)*3+t)*5120+n];return new Float32Array(Uint32Array.of(word<<16).buffer)[0]}))}
+ traces=terms.map((label,t)=>({type:'scatter3d',mode:'lines+markers',x:blocks,y:blocks.map(()=>label),z:values.map(v=>v[t]),name:label,marker:{size:4}}));axes=['块输入','token 位置',f==='rms'?'原生 5120 坐标均方根':'原生坐标值'];get=(i,t)=>'B'+blocks[i]+' · '+terms[t]+' · token '+q.ids[q.positions[t]]+' = '+values[i][t];
+}else{
+ try{await load(q.file)}catch(e){if(key===generation)empty('无 · 离线回放缺少原值切片 '+q.file);return}if(key!==generation)return;
+ const a=await unpack(globalThis.flowerParts[q.file][q.id][f]);if(key!==generation)return;
+ const i=Math.max(0,Math.min(a.length-1,Math.trunc(+el('index').value)||0));el('index').value=i;const start=el('all').checked?0:Math.floor(i/256)*256,idx=Array.from({length:el('all').checked?a.length:Math.min(256,a.length-start)},(_,j)=>j+start);
+ const z=idx.map(j=>a[j]),limit=el('lock').checked?d.limits[f]:z.reduce((x,v)=>Math.max(x,Math.abs(v)),.0001);
+ traces=[{type:'scatter3d',mode:'markers',x:idx.map(j=>j%128),y:idx.map(j=>Math.floor(j/128)),z,customdata:idx,marker:{size:idx.length>256?2:4,color:z,cmin:-limit,cmax:limit,colorscale:'RdBu',showscale:true},hovertemplate:'B39 单元 %{customdata} · %{z}<extra></extra>'}];axes=['单元编号 mod 128','单元编号 ÷ 128 取整',f.toUpperCase()];get=j=>'B39 单元 '+idx[j]+'　'+f.toUpperCase()+' = '+z[j];el('raw').textContent=get(i-start);
+}
+if(!p.data)p.replaceChildren();await Plotly.react(p,traces,{margin:{t:4,l:0,r:0,b:0},uirevision:f==='color'?'colour':'native',scene:{xaxis:{title:axes[0]},yaxis:{title:axes[1]},zaxis:{title:axes[2]}}},{displaylogo:false,responsive:true});
+if(key!==generation)return;p.removeAllListeners('plotly_click');p.on('plotly_click',e=>{const t=e.points[0];el('raw').textContent=get(t.pointNumber,t.curveNumber)});p.dataset.ready=q.id+'|'+f;
+}
+el('npz').onchange=async()=>{const f=el('npz').files[0];if(!f)return;try{if(!d.fields[f.name])throw Error('不在归档清单');source={name:f.name,bits:await readBits(f,d.fields[f.name])};draw()}catch(e){source=null;await draw();el('raw').textContent='无 · '+e.message}};
+el('search').oninput=populate;for(const k of ['question','field','index','all','lock','coord'])el(k).onchange=draw;if(location.hash)el('search').value=decodeURIComponent(location.hash.slice(1));populate();
+</script></html>

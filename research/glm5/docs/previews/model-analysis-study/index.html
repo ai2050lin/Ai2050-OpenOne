@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>模型分析 · 研究工作台</title>
+  <link rel="stylesheet" href="study.css">
+  <script defer src="../model-analysis-native-b23.js"></script>
+  <script defer src="../model-analysis-history-review-data.js"></script>
+  <script defer src="../model-explorer-scene.js"></script>
+  <script defer src="excerpts.js"></script><script defer src="study.js"></script>
+</head><body>
+<div class="shell" id="shell">
+  <header class="appbar"><div class="product"><b class="brand" aria-hidden="true">A²</b> AI2050 <i></i><span>研究工作台</span></div><span class="local">本地静态评审</span></header>
+  <main>
+    <div class="page-head"><h1>模型分析</h1>
+      <nav id="modes" aria-label="观察模式"><button data-mode="live">实时模式</button><button data-mode="archive">测试记录</button><button data-mode="features">特征分析</button></nav>
+    </div>
+    <div class="workspace">
+      <aside class="navigator" aria-label="对象导航">
+        <label class="side-label" for="model">研究模型</label><select id="model" aria-label="研究模型"></select>
+        <form id="locate"><label class="side-label" for="address">定位对象</label>
+          <div class="search"><input id="address" placeholder="B23/U7708" spellcheck="false" autocomplete="off" aria-describedby="address-error"><button title="定位对象" aria-label="定位对象">↵</button></div>
+          <p id="address-error" role="status" hidden></p>
+        </form>
+        <h2 class="side-label">归档对象</h2><div id="entries"></div>
+      </aside>
+      <div class="inspector">
+        <section class="visual" aria-labelledby="object-title">
+          <header class="figure-head"><div><div id="path" class="breadcrumb"></div><h2 id="object-title"></h2></div>
+            <button type="button" id="full" class="quiet" aria-pressed="false"><span aria-hidden="true">⛶</span> 全屏</button>
+          </header>
+          <div id="live-input" class="draft" hidden>
+            <label for="draft"><strong>本机运行文本</strong></label>
+            <textarea id="draft" rows="2" placeholder="输入要观察的文本"></textarea>
+            <div class="actions"><button type="button" id="fill">使用归档原文</button><span class="minor">静态稿保留本页草稿；实际推理由正式客户端执行。</span></div>
+          </div>
+          <div class="plot-control"><div class="view-tabs" aria-label="观察视图"><button data-view="heat">热力图</button><button data-view="space">3D 结构</button></div>
+            <label class="sample" id="sample-label"><span id="sample-caption"></span><select id="sample"></select></label>
+          </div>
+          <div id="plot-frame">
+            <div id="heat-area">
+              <canvas id="heat" tabindex="0" role="group" aria-label="原生响应热力图，方向键选择单元"></canvas>
+              <span id="indicator" aria-hidden="true"><b></b></span>
+            </div>
+            <canvas id="scene" aria-label="模型三维结构" hidden></canvas>
+            <div id="no-field" hidden><strong></strong><p></p><button type="button" data-view="space">查看 3D 结构</button></div>
+          </div>
+          <footer class="figure-foot"><span id="plot-note"></span><div id="legend"><span id="low"></span><i title="橙色为负，白色为零，蓝色为正"></i><span id="high"></span><button id="scale" type="button" class="text-link"></button></div><button type="button" class="text-link" id="camera" hidden>复位视角</button></footer>
+        </section>
+        <section class="evidence" aria-label="下方结果面板">
+          <div class="result-tabs" role="tablist" aria-label="结果面板" id="tabs"></div>
+          <div id="panel" role="tabpanel" tabindex="-1"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="record-dialog" aria-labelledby="dialog-title"><header><div><span class="side-label">归档记录</span><h2 id="dialog-title"></h2></div><button id="close" aria-label="关闭记录">×</button></header><div id="record-body"></div><footer><button id="return">返回原位置</button></footer></dialog>
+</div>
+</body></html>

@@ -5,7 +5,7 @@ import { NeuronUnitCardContent } from '../app/rdc_fusion/NeuronUnitCard.jsx';
 import { ExtraPackPrompt } from '../open/DataBar.jsx';
 import ResearchDisclosure from './ResearchDisclosure.jsx';
 import { EVIDENCE_LABEL } from './researchFragmentUtil.js';
-import { useB35Unit } from './B35RecursiveReport.jsx';
+import { useB35Unit } from './useB35RecursiveArchives.js';
 
 const TAIL = '/api/research/mlp-tail';
 const PREVIEW_COUNT = 3;

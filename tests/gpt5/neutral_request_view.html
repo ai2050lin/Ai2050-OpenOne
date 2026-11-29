@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>请求词和物名</title>
+<style>body{max-width:1080px;margin:1rem auto;padding:0 1rem;background:#101924;color:#e0eafb;font:16px/1.55 system-ui}h1{font-size:1.4rem}label{display:inline-flex;flex-direction:column;margin-right:.7rem;color:#adbfce}label[hidden]{display:none}select,input{background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:.25rem;padding:.35rem}#fig{height:435px}b{color:#a4cbd8}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>同一物名的两种请求</h1>
+<label>物名<input id="search" type="search"></label><label>原题<select id="item"></select></label>
+<label>显示<select id="mode"><option value="words">答前原始 logit</option><option value="delta">问色减问词</option><option value="state">原生残差</option></select></label>
+<label id="ws">候选词<select id="word"></select></label><label id="ls" hidden>模型块<select id="layer"><option value="after20">B20</option><option value="after39">B39</option></select></label>
+<label id="ps" hidden>位置<select id="site"><option value="0">物名前</option><option value="1">物名末</option><option value="2">物名后句点</option><option value="3" selected>答前末位</option></select></label><label id="cs" hidden>坐标<input type="number" id="coord" min="0" max="5119" step="1" value="0"></label>
+<div id="fig"></div><p><b>原值</b> <output id="point"></output></p><p><b>原题</b> <span id="prompt"></span></p><p><b>自然回答</b> <span id="answer"></span> <span id="stop"></span></p><p><b>配对回答</b> <span id="peer"></span></p>
+<details><summary>原始词元和归档位置</summary><pre id="trace"></pre></details>
+<script>/*PLOT*/</script><script>
+const d=__DATA__,e=k=>document.getElementById(k),menu=e('item'),fig=e('fig'),word=e('word'),mode=e('mode'),layer=e('layer'),site=e('site'),coord=e('coord');
+const by=new Map(d.rows.map(r=>[r.case_id,r])),idx=new Map(d.word_order.map((w,i)=>[w,i])),labels=['细色词','对照一','对照二','对照三'];
+d.groups[0].forEach(w=>word.add(new Option(w,w)));
+function choices(key){const q=e('search').value.trim().toLowerCase();menu.replaceChildren();for(const r of d.rows){if(q&&!r.noun.toLowerCase().includes(q)&&r.case_id!==q)continue;menu.add(new Option(r.noun+' · '+({color:'问色',word:'问关联词',anchor:'复算题'}[r.arm]),r.case_id))}if([...menu.options].some(v=>v.value===key))menu.value=key}
+function bf(str){const bin=atob(str),buf=new Uint32Array(bin.length/2);for(let i=0;i<buf.length;i++)buf[i]=((bin.charCodeAt(i*2+1)<<8)|bin.charCodeAt(i*2))<<16;return Array.from(new Float32Array(buf.buffer))}
+let version=0;
+async function draw(){const tick=++version,r=by.get(menu.value),src=mode.value==='state',dif=mode.value==='delta';fig.dataset.ready='';
+e('ls').hidden=e('ps').hidden=e('cs').hidden=!src;e('ws').hidden=src;
+if(!r){Plotly.purge(fig);fig.textContent='无';for(const k of ['point','prompt','answer','peer','stop','trace'])e(k).textContent='无';fig.dataset.ready='empty';return}
+const j=d.groups[0].indexOf(word.value),p=+site.value,i=Math.max(0,Math.min(5119,Math.trunc(+coord.value||0))),peer=by.get(r.peer),key=[r.case_id,mode.value,src?[layer.value,p,i].join('/'):word.value].join('|');
+e('prompt').textContent=r.prompt;e('answer').textContent=r.output;e('stop').textContent=r.eos?'自然结束':'达到生成上限';e('peer').textContent=peer?peer.output:'无';
+e('trace').textContent=JSON.stringify({input:r.input_ids,output:r.generated,sites:r.sites,request_position:r.request_position,origin:r.field,vocabulary:r.source,first:r.first,first_text:r.first_text},null,1);
+let x,series,range,unit;
+if(dif&&!r.effect){Plotly.purge(fig);fig.textContent='无';e('point').textContent='无 · 复算题没有配对请求';fig.dataset.ready=key;return}
+if(src){const raw=bf(d.native[r.case_id][layer.value][p]);const other=peer?bf(d.native[peer.case_id][layer.value][p]):null;series=[[r.arm,raw]];if(other)series.push([peer.arm,other]);range=d.field_range;unit='残差原值';x=raw.map((_,n)=>n);
+ e('point').textContent=JSON.stringify({coordinate:i,value:raw[i],peer:other?.[i]??null,token:r.field_tokens[p],layer:layer.value})}
+else if(dif){x=d.groups[0];series=[['细色词',r.effect.target],['三词平均',r.effect.control],['净变化',r.effect.net]];range=d.effect_range;unit='对数概率差';e('point').textContent=JSON.stringify({word:word.value,target:r.effect.target[j],controls:r.effect.control[j],net:r.effect.net[j],family_mean:r.effect.mean})}
+else{x=d.groups[0];series=d.groups.map((group,n)=>[labels[n],group.map(k=>r.chosen_logits[idx.get(k)])]);range=d.word_range;unit='原始 logit';e('point').textContent=JSON.stringify(d.groups.map(group=>{const k=group[j],a=idx.get(k),val=r.chosen_logits[a];return {word:k,id:d.ids[a],logit:val,logp:val-r.logz}}))}
+if(!fig.data)fig.replaceChildren();const traces=series.map(([name,vals])=>({type:'scatter3d',mode:src?'markers':'lines+markers',marker:{size:src?2:4},name,x,y:x.map(()=>name),z:vals,hovertemplate:'%{x} · %{y}<br>%{z}<extra></extra>'}));
+await Plotly.react(fig,traces,{margin:{l:0,r:0,t:4,b:0},paper_bgcolor:'#101924',font:{color:'#cfdfed'},uirevision:mode.value,scene:{xaxis:{title:src?'坐标':'目标词'},yaxis:{title:'读数'},zaxis:{title:unit,range}}},{displaylogo:false,responsive:true});if(tick!==version)return;
+fig.removeAllListeners('plotly_click');fig.on('plotly_click',ev=>{const n=ev.points[0].pointNumber;if(src)coord.value=n;else word.value=d.groups[0][n];draw()});fig.dataset.ready=key}
+e('search').oninput=()=>{choices(menu.value);draw()};menu.onchange=layer.onchange=site.onchange=mode.onchange=word.onchange=coord.onchange=draw;choices(decodeURIComponent(location.hash.slice(1)));draw();
+</script></html>

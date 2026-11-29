@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>物名与细色词 · Qwen3-14B</title>
+<style>body{margin:1.5rem auto;max-width:1080px;background:#101924;color:#e1eafa;font:16px/1.55 system-ui;padding:0 1rem}h1{font-size:1.45rem}label{display:inline-flex;flex-direction:column;margin-right:.8rem;color:#a8c3df}select,input,button{font:inherit;background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:4px;padding:.3rem}#fig{height:460px}output,pre{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.5rem 0}summary{cursor:pointer}b{color:#9dc9d6}</style><h1>物名与细色词</h1>
+<label>查找物品<input id="search" type="search"></label><label>原题<select id="item"></select></label><label>指标<select id="mode"><option value="fine">词表原值</option><option value="margin">相对基本色的分差</option><option value="own">同物另一问预测</option><option value="wrong">同色异物预测</option><option value="basic_only">仅用基本色预测</option></select></label><label>细色词<select id="term"></select></label>
+<div id="fig"></div><p id="status"></p><p><b>所选词元</b> <output id="point"></output></p><p><b>原题</b> <span id="prompt"></span></p><p><b>实际回答</b> <span id="answer"></span></p><p><b>另一问实际回答</b> <span id="other"></span></p><details><summary>输入 token 与词义</summary><pre id="prefix"></pre><span id="sense"></span></details>
+<script>/*PLOT*/</script><script>
+const db=__DATA__, el=id=>document.getElementById(id), rows=db.rows, byId=new Map(rows.map(r=>[r.case_id,r]));
+const items=el('item'),term=el('term'),mode=el('mode'),fig=el('fig'); let revision=0;
+db.words.forEach((w,i)=>term.add(new Option(w.word,i)));
+function selectRows(key){items.replaceChildren();const q=el('search').value.trim().toLowerCase();for(const r of rows){if(![r.noun,r.sense,r.case_id].some(x=>x.toLowerCase().includes(q)))continue;items.add(new Option(r.noun+' · 问法 '+(r.frame+1),r.case_id))}if([...items.options].some(o=>o.value===key))items.value=key}
+function values(r,m){return m==='fine'?r.measured.fine:m==='margin'?r.margin:r.forecast?.forecasts[m]}
+async function draw(){
+ const version=++revision;fig.dataset.ready='';const r=byId.get(items.value),m=mode.value,j=Number(term.value);
+ if(!r){Plotly.purge(fig);for(const k of ['point','status','prompt','answer','other','prefix','sense'])el(k).textContent='无';fig.dataset.ready='empty';return}
+ const pair=rows.filter(x=>x.noun===r.noun).sort((a,b)=>a.frame-b.frame),w=db.words[j],v=values(r,m),scatter=[];
+ for(const row of pair){const a=values(row,m);if(!a)continue;scatter.push({type:'scatter3d',mode:'lines+markers',name:'问法 '+(row.frame+1),x:db.words.map(z=>z.word),y:a.map(()=>row.frame+1),z:a,customdata:a.map((z,i)=>[row.case_id,i,z]),hovertemplate:'%{x} · 问法 %{y}<br>%{z}<extra></extra>'})}
+ el('prompt').textContent=r.prompt;el('answer').textContent=r.free;el('other').textContent=pair[1-r.frame].free;el('prefix').textContent=JSON.stringify(r.input_ids);el('sense').textContent=w.senses.map(x=>x.gloss).join(' / ');
+ el('status').textContent='人类典型色 '+r.R+' · 全词表首 token '+r.measured.first+' · '+(r.forecast?'同色对照物 '+r.forecast.donor:'留出预测无 · '+r.match.reasons.join('、'));
+ el('point').textContent=JSON.stringify({word:w.word,id:w.id,raw:r.measured.fine[j],basic:r.measured.basic[db.basic.indexOf(r.R)],shown:v?v[j]:null});
+ const layout={paper_bgcolor:'#101924',font:{color:'#c8dbea'},margin:{l:0,r:0,b:0,t:18},uirevision:'camera',scene:{xaxis:{title:'色词'},yaxis:{title:'问法',tickvals:[1,2]},zaxis:{title:m==='fine'?'原始 logit':'分差（logit）'}}};
+ if(!scatter.length){Plotly.purge(fig);fig.textContent='无 · '+r.match.reasons.join('、')}
+ else{fig.replaceChildren && !fig.data && fig.replaceChildren();await Plotly.react(fig,scatter,layout,{responsive:true,displaylogo:false});if(version!==revision)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const [id,k]=e.points[0].customdata;items.value=id;term.value=k;draw()})}
+ fig.dataset.ready=[r.case_id,m,j].join('|')
+}
+el('search').oninput=()=>{selectRows(items.value);draw()};for(const obj of [items,term,mode])obj.onchange=()=>draw();selectRows(decodeURIComponent(location.hash.slice(1)));draw()
+</script></html>

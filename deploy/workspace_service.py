@@ -9,6 +9,8 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from deploy.test_archive_service import actor, archive, call
+from deploy.workspace_color_replay import read_pair_arm
+from deploy.workspace_study_replay import read_study_case
 from server.workspace_mlp_atlas import include_routes as include_mlp_atlas
 from shared.dist_protocol.test_archive import Conflict, digest, file_sha
 
@@ -18,7 +20,9 @@ SEED = Path(__file__).with_name('workspace_data')
 SHA = re.compile(r'[0-9a-f]{64}')
 NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}')
 DIMS = ('n_layers', 'n_heads', 'n_kv_heads', 'head_dim', 'd_model', 'd_ff')
-MEASURES = {'head_z', 'head_q', 'head_k', 'head_v', 'mlp_activation', 'mlp_gate', 'mlp_value'}
+MEASURES = {'head_z', 'head_q', 'head_k', 'head_v', 'mlp_activation', 'mlp_gate', 'mlp_value',
+            'residual_input', 'residual_output', 'residual_intervention', 'input_read_coordinate', 'branch_residual',
+            'head_attribution', 'mlp_attribution', 'mlp_intervention'}
 
 
 def published_root():
@@ -176,7 +180,7 @@ def validate_document(doc, entry):
     return doc
 
 
-def read_private(entry):
+def read_private(entry, selection=None, case_id=''):
     """Resolve an existing receipt without promoting it or copying data into a public store."""
     backing = archive()
     record = backing.get(entry['run'])
@@ -184,6 +188,12 @@ def read_private(entry):
     if (record['archive_state']!='server_verified' or record['state']!='completed'
             or record['plan']['acquisition']['model_snapshot']!=entry['snapshot']):
         raise FileNotFoundError('当前运行没有已校验的原场')
+    if entry.get('presentation') == 'color_pair':
+        return read_pair_arm(backing, record, entry, lookup_model(entry['snapshot']), selection)
+    if entry.get('presentation') == 'native_study':
+        return read_study_case(backing, record, entry, lookup_model(entry['snapshot']), selection, case_id)
+    if case_id and case_id != entry.get('caseId'):
+        raise FileNotFoundError('此归档未包含指定原题')
     item = next((item for item in receipt['artifacts'] if item['role']=='native_field'
                  and item['name']==entry['artifact'] and item['availability']=='uploaded'), None)
     if not item or item['size'] > 16 * 2**20:
@@ -260,20 +270,20 @@ def _npz_observation(path, sha, receipt_sha, entry):
             'text':manifest['prompt'], 'defaultRow':str(positions[-1]), 'rows':rows}
 
 
-def observation(identity, visibility, revision=''):
+def observation(identity, visibility, revision='', selection=None, case_id=''):
     root, entry = entry_for('archives', identity, visibility)
     if visibility=='public' and revision and revision!=public_archive(root,entry)['revision']:
         raise Conflict('归档版本已更新，请同步中心目录')
-    return (read_private(entry) if visibility=='private' else validate_document(asset(root, entry['file']), entry))
+    return (read_private(entry, selection, case_id) if visibility=='private' else validate_document(asset(root, entry['file']), entry))
 
 
 def readout_rows(doc):
     return doc.get('rows') or [{**doc,'key':str(doc['position'])}]
 
 
-def manifest(identity, visibility, revision=''):
-    doc = observation(identity, visibility, revision)
-    keys = ('kind','snapshot','run','caseId','trace','receiptSha256','arraySha256','manifestSha256','generationStep','boundary','text')
+def manifest(identity, visibility, revision='', case_id=''):
+    doc = observation(identity, visibility, revision, case_id=case_id) if case_id else observation(identity, visibility, revision)
+    keys = ('kind','snapshot','run','caseId','trace','receiptSha256','arraySha256','manifestSha256','generationStep','boundary','text','comparison','study')
     rows = readout_rows(doc)
     return {'schema':'workspace_observation.v1', 'id':identity, **{k:doc[k] for k in keys if k in doc},
             'defaultRow':doc.get('defaultRow',rows[0]['key']), 'rows':[
@@ -282,8 +292,9 @@ def manifest(identity, visibility, revision=''):
                 for row in rows]}
 
 
-def observation_block(identity, visibility, block, row, revision=''):
-    doc = observation(identity, visibility, revision)
+def observation_block(identity, visibility, block, row, revision='', case_id=''):
+    query = (identity, visibility, revision, (row or 'query', block))
+    doc = observation(*query, case_id=case_id) if case_id else observation(*query)
     rows = readout_rows(doc)
     key = row or doc.get('defaultRow',rows[0]['key'])
     site = next((site for site in rows if site['key']==key), None)
@@ -291,6 +302,7 @@ def observation_block(identity, visibility, block, row, revision=''):
     if field is None:
         raise FileNotFoundError('此块或读出位置未随该归档发布')
     return {'schema':'workspace_observation_block.v1', 'kind':'real', 'id':identity, 'snapshot':doc['snapshot'],
+            **({'caseId':doc['caseId']} if doc.get('study') else {}),
             'run':doc['run'], 'row':key, 'block':block, 'position':site['position'], 'tokenId':site['tokenId'], **field}
 
 
@@ -315,6 +327,12 @@ def private_catalog(request: Request, response: Response):
                 continue
             try:
                 row = archive().get(entry['run'])
+                if entry.get('analysisRun'):
+                    derived = archive().get(entry['analysisRun'])
+                    if (derived['archive_state']!='server_verified' or derived['state']!='completed'
+                            or derived['plan']['analysis']['selection'].get('parent')!=entry['run']
+                            or derived['plan']['acquisition']['model_snapshot']!=entry['snapshot']):
+                        continue
             except FileNotFoundError:
                 continue
             if (row['archive_state']=='server_verified' and row['state']=='completed'
@@ -325,17 +343,18 @@ def private_catalog(request: Request, response: Response):
 
 
 @PRIVATE.get('/archives/{identity}')
-def private_manifest(identity: str, request: Request, response: Response):
+def private_manifest(identity: str, request: Request, response: Response, case: str = Query('',max_length=128)):
     actor(request)
     response.headers['Cache-Control'] = 'private, no-store'
-    return call(lambda: manifest(identity, 'private'))
+    return call(lambda: manifest(identity, 'private', case_id=case))
 
 
 @PRIVATE.get('/archives/{identity}/blocks/{block}')
-def private_block(identity: str, block: int, request: Request, response: Response, row: str = Query('',max_length=128)):
+def private_block(identity: str, block: int, request: Request, response: Response, row: str = Query('',max_length=128),
+                  case: str = Query('',max_length=128)):
     actor(request)
     response.headers['Cache-Control'] = 'private, no-store'
-    return call(lambda: observation_block(identity, 'private', block, row))
+    return call(lambda: observation_block(identity, 'private', block, row, case_id=case))
 
 
 def evidence_filters(q: str = Query('',max_length=500), source: str = Query('',max_length=16),

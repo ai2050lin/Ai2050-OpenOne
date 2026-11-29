@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="zh"><meta charset="UTF-8"><title>色词共归因 · B39</title>
+<style>body{color:#e9eff5;background:#151e29;font:16px system-ui;max-width:1000px;margin:24px auto;padding:0 16px}select,input{background:#223345;color:inherit;padding:5px;max-width:100%}canvas{width:100%;background:#1b2835;touch-action:none}dt{color:#9bb2c3}dd{margin:0 0 .6em;white-space:pre-wrap}label{display:inline-block;margin:0 10px 10px 0}label input{max-width:150px}#message{color:#febc81}</style>
+<h1>B39 · 物名与选词</h1>
+<label>物名或原题 <input id="query" type="search"></label><label>原题 <select id="item"></select></label>
+<canvas id="plot" width="980" height="350" aria-label="单元编号、归因和激活的三维点图"></canvas>
+<p>横轴为单元编号，竖轴为带符号归因，深度为原生激活。拖动旋转，点选查看原值。各题独立缩放。</p>
+<label>B39 单元 <input type="number" id="unit" value="0" min="0" max="17407"></label><span id="message"></span>
+<dl><dt>激活 A / 归因 A × 梯度</dt><dd id="values">无</dd><dt>输入与读出位置</dt><dd id="prompt"></dd><dt>物名 token 位置 / ID</dt><dd id="span"></dd><dt>实际首词 / 完整作答</dt><dd id="answer"></dd><dt>冻结配对与本题状态</dt><dd id="edges"></dd></dl>
+<script>
+const rows=/*ROWS*/,vectors=/*VECTORS*/,el=id=>document.getElementById(id),sel=el('item'),query=el('query'),can=el('plot'),ctx=can.getContext('2d'),unit=el('unit');
+let generation=0,active=null,A=null,S=null,scaleA=1,scaleS=1,angle=.32,tilt=.14,points=[],drag=null;
+function showValues(){const k=unit.valueAsNumber;el('values').textContent=A&&Number.isInteger(k)&&k>=0&&k<17408?String(A[k])+' / '+(active.native_valid?String(S[k]):'无'):'无'}
+function paint(){ctx.clearRect(0,0,980,350);points=[];if(!active||!active.native_valid||!A)return;
+ const c=Math.cos(angle),s=Math.sin(angle),ct=Math.cos(tilt),st=Math.sin(tilt);
+ const pos=(x,y,z)=>[490+350*(x*c+z*s),175-132*(y*ct-(-x*s+z*c)*st)];
+ const origin=pos(0,0,0); ctx.strokeStyle='#849aad';ctx.fillStyle='#e8eef4';
+ [[1,0,0,'单元号'],[0,1,0,'归因'],[0,0,1,'激活']].forEach(([x,y,z,t])=>{let q=pos(x,y,z);ctx.beginPath();ctx.moveTo(...origin);ctx.lineTo(...q);ctx.stroke();ctx.fillText(t,q[0]+3,q[1])});
+ for(let i=0;i<17408;i++){let p=pos(i/8703.5-1,S[i]/scaleS,A[i]/scaleA);points.push(p);ctx.fillStyle=S[i]>=0?'#7cc5c6':'#c08d91';ctx.fillRect(p[0],p[1],1.3,1.3)}
+ const p=points[unit.valueAsNumber];if(p){ctx.strokeStyle='#ffe19b';ctx.beginPath();ctx.arc(...p,6,0,Math.PI*2);ctx.stroke()}}
+async function display(){const request=++generation;active=sel.value===''?null:rows[Number(sel.value)];A=null;S=null;const r=active;
+ el('prompt').textContent=r?r.prompt+'\n位置 '+r.position+' · token '+r.input_token:'无';
+ el('span').textContent=r?r.span.map(i=>i+' / '+r.input_ids[i]).join('，')+(r.gloss?'\n原档词义 '+r.family+' · '+r.gloss:''):'无';
+ el('answer').textContent=r?r.first+'（ID '+r.top_id+'） / '+(r.complete_answer??'无')+(r.missing_full_reason?'　'+r.missing_full_reason:''):'无';
+ el('edges').textContent=r?((r.frozen_pairs_present||[]).map(p=>p.join(' + ')).join('，')||'无')+'　'+(r.held_panel?'进入留出比较':r.split):'无';
+ el('message').textContent=r&&!r.native_valid?'输出复核未过门，仅展示归档激活。':'';showValues();paint();if(!r)return;
+ const z=Uint8Array.from(atob(vectors[r.case_id]),c=>c.charCodeAt(0));
+ const bytes=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ if(request!==generation)return;const bits=new Uint16Array(bytes,0,17408),raw=new Uint32Array(17408);for(let i=0;i<bits.length;i++)raw[i]=bits[i]<<16;
+ A=new Float32Array(raw.buffer);S=new Float32Array(bytes,34816,17408);
+ scaleA=1e-12;scaleS=1e-12;for(let i=0;i<A.length;i++){scaleA=Math.max(scaleA,Math.abs(A[i]));scaleS=Math.max(scaleS,Math.abs(S[i]))}showValues();paint()}
+function filter(){let q=query.value.toLowerCase().trim();sel.replaceChildren();rows.forEach((r,i)=>{if(!q||[r.case_id,r.source_case,r.name].some(x=>x.toLowerCase()===q))sel.add(new Option(r.name+' · '+r.assignment+' · '+r.frame+' · '+r.source_case,String(i)))});display()}
+query.oninput=filter;sel.onchange=display;unit.oninput=()=>{showValues();paint()};
+can.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.clientX,e.clientY];can.setPointerCapture(e.pointerId)};
+can.onpointermove=e=>{if(!drag)return;angle+=(e.clientX-drag[2])*.008;tilt+=(e.clientY-drag[3])*.008;drag[2]=e.clientX;drag[3]=e.clientY;paint()};
+can.onpointerup=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4&&points.length){let b=can.getBoundingClientRect(),x=(e.clientX-b.left)*980/b.width,y=(e.clientY-b.top)*350/b.height,i=0,best=Infinity;points.forEach((p,k)=>{let d=Math.hypot(x-p[0],y-p[1]);if(d<best){best=d;i=k}});if(best<10){unit.value=i;showValues();paint()}}drag=null};
+query.value=decodeURIComponent(location.hash.slice(1));filter();
+</script></html>

@@ -489,12 +489,18 @@ class Archive:
             return {'run_id': run_id, 'items': [dict(r) for r in db.execute(
                 'SELECT manifest_sha,parent_sha,created FROM run_revisions WHERE run_id=? ORDER BY created', (run_id,))]}
 
-    def receipt(self, run_id, verify=True):
+    def receipt(self, run_id, verify=True, receipt_sha=''):
         with self.db() as db:
             run = self._run(db, run_id)
             receipt = run['receipt']
             if not receipt:
                 raise Conflict('run not finalized')
+            if receipt_sha and receipt_sha != receipt['receipt_sha256']:
+                historic = db.execute("SELECT receipt FROM run_revisions WHERE run_id=? "
+                                      "AND json_extract(receipt,'$.receipt_sha256')=?", (run_id, sha(receipt_sha))).fetchone()
+                if not historic:
+                    raise Conflict('archive receipt version mismatch')
+                receipt = json.loads(historic['receipt'])
             good = all(self._present(db, a['sha256'], a['size'], verify=verify)
                        for a in receipt['artifacts'] if a['availability'] == 'uploaded')
             return {**receipt, 'readback_verified': bool(verify and good),

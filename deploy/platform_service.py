@@ -83,18 +83,21 @@ def _refresh_one(name: str) -> None:
 def _read_file_snapshot(name: str):
     """读后台子进程写好的快照文件（按修改时间缓存解析结果）。"""
     path = Path(D._DATA_DIR) / 'snapshots' / f'{name}.json'
+    scope = D.public_cache_scope()
     try:
         mtime = path.stat().st_mtime
     except OSError:
         return None
     hit = _file_cache.get(name)
-    if hit and hit[0] == mtime:
-        return hit[1]
+    if hit and hit[:2] == (mtime, scope):
+        return hit[2]
     try:
         doc = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        return hit[1] if hit else None
-    _file_cache[name] = (mtime, doc)
+        return hit[2] if hit and hit[1] == scope else None
+    if not isinstance(doc, dict) or doc.get('public_scope') != scope:
+        return None
+    _file_cache[name] = (mtime, scope, doc)
     return doc
 
 
@@ -192,6 +195,10 @@ def config(request: Request) -> dict:
         'public_url': public_url(request),
         'registration': A.registration_policy(D._db()),
         'task_kinds': cfg.get('task_kinds', ['family_test', 'census_shard','natural_register']),
+        # 研究集群（直播与智能体接入）：与 GPU 任务类型分开，客户端只用来放链接，不参与节点任务选择。
+        'fleet': {'live_path': '/live', 'join_md': '/join.md', 'stream': '/api/fleet/stream',
+                  'roles': ['planner', 'analyst', 'redteam', 'observer'],
+                  'task_kinds': ['analysis', 'redteam', 'interpretation', 'gpu_request']},
         'contact': cfg.get('contact', ''),
         'repo_url': cfg.get('repo_url', 'https://github.com/ai2050lin/Ai2050-OpenOne'),
         'license': {'code': 'Apache-2.0', 'data': 'CC BY 4.0'},
@@ -218,7 +225,7 @@ def config(request: Request) -> dict:
 # ---------- 进展快照 ----------
 
 def _families() -> Dict[str, Any]:
-    db = D._db()
+    db = D.public_db()
     tpl = db.execute("SELECT COUNT(*) AS n FROM templates WHERE status='open'").fetchone()['n']
     res = {r['kind']: r['n'] for r in db.execute('SELECT kind,COUNT(*) AS n FROM results GROUP BY kind')}
     models = [r['m'] for r in db.execute("SELECT DISTINCT model_id AS m FROM results WHERE kind='real' AND model_id<>''")]
@@ -240,7 +247,7 @@ def _neurons() -> Dict[str, Any]:
 
 
 def contributors() -> list:
-    db = D._db()
+    db = D.public_db()
     rows = db.execute('SELECT user_id, COALESCE(NULLIF(display_name,\'\'), username) AS name, created_at FROM users WHERE disabled=0').fetchall()
     out = []
     for u in rows:
@@ -291,23 +298,25 @@ def overview() -> dict:
     return {**(s['data'] or {}), 'computed_at': s['computed_at']}
 
 
-def _datapack_meta():
+def _datapack_meta(*, scope=None):
     import datapack as DP
-    m = DP.read_meta(D._DATA_DIR)
+    m = DP.read_meta(D._DATA_DIR, scope=scope)
     if not m:
         return None
     return {**{k: m.get(k) for k in ('version', 'created_at', 'bytes', 'raw_bytes', 'n_entries')},
-            'extras': DP.extras_meta(D._DATA_DIR)}         # 附加包（模式族实验响应、单元卡）：按需手动下载
+            'extras': DP.extras_meta(D._DATA_DIR, scope=scope)}  # 附加包按需下载
 
 
 @router.get('/datapack')
 def datapack_download():
     """客户端离线数据包（gzip JSON，datapack.v1）。由后台计算子进程在数据变化时重建；还没生成时返回 404。"""
     from fastapi.responses import FileResponse
-    p = Path(D._DATA_DIR) / 'datapack' / 'datapack.json.gz'
-    if not p.is_file():
+    import datapack as DP
+    scope = D.public_cache_scope()
+    p = DP.pack_dir(D._DATA_DIR, scope=scope) / 'datapack.json.gz'
+    meta = _datapack_meta(scope=scope)
+    if not meta or not p.is_file() or scope != D.public_cache_scope():
         raise HTTPException(404, '数据包还在后台生成，请稍后再试')
-    meta = _datapack_meta() or {}
     return FileResponse(p, media_type='application/octet-stream', filename='ai2050-datapack.json.gz',
                         headers={'Content-Encoding': 'identity', 'X-Datapack-Version': str(meta.get('version') or ''),
                                  'Cache-Control': 'no-cache'})
@@ -318,9 +327,10 @@ def datapack_extra_download(extra_id: str, format: str = ''):
     """附加包（gzip JSON，datapack_extra.v1）：tm:<模式族> 或 cards:<模型>。清单见站点配置 datapack.extras。"""
     from fastapi.responses import FileResponse
     import datapack as DP
-    info = DP.read_extras(D._DATA_DIR).get(extra_id)
-    p = DP.extra_file(D._DATA_DIR, extra_id)
-    if not info or not p.is_file():
+    scope = D.public_cache_scope()
+    info = DP.read_extras(D._DATA_DIR, scope=scope).get(extra_id)
+    p = DP.extra_file(D._DATA_DIR, extra_id, scope=scope)
+    if not info or not p.is_file() or scope != D.public_cache_scope():
         raise HTTPException(404, '没有这个附加包，或还在后台生成')
     if format=='ndjson':
         from fastapi.responses import StreamingResponse

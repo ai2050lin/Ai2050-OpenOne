@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>B39 花名选词与单元归因</title><style>/*STYLE*/</style>
+<h1>B39 · 写入前的选词预测</h1>
+<label>花名或题号 <input id="query" type="search"></label><label>原题 <select id="item"></select></label>
+<label>归因预测 <select id="method"><option value="0">写入前 · 全词表</option><option value="1">写入前 · 第一竞争词</option><option value="2">训练题的平均归因</option><option value="3">辅助 · 已测本题 MLP 激活</option><option value="4">辅助 · 已知最终首词</option></select></label>
+<canvas id="plot" width="980" height="340" aria-label="单元编号、端点归因与预测归因"></canvas>
+<p><small>横轴为单元编号。实测端点归因与预测共用本题尺度，拖动旋转或点选单元。</small></p>
+<label>单元 <input id="unit" type="number" value="0" min="0" max="17407"></label>
+<dl><dt>原生激活 / 端点归因 / 预测归因</dt><dd id="readout"></dd><dt>原题与答前位置</dt><dd id="prompt"></dd><dt>物名位置 / token ID</dt><dd id="span"></dd><dt>写入前首词 / 训练校正预测 ID / 实际首词</dt><dd id="choice"></dd><dt>完整回答 / 实物资料参照</dt><dd id="answer"></dd></dl>
+<script>
+const rows=/*ROWS*/,packed=/*BINARY*/,by=id=>document.getElementById(id),sel=by('item'),method=by('method'),inp=by('unit'),can=by('plot'),ctx=can.getContext('2d');
+let active=null,A=null,S=null,fields=null,revision=0,points=[],a=.46,b=.19,drag=null;
+const predicted=i=>fields[(2+Number(method.value))*17408+i];
+function detail(){const i=inp.valueAsNumber;by('readout').textContent=A&&Number.isInteger(i)&&i>=0&&i<17408?[A[i],S[i],predicted(i)].join(' / '):'无'}
+/*PROJECTION*/
+async function display(){
+ const n=++revision,r=sel.value===''?null:rows[Number(sel.value)];active=r;A=S=fields=null;
+ by('prompt').textContent=r?r.prompt+'\n位置 '+r.position+' · token '+r.input_token:'无';
+ by('span').textContent=r?r.span.map(i=>i+' / '+r.input_ids[i]).join('，'):'无';
+ by('choice').textContent=r?r.before_word+' ('+r.pre+'，'+r.ties_before+' 词并列最高) / '+r.learned+' / '+r.word+' ('+r.actual+'，'+r.ties_after+' 词并列最高)':'无';
+ by('answer').textContent=r?r.output+' / '+r.expected:'无';detail();paint();if(!r)return;
+ const bytes=Uint8Array.from(atob(packed[r.case_id]),c=>c.charCodeAt(0));
+ const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ if(n!==revision)return;fields=new Float32Array(raw);A=fields.subarray(0,17408);S=fields.subarray(17408,34816);detail();paint()
+}
+function filter(){let t=by('query').value.trim().toLowerCase();sel.replaceChildren();rows.forEach((r,i)=>{if(!t||[r.name,r.case_id].some(s=>s.toLowerCase().includes(t)))sel.add(new Option(r.name+' · 问法 '+(r.frame+1),i))});display()}
+by('query').oninput=filter;sel.onchange=display;method.onchange=inp.oninput=()=>{detail();paint()};
+/*EVENTS*/
+by('query').value=decodeURIComponent(location.hash.slice(1));filter()
+</script></html>

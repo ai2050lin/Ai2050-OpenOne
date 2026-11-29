@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>无资料物名的 B20 原值</title>
+<style>body{background:#121b24;color:#dbe7ef;max-width:1180px;margin:1.2rem auto;font:16px system-ui}input,select{background:#253646;color:inherit;padding:.42rem;border:1px solid #45586c;border-radius:4px}label{margin-right:.8rem}#fig{height:55vh}#detail{white-space:pre-wrap;font-size:.92rem}p{line-height:1.55}#raw{font-family:monospace}</style>
+<h1>物名位置的 B20 原值</h1>
+<label>物名 <input id="find"></label><select id="item" aria-label="原题"></select>
+<label>字段 <select id="field"><option value="after20">MLP 写入后</option><option value="before20">MLP 写入前</option><option value="write20">MLP 实际写入</option></select></label>
+<p id="summary"></p><div id="fig"></div><p id="raw">无</p><p id="detail"></p><script>/*PLOT*/</script><script>
+const data=__DATA__,by=id=>document.getElementById(id),item=by('item'),fig=by('fig'),field=by('field');
+const xs=Array.from({length:5120},(_,i)=>i%128),ys=Array.from({length:5120},(_,i)=>Math.floor(i/128));
+function unpack(s){const raw=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),v=new DataView(raw.buffer),b=new DataView(new ArrayBuffer(4));return xs.map((_,i)=>{b.setUint32(0,v.getUint16(i*2,true)*65536);return b.getFloat32(0)})}
+async function draw(){if(item.selectedIndex<0){Plotly.purge(fig);fig.textContent='无';by('summary').textContent='无';by('detail').textContent='';by('raw').textContent='无';fig.dataset.ready='empty';return}
+ const r=data.items[Number(item.value)],k=field.value,z=unpack(r[k]);by('raw').textContent='无';
+ by('summary').textContent=r.name+' · '+r.stage+' · 人类典型色 '+r.expected+' · 模型完整输出 '+JSON.stringify(r.output)+(r.eos?' · 已结束':' · 截断')+' · B20 提问前预测 '+(r.prediction??'无（拟合集）');
+ by('detail').textContent=r.prompt+'\n物名末 token 位置 '+r.pos+'，ID '+r.token+'。坐标按原编号每 128 个换行。三个字段共用固定色标，点选可见原数值。因果干预原值无。';
+ if(!fig.data)fig.replaceChildren(); await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:xs,y:ys,z,marker:{size:2.2,color:z,colorscale:'RdBu',cmin:-data.scale,cmax:data.scale},hovertemplate:'值 %{z}<extra></extra>'}],{paper_bgcolor:'#121b24',font:{color:'#dbe7ef'},scene:{xaxis:{title:'坐标编号除以 128 的余数'},yaxis:{title:'坐标行'},zaxis:{title:'原生值'}},margin:{t:0,r:0,b:0,l:0},uirevision:'colour-memory'},{displaylogo:false,responsive:true});
+ fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const i=e.points[0].pointNumber;by('raw').textContent=JSON.stringify({case:r.id,token:r.token,field:k,coordinate:i,value:z[i]})});fig.dataset.ready=r.id+'/'+k}
+function filter(id){const q=by('find').value.trim().toLowerCase();item.replaceChildren();data.items.forEach((r,i)=>{if(!q||r.name.toLowerCase().includes(q)||r.id===q)item.add(new Option(r.name+' · 问法 '+(r.frame+1),i))});if(id){const i=data.items.findIndex(r=>r.id===id);if(i>=0)item.value=String(i)}draw()}
+by('find').oninput=()=>filter();field.onchange=draw;item.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(data.items[+item.value].id));draw()};window.onhashchange=()=>filter(decodeURIComponent(location.hash.slice(1)));filter(decodeURIComponent(location.hash.slice(1)));
+</script></html>

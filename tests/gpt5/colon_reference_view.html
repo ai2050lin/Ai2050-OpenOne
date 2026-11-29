@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>物名回读与典型色</title>
+<style>
+body{margin:auto;max-width:1080px;padding:18px;color:#dce6ef;background:#111922;font:16px system-ui,sans-serif}
+label,select,input{margin:4px}select,input{font:inherit;background:#202d39;color:inherit;border:1px solid #667583}pre{white-space:pre-wrap;overflow-wrap:anywhere}#fig{height:54vh;min-height:360px}summary{cursor:pointer}h1{font-size:1.45rem}
+</style><script>/*PLOT*/</script>
+<h1>物名回读与典型色</h1>
+<label>检索物名或义项 <input id="search" type="search"></label>
+<label>原题 <select id="item"></select></label>
+<label>条件 <select id="arm"><option value="native">正常</option><option value="noun">物名阻断</option><option value="rotated">等幅旋转</option><option value="restore">原值恢复</option></select></label>
+<p id="status"></p><pre id="prompt"></pre><pre id="answer"></pre>
+<div id="fig"></div><output id="point"></output>
+<details><summary>物义、输入 token 与典型色调查</summary><p id="sense"></p><pre id="prefix"></pre><pre id="human"></pre><p id="src"></p></details>
+<script>
+const db=__DATA__, $=id=>document.getElementById(id);
+const item=$('item'), arm=$('arm'), fig=$('fig'), search=$('search');
+const colours=['#555','#4397ff','#ad8259','#aaa','#69d39a','#f69745','#fc97b2','#b980ea','#ff6c70','#eee','#efd55b'];
+let revision=0;
+function fill(id){
+  const q=search.value.trim().toLowerCase();
+  const hits=db.rows.filter(r=>[r.noun,r.sense,r.case_id].some(s=>s.toLowerCase().includes(q)));
+  item.replaceChildren(...hits.map(r=>new Option(r.noun+' · '+r.sense,r.case_id)));
+  if(hits.some(r=>r.case_id===id))item.value=id;
+  render();
+}
+async function render(){
+  const serial=++revision, r=db.rows.find(row=>row.case_id===item.value), a=arm.value;
+  for(const key of ['point','status','prompt','answer','sense','prefix','human','src'])$(key).textContent='无';
+  fig.dataset.ready='';
+  if(!r){Plotly.purge(fig);fig.textContent='无';fig.dataset.ready='empty';return}
+  const u=r.readouts[a];
+  $('prompt').textContent=r.prompt;
+  $('prefix').textContent=JSON.stringify([...r.input_ids,25]);
+  $('answer').textContent=r.native?r.native.raw:'无（父档未留本题自然续文）';
+  $('sense').textContent=r.sense+' · '+r.definition+' · '+r.family;
+  $('human').textContent=r.human.length?r.human.map(s=>JSON.stringify(s)).join('\n'):'无';
+  $('src').textContent='父档词表分片 '+r.fields+'，行 '+r.parent_row+'。上方续文为正常分支，最多 40 个 token。';
+  $('status').textContent='原答 '+(r.A||'无')+'　人类典型色 '+(r.R||'无')+'　'+(r.admitted?'符合分歧规则':'未纳入：'+r.reasons.join('、'))+(u?'　全词表首选 '+JSON.stringify(u.winner)+'（ID '+u.top+'）':'')+(r.admitted?'　原答相对典型色的分差 '+r.margins[a].toFixed(4):'');
+  if(!u){Plotly.purge(fig);fig.textContent='无（本题未进入分歧比较）';fig.dataset.ready=[r.case_id,a,'missing'].join('|');return}
+  const pts=u.values.flatMap((zs,g)=>zs.map((z,j)=>[db.colours[g],db.choices[g][j],z,g,j]));
+  fig.textContent='';
+  const axis=t=>({title:t,gridcolor:'#37414c',zerolinecolor:'#677789'});
+  const trace={type:'scatter3d',mode:'markers',x:pts.map(v=>v[3]),y:pts.map(v=>v[4]+1),z:pts.map(v=>v[2]),customdata:pts.map(v=>v.slice(0,3)),marker:{color:pts.map(v=>colours[v[3]]),size:5},hovertemplate:'%{customdata[0]} · token %{customdata[1]} · %{z}<extra></extra>'};
+  await Plotly.newPlot(fig,[trace],{paper_bgcolor:'#111922',font:{color:'#dce6ef'},margin:{l:0,r:0,t:12,b:0},scene:{bgcolor:'#111922',xaxis:{...axis('基本色'),tickvals:db.colours.map((_,i)=>i),ticktext:db.colours},yaxis:axis('词形序号'),zaxis:axis('原始 logit')}},{responsive:true,displaylogo:false});
+  if(serial!==revision)return;
+  fig.on('plotly_click',e=>{$('point').textContent=JSON.stringify(e.points[0].customdata)});
+  fig.dataset.ready=[r.case_id,a,'measured'].join('|');
+}
+item.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(item.value));render()};
+arm.onchange=render;search.oninput=()=>fill(item.value);
+window.onhashchange=()=>{search.value='';fill(decodeURIComponent(location.hash.slice(1)))};
+fill(decodeURIComponent(location.hash.slice(1)));
+</script></html>

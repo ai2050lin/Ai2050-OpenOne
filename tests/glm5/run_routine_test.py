@@ -36,7 +36,7 @@ def checkout_revision() -> str | None:
         return None
 
 
-def run(args, *, archive_client=None, on_preflight=None, on_registered=None, registered_record=None) -> int:
+def run(args, *, suite='glm5', archive_client=None, on_preflight=None, on_registered=None, registered_record=None) -> int:
     if not args.archive_plan:
         raise ValueError('科研测试必须先查询服务器：请提供 --archive-plan、--archive-reason；未查询不得启动脚本')
     if args.archive_decision == 'analysis_only':
@@ -44,8 +44,10 @@ def run(args, *, archive_client=None, on_preflight=None, on_registered=None, reg
     if not args.archive_reason.strip():
         raise ValueError('必须提供 --archive-reason，说明新增价值、独立复现或重采理由')
     script, questions = args.script.resolve(strict=True), args.questions.resolve(strict=True)
-    if script.suffix != '.py' or not script.is_relative_to(ROOT / 'tests' / 'glm5'):
-        raise ValueError('脚本应位于 tests/glm5，使用 AI2050_TEST_WORK_DIR 写入本轮产物')
+    script_dir = ROOT / 'tests' / suite
+    records_dir = script_dir / 'result' / 'routine'
+    if script.suffix != '.py' or not script.is_relative_to(script_dir):
+        raise ValueError(f'脚本应位于 tests/{suite}，使用 AI2050_TEST_WORK_DIR 写入本轮产物')
     if not math.isfinite(args.peak_gib) or args.peak_gib * GIB < 1:
         raise ValueError('--peak-gib 必须大于零')
     plan = json.loads(args.archive_plan.read_text(encoding='utf-8-sig'))
@@ -65,10 +67,12 @@ def run(args, *, archive_client=None, on_preflight=None, on_registered=None, reg
             raise ValueError('运行参数与冻结方案不一致：' + flag)
         setattr(args, flag, plan['acquisition'][key])
     client = archive_client if archive_client is not None else Client(args.center, args.token_file)
+    results_in_workspace = suite == 'gpt5'
+    work_root = records_dir.with_name('routine-work') if results_in_workspace else storage_dir('scratch', 'routine')
     # A saved run can resume here only if its child has never produced an output log.
     if registered_record is not None:
         record = Path(registered_record).resolve(strict=True)
-        records = checked_dir(ROOT / 'tests/glm5/result/routine', operation='复核记录')
+        records = checked_dir(records_dir, operation='复核记录')
         if not record.is_relative_to(records.resolve()):
             raise ValueError('恢复记录超出本机科研记录目录')
         prior = json.loads((record / 'review.json').read_text(encoding='utf-8'))
@@ -78,7 +82,7 @@ def run(args, *, archive_client=None, on_preflight=None, on_registered=None, reg
         run_id = prior['server_run_id']
         files = {'script': record / 'test.py', 'questions': record / ('questions' + questions.suffix)}
         if (stored != plan or preflight.get('plan_sha256') != spec_digest(plan)
-                or not work.is_relative_to(storage_dir('scratch', 'routine').resolve())
+                or not work.is_relative_to(work_root.resolve())
                 or (work / 'output.log').exists() or prior['script'] != str(script.relative_to(ROOT))
                 or digest(files['script']) != digest(script) or digest(files['questions']) != digest(questions)):
             raise ValueError('无法恢复：登记材料不一致或模型已经启动')
@@ -91,8 +95,9 @@ def run(args, *, archive_client=None, on_preflight=None, on_registered=None, reg
     budget = int(args.peak_gib * GIB)
     if registered_record is None:
         keep_bytes = script.stat().st_size + questions.stat().st_size + 1024 * 1024
-        keep_root = checked_dir(ROOT / 'tests/glm5/result/routine', keep_bytes, operation='复核记录')
-        scratch = checked_dir(storage_dir('scratch', 'routine'), budget, operation='日常测试预算')
+        keep_root = checked_dir(records_dir, keep_bytes, operation='复核记录')
+        total_budget = budget + keep_bytes if results_in_workspace else budget
+        scratch = checked_dir(work_root, total_budget, operation='日常测试预算')
         work = Path(tempfile.mkdtemp(prefix='run-', dir=scratch)).resolve()
         record = keep_root / work.name
         record.mkdir()
@@ -142,7 +147,7 @@ def run(args, *, archive_client=None, on_preflight=None, on_registered=None, reg
         try:
             proc = subprocess.Popen([sys.executable, '-B', '-u', str(files['script']), *args.script_args],
                                     cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT)
-            print(f'日常测试已启动 · {record} · 临时目录 {work}', flush=True)
+            print(f'日常测试已启动 · {record} · 运行目录 {work}', flush=True)
         except OSError as exc:
             blocked = '脚本启动失败：' + str(exc)
             output.write((blocked + '\n').encode('utf-8'))
@@ -232,7 +237,7 @@ def run(args, *, archive_client=None, on_preflight=None, on_registered=None, reg
     return 0 if result['status'] == 'finished' else 1
 
 
-def main() -> int:
+def main(*, suite='glm5') -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--script', type=Path, required=True)
     parser.add_argument('--questions', type=Path, required=True)
@@ -251,7 +256,7 @@ def main() -> int:
         parser.error('用 -- 分隔传给测试脚本的参数')
     args.script_args = script_args[1:]
     try:
-        return run(args)
+        return run(args, suite=suite)
     except StorageBlocked as error:
         stop_with_notice(error)
     except (ValueError, OSError, RuntimeError) as error:

@@ -1,6 +1,6 @@
 /* 空间 · 模型分析工作台（Phase 346）。
    保留页面布局；3D 里显示完整 LLM 层塔，旁边放大选中层的 Head / HiddenState / MLP，
-   点格子看具体数值；可全屏。下：控制台——输入文本运行、token 条、操作面板（全屏时变成浮窗，同一个面板）、插件面板。
+   点格子看具体数值。控制台包含输入、读数及分析插件，全屏时在场景内显示为浮窗。
    控制台保留四个任务页签；逐层变化与条件对照统一到运行页签，其他分析通过插件管理添加。
    数据：本机后端可读时，从 /api/traces/mainline/ma-h2/ 读 MA-H2 discovery 冻结样本的原生值（float16）；
    没有匹配的原生数据时，保持结构查询并说明缺失原因，不回退为其他模型的案例数据。 */
@@ -13,6 +13,11 @@ import { useSpatialObject, writeSpatialObject } from './spatialObjectState.js';
 import { nativeGrid as grid, nativeTexture as tex, positiveDimension } from './nativeTexture.js';
 import { publishResearchContext, useResearchContext } from '../app/researchContext.js';
 import ResearchDisclosure from './ResearchDisclosure.jsx';
+import StudyReplayControls from './StudyReplayControls.jsx';
+import ConsoleReadoutState from './ConsoleReadoutState.jsx';
+import ConsoleHelp from './ConsoleHelp.jsx';
+import FloatingConsole from './FloatingConsole.jsx';
+import {MainlineStatus} from './MainlineProvider.jsx';
 import ObservationTask from './ObservationTask.jsx';
 import { ArchiveHead, ArchiveHeadCondition, archiveHeadCase, archivedHeadPrompt, EXAMPLE_SITES, ExamplePositions, ExampleSource, loadGraphExample, NeuronExample, WORKSPACE_MODES } from './GraphWorkspaceEvidence.jsx';
 import {WorkspaceAttention, WorkspaceGeometry} from './WorkspaceAnalysisTools.jsx';
@@ -24,9 +29,12 @@ import { useApi } from '../app/rdc_fusion/api.js';
 import { TestsPanel, TopTokens } from './AssocConsole.jsx';
 import { liveSampler, runOnce, useLiveBase, useLiveModel, useLocalBase } from './liveRun.js';
 import { request } from './MechanismTraceExplorer.jsx';
-import {archiveShortcuts, readObservationArchive, useObservation, useWorkspaceCatalog, useWorkspaceResource} from './nativeObservationArchive.js';
+import {archiveShortcuts, colorPairAligned, readObservationArchive, useObservation, useWorkspaceCatalog, useWorkspaceResource} from './nativeObservationArchive.js';
 import {useSceneHeadField} from './useSceneHeadField.js';
 import {MlpAtlasControls, MlpAtlasReport, useMlpAtlas} from './MlpAtlas.jsx';
+import MlpRecursionPanel from './MlpRecursion.jsx';
+import {RECURSION_BLOCK, RECURSION_SNAPSHOT} from './mlpRecursion.js';
+import {useMlpRecursion} from './useMlpRecursion.js';
 import {matchesReplayManifest, nativeAddress} from './workspaceRecordReplay.js';
 import { shortModel } from './v8Util.js';
 import './assoc_workbench.css';
@@ -70,10 +78,21 @@ const PLUGINS = [
 ];
 const ALL = PLUGINS.flatMap(([, ps]) => ps);
 const AVAILABLE = ALL.filter(p => p.tag === 'on');
-const PENDING = ALL.filter(p => p.tag !== 'on');
 const DEFAULT_PLUGINS = ['heads', 'hs', 'mlp', 'lens'];
-const ANALYSIS_TOOL_IDS = new Set(['attnviz','geometry','sae']);
+const ANALYSIS_PARTS = [
+  {id:'embedding', name:'词嵌入', module:'embedding', indexLabel:'Token ID', placeholder:'输入 Token ID'},
+  {id:'heads', name:'注意力头', module:'attn', indexLabel:'头编号', placeholder:'H0 或 B0/H0'},
+  {id:'mlp', name:'MLP 神经元', module:'mlp', indexLabel:'神经元编号', placeholder:'U0 或 B0/U0'},
+  {id:'hs', name:'HiddenState', module:'hs', indexLabel:'坐标编号', placeholder:'D0 或 L1/D0'},
+  {id:'lens', name:'输出', module:'', detail:'Logit Lens'},
+];
+const MLP_CATEGORIES = [
+  ['activation','激活'], ['goodfire','Goodfire'], ['recursion','递归证据'],
+];
+const partFor = module => ANALYSIS_PARTS.find(part => part.module && part.module === module)?.id;
+const isAnalysisPart = id => ANALYSIS_PARTS.some(part=>part.id===id);
 const PLUGIN_PREFERENCES = 'ai2050.model-explorer.plugins.v1';
+const layerPreference = snapshot => 'ai2050.model-explorer.last-layer.'+snapshot;
 function initialPlugins(mode) {
   let ids=DEFAULT_PLUGINS;
   try {
@@ -81,7 +100,7 @@ function initialPlugins(mode) {
     if(Array.isArray(saved))ids=saved.filter(id=>AVAILABLE.some(p=>p.id===id));
   } catch { /* Preferences may be unavailable in isolated browsers. */ }
   const preferred=new URLSearchParams(window.location.search).get('observePlugin');
-  return new Set([...ids,...(AVAILABLE.some(p=>p.id===preferred)?[preferred]:[]),...(OPTIONAL_MODE_IDS.has(mode)?[mode]:[])]);
+  return new Set([...DEFAULT_PLUGINS,...ids,...(AVAILABLE.some(p=>p.id===preferred)?[preferred]:[]),...(OPTIONAL_MODE_IDS.has(mode)?[mode]:[])]);
 }
 const OPTIONAL_MODE_IDS = new Set(MODE_PLUGINS.map(p => p.id));
 const MODE_IDS = new Set(['live', 'response', ...OPTIONAL_MODE_IDS]);
@@ -122,13 +141,26 @@ function useSample(base, i) {
 }
 const norm = v => { let s = 0; for (const x of v) s += x * x; return Math.sqrt(s); };
 const cosv = (u, v) => { let a = 0, b = 0, c = 0; for (let i = 0; i < u.length; i++) { a += u[i] * v[i]; b += u[i] * u[i]; c += v[i] * v[i]; } return a / Math.sqrt(b * c); };
-function pct(arrs, q) { const a = []; for (const v of arrs) for (const x of v) a.push(Math.abs(x)); a.sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(a.length * q))] || 1; }
+function pct(arrs, q) { const a = []; for (const v of arrs) for (const x of v) if(Number.isFinite(x))a.push(Math.abs(x)); a.sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(a.length * q))] || 1; }
 const absMax = v => { let m = 0; for (const x of v) m = Math.max(m, Math.abs(x)); return m || 1; };
 function divc(v, m) { const t = Math.max(-1, Math.min(1, v / (m || 1))), e = Math.abs(t) ** 0.6, c = t >= 0 ? [31, 95, 191] : [212, 98, 43]; return [255 + (c[0] - 255) * e, 255 + (c[1] - 255) * e, 255 + (c[2] - 255) * e]; }
 function seqc(v, m) { const e = Math.max(0, Math.min(1, v / (m || 1))) ** 0.5; return [255 - 225 * e, 255 - 160 * e, 255 - 64 * e]; }
 const put = (d, i, rgb) => { d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; };
-const rawNumber = v => Number.isFinite(v) ? String(v) : '未采集';
+const rawNumber = v => Number.isFinite(v) ? String(v) : '无';
 const scaleNumber = v => Number.isFinite(v) ? Number(v.toPrecision(5)).toString() : '—';
+
+function MlpActivationLeaders({values, other, onPick}) {
+  const indices = [...values.keys()].sort((a,b)=>Math.abs(values[b])-Math.abs(values[a])).slice(0,8);
+  return <table className="ow-value-table"><thead><tr><th>单元</th><th>本运行</th>{other&&<th>对照</th>}</tr></thead>
+    <tbody>{indices.map(index=><tr key={index}><td><button type="button" className="v6-linkbtn"
+      onClick={()=>onPick(index)}>U{index}</button></td><td>{rawNumber(values[index])}</td>
+      {other&&<td>{rawNumber(other[index])}</td>}</tr>)}</tbody>
+  </table>;
+}
+
+function PanelHeading({label, note, children}) {
+  return <h4 className="ow-console-heading">{children}<ConsoleHelp label={label}>{note}</ConsoleHelp></h4>;
+}
 
 function heatTexture(width,height,count,values,scale,color){
   return tex(width,height,pixels=>{
@@ -154,31 +186,29 @@ function sampler(d) {
 
 const VORDER = ['iso', 'side', 'top'];
 const CONSOLE_TABS = [
-  ['object','对象详情'], ['run','运行与对照'], ['plugin','插件分析'], ['research','成果与方法'],
+  ['object','结构与档案'], ['run','运行与对照'], ['plugin','分析系统'], ['research','成果与方法'],
 ];
 const MODE_TABS = {
   live:['run','object','plugin'],
-  archive:['run','plugin','research'],
+  archive:['run','plugin','research','object'],
   features:['object','plugin'],
 };
-// Index of the bundled Phase 2933 sample; its BF16 fields are loaded on demand.
-
-function hasExplorerContext() {
-  const query = new URLSearchParams(window.location.search);
-  return ['sblock','smodule','sindex','pkind','pblock','phead','punit','prow','tblock','thead','tunit','ttab','rlayer',
-    'block','unit','trace','context_trace','run','snapshot','observeMode','observeTab','observePlugin','headCase']
-    .some(key => query.has(key) && query.get(key) !== '');
+function consoleTabsFor(mode, recordSearch) {
+  const tabs = MODE_TABS[mode];
+  return recordSearch && !tabs.includes('research') ? [...tabs,'research'] : tabs;
 }
+// Index of the bundled Phase 2933 sample; its BF16 fields are loaded on demand.
 
 /* ---------- 主组件 ---------- */
 const ThreeCueComparison = lazy(() => import('./ThreeCueComparison.jsx'));
 
 export default function AssocWorkbench({ mode, onMode, contextBar, children, workspaceMode = 'analysis', modelKey, onModel, routeView, paramTab, archiveView, renderArchive, methodItems = [], historyContent }) {
   const consoleRef = useRef(null), pluginsRef = useRef(null), panelRef = useRef(null);
-  const sceneRef = useRef(null), stageNavRef = useRef(null);
+  const sceneRef = useRef(null);
+  const canvasSurfaceRef = useRef(null), nativeSurfaceRef = useRef(null), consoleToggleRef = useRef(null);
   const context = useResearchContext(), object = useSpatialObject();
   const traceId = context.trace || context.context_trace;
-  const [workspaceSearch,setWorkspaceSearch]=useState(null);
+  const [modeSearches,setModeSearches]=useState({});
   const [replayReference,setReplayReference]=useState(null);
   const [pinnedAnalysis,setPinnedAnalysis]=useState(null);
   const [observeMode, setObserveMode] = useState(() => {
@@ -186,6 +216,11 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     if (WORKSPACE_MODES.some(([id]) => id === requested)) return requested;
     if (routeView === 'parameters') return 'features';
     return mode === 'live' && !traceId ? 'live' : 'archive';
+  });
+  const [mlpCategory,setMlpCategory] = useState(()=>{
+    const chosen = new URLSearchParams(window.location.search).get('observeMlpCategory');
+    if (MLP_CATEGORIES.some(([id])=>id===chosen)) return chosen;
+    return object.module==='mlp'&&observeMode==='features'?'goodfire':'activation';
   });
   const browsing = observeMode === 'features' || observeMode === 'archive' && workspaceMode === 'browse' && !traceId;
   const [example, setExample] = useState(null);
@@ -197,7 +232,12 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   });
   const [archiveId,setArchiveId]=useState(()=>new URLSearchParams(window.location.search).get('observeArchive')||'');
   const [bundleRow,setBundleRow]=useState(()=>new URLSearchParams(window.location.search).get('observeArchiveRow')||'');
-  const [fieldChannel,setFieldChannel]=useState(()=>Number(new URLSearchParams(window.location.search).get('observeChannel'))||0);
+  const [studyCase,setStudyCase]=useState(()=>new URLSearchParams(window.location.search).get('observeStudyCase')||'');
+  const [studyMlp,setStudyMlp]=useState('mlp_activation');
+  const [fieldChannel,setFieldChannel]=useState(()=>{
+    const channel=new URLSearchParams(window.location.search).get('observeChannel');
+    return channel!==null&&/^\d+$/.test(channel)?Number(channel):null;
+  });
   const [liveCase,setLiveCase] = useState(()=>new URLSearchParams(window.location.search).get('liveCase')||'');
   const workspaceCatalog = useWorkspaceCatalog();
   const models = workspaceCatalog.catalog?.models || [];
@@ -216,10 +256,45 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const modePanels = useRef({});
   const [sceneInfo, setSceneInfo] = useState(null);
   const receiveScene = useCallback(next => setSceneInfo(previous => previous?.keys?.length === next.keys.length && previous.keys.every((v, i) => v === next.keys[i]) ? previous : next), []);
-  const changeObject = next => { writeSpatialObject(next); setPop(null); };
+  const [overview, setOverview] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    return query.get('observeOverview')==='1' || (!object.module &&
+      !['sblock','rlayer','trace','context_trace'].some(key=>query.has(key)));
+  });
+  const [objectPopup, setObjectPopup] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(()=>object.index!=null&&
+    (routeView==='parameters'||new URLSearchParams(window.location.search).get('observeTab')==='object'));
+  const blockByModel = useRef(new Map());
+  const partSelections = useRef(new Map());
+  const storedLayer = useMemo(()=>{
+    if(!snapshot)return null;
+    try { return Number(localStorage.getItem(layerPreference(snapshot))) || null; }
+    catch { return null; }
+  },[snapshot]);
+  const rememberLayer = value => {
+    if (!snapshot || !(value>0)) return;
+    blockByModel.current.set(snapshot,value);
+    try { localStorage.setItem(layerPreference(snapshot),String(value)); } catch { /* Keep session selection. */ }
+  };
+  const changeObject = next => {
+    rememberLayer(next.layer);
+    setOverview(false);
+    saveView({observeOverview:null});
+    writeSpatialObject(next);
+  };
   const layer = object.layer ?? 24;
   const setLayer = value => { const next = typeof value === 'function' ? value(layer) : value; changeObject({ ...object, layer: next, ...(next === 0 || layer === 0 ? { module: '', index: null, coordinate: null } : {}) }); };
-  const archiveBundle = useObservation(bundleId?activeArchive:null,activeArchive?.presentation==='selection'?(headCase||bundleRow):bundleRow,layer-1);
+  const archiveBundle = useObservation(bundleId?activeArchive:null,activeArchive?.presentation==='selection'?(headCase||bundleRow):bundleRow,layer-1,studyCase);
+  const study=archiveBundle.data?.study;
+  const [colorDifference,setColorDifference]=useState(false);
+  const [colorQuantity,setColorQuantity]=useState('raw');
+  const colorPair=activeArchive?.presentation==='color_pair' ? archiveBundle.data?.comparison : null;
+  const colorAttribution=Boolean(colorPair?.hasAttribution&&colorQuantity==='attribution');
+  const colorIntervention=Boolean(colorPair?.caseEffects&&colorQuantity==='intervention');
+  const colorPartner=colorPair && archives.find(entry=>entry.id===colorPair.partner && entry.presentation==='color_pair' &&
+    entry.caseId===colorPair.partnerCaseId && entry.snapshot===activeArchive.snapshot && entry.run===activeArchive.run);
+  const colorComparison=useObservation(colorPartner||null,archiveBundle.row?.key,layer-1);
+  const pairedColor=Boolean(colorPair && colorPairAligned(archiveBundle,colorComparison));
   const sel = { unit: object.module === 'mlp' ? object.index : null, head: object.module === 'attn' ? object.index : null, coord: object.module === 'hs' ? object.index : object.module === 'embedding' ? object.coordinate : null };
   const live = useLiveBase();                                   // 实时生成
   const lm = useLiveModel(live.base);                           // 本机模型的加载 / 卸载
@@ -245,18 +320,22 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const [listed, setListed] = useState(() => initialPlugins(mode));
   const [tab, setTab] = useState(() => {
     const preferred = new URLSearchParams(window.location.search).get('observePlugin');
-    if (AVAILABLE.some(p=>p.id===preferred)) return preferred;
-    return OPTIONAL_MODE_IDS.has(mode) ? mode : object.index != null ? 'object' : mode || 'object';
+    if (isAnalysisPart(preferred) || AVAILABLE.some(p=>p.id===preferred)) return preferred;
+    return OPTIONAL_MODE_IDS.has(mode) ? mode : partFor(object.module) || mode || 'object';
   });
   const [requestedConsoleTab,setConsoleTab]=useState(()=>{
     const preferred = new URLSearchParams(window.location.search).get('observeTab');
     if (MODE_TABS[observeMode].includes(preferred)) return preferred;
-    if (OPTIONAL_MODE_IDS.has(mode)) return 'plugin';
+    if (OPTIONAL_MODE_IDS.has(mode) || object.module || isAnalysisPart(new URLSearchParams(window.location.search).get('observePlugin'))) return 'plugin';
+    if (observeMode!=='live' && !traceId && !archiveView && mode!=='response') return 'plugin';
     return observeMode==='archive'&&archiveView&&!traceId&&mode!=='response'?'research':MODE_TABS[observeMode][0];
   });
-  const modeTabs=MODE_TABS[observeMode];
-  const visibleConsoleTabs = workspaceSearch&&!modeTabs.includes('research')?[...modeTabs,'research']:modeTabs;
+  const workspaceSearch=modeSearches[observeMode];
+  const visibleConsoleTabs = consoleTabsFor(observeMode,workspaceSearch);
   const consoleTab = visibleConsoleTabs.includes(requestedConsoleTab) ? requestedConsoleTab : visibleConsoleTabs[0];
+  const analysisPart = consoleTab==='plugin' ? ANALYSIS_PARTS.find(part=>part.id===tab) : null;
+  const mlpSelected = analysisPart?.id==='mlp'||(!analysisPart&&object.module==='mlp');
+  const goodfireSelected = mlpSelected&&mlpCategory==='goodfire';
   const featureAnalysisActive=observeMode==='features'||(observeMode==='live'&&consoleTab==='object');
   const [comparisonView, setComparisonView] = useState('three');
   const [recordTab,setRecordTab]=useState('library'),[libraryVisited,setLibraryVisited]=useState(Boolean(archiveView));
@@ -281,22 +360,10 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const [fieldView,setFieldView]=useState(()=>new URLSearchParams(window.location.search).get('observeField')==='1');
   const fieldOpen=max&&fieldView;
   const fieldButton=useRef(null);
-  const [stageHeight, setStageHeight] = useState(0);
-  useEffect(() => {
-    if (!max || !stageNavRef.current) return;
-    const nav = stageNavRef.current;
-    const measure = () => setStageHeight(Math.ceil(nav.getBoundingClientRect().bottom - sceneRef.current.getBoundingClientRect().top));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(nav);
-    for (const element of sceneRef.current.querySelectorAll('.ow-mode-bar,.ow-object-locator')) observer.observe(element);
-    return () => observer.disconnect();
-  }, [max]);
-  const [pop, setPop] = useState(null);
-  const [locator, setLocator] = useState(false);
+  const [consoleClosed,setConsoleClosed]=useState(false);
+  const [fieldResults,setFieldResults]=useState(null);
   const [indexQuery, setIndexQuery] = useState('');
   const [indexError, setIndexError] = useState('');
-  const [findKind, setFindKind] = useState('mlp');
   const [displayOpen, setDisplayOpen] = useState(false);
   const [colorValues, setColorValues] = useState(true);
   const [headColor,setHeadColor] = useState('probability');
@@ -305,7 +372,6 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const [opt, setOpt] = useState({ hsNorm: 'global', hsClip: 0.99, mlpClip: 0.99, headTarget: 'follow', headMax: 0.5, diffAlign: 'named', showDiff: true, showDelta: false });
   const [hide, setHide] = useState(() => new Set());
   const [cfg, setCfg] = useState(false);
-  const [float, setFloat] = useState(() => ({ x: Math.max(8,window.innerWidth-446), y: 132 }));
   const focusMode = useRef(observeMode);
   const runInFlight = useRef(false);
   const [text, setText] = useState('');
@@ -321,12 +387,16 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     const lastLayer = m.n_layers || 0;
     writeSpatialObject(saved || (fieldOpen&&lastLayer?{layer:Math.min(Math.max(1,layer),lastLayer),module:'attn',index:0}:
       {layer:Math.min(layer,lastLayer),module:'',index:null}));
-    setArchiveId('');setBundleRow('');setFieldChannel(0);
+    setArchiveId('');setBundleRow('');setFieldChannel(null);
     setReplayReference(null);
-    saveView({observeArchive:null,observeArchiveRow:null,observeChannel:null,tpos:null});
-    setIndexQuery(''); setIndexError(''); setLocator(false); setDisplayOpen(false);
+    setOverview(!saved?.module && !fieldOpen);
+    setObjectPopup(true);
+    setInspectorOpen(false);
+    saveView({observeArchive:null,observeArchiveRow:null,observeChannel:null,tpos:null,observeOverview:!saved?.module&&!fieldOpen?'1':null});
+    setIndexQuery(''); setIndexError(''); setDisplayOpen(false);
     publishResearchContext({ snapshot: m.model_snapshot || '', run: '', trace: '', context_trace: '', pmodel: '' });
-    onModel?.(m.model); setPop(null);
+    setModeSearches({});
+    onModel?.(m.model);
   };
   const serviceStatus = lm.status || live.status;
   const localModelName = serviceStatus?.model_name || '';
@@ -389,21 +459,32 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const positions = useMemo(()=>isLive ? activeRun?.tokens || [] : samples?.positions || ['ans'],
     [isLive,activeRun?.tokens,samples?.positions]);
   const pos = isLive ? tokenPosition : fpos;
-  const setPos = replay ? position => { setArchivePosition({ id: traceId, position }); const url = new URL(window.location.href); url.searchParams.set('tpos', position); window.history.replaceState(window.history.state, '', url); window.dispatchEvent(new Event('research-context')); } : isLive ? setLivePos : setFpos;
+  const setPos = position => {
+    if (atlas.isPole) atlas.selectMetric(atlas.metric);
+    if (replay) {
+      setArchivePosition({id:traceId,position});
+      saveView({tpos:position});
+      window.dispatchEvent(new Event('research-context'));
+    } else if (isLive) setLivePos(position);
+    else setFpos(position);
+  };
   const ANS = isLive ? positions.length - 1 : positions.indexOf('ans');
   const mlpOk = isLive ? Boolean(sa?.hasMlp) : pos === ANS;     // 实时运行只在模块读出位置（首 / 中 / 末）采了 MLP
   const tokText = t => String(t ?? '').replace(/\n/g, '⏎') || '␣';
   const posName = i => (isLive ? `token ${i}「${tokText(positions[i])}」` : (POSN[positions[i]] || positions[i] || ''));
   const NL = (activeModel?.n_layers || 0) + 1, NB = NL - 1, NH = activeModel?.n_heads || modelScene?.dims.heads || 0, DM = activeModel?.d_model || 0, NF = activeModel?.d_ff || modelScene?.dims.units || 0;
+  const vocabSize = activeModel?.config?.vocab_size ?? activeModel?.vocab_size ?? modelScene?.dims?.vocab;
   const dimensionsReady = [NB, NH, DM, NF].every(positiveDimension);
+  const recursionActive = mlpSelected && mlpCategory==='recursion' && !fieldOpen;
+  const recursion = useMlpRecursion({active:recursionActive, snapshot, width:NF,
+    selectedUnit:layer === RECURSION_BLOCK + 1 ? sel.unit : null});
+  const recursionModel = models.find(model=>model.model_snapshot===RECURSION_SNAPSHOT);
   const [hw, hh] = grid(DM), [mw, mh] = grid(NF);
   const aligned = sa && sb && sa.T === sb.T && sa.d.tokpos.join() === sb.d.tokpos.join();
   const threeCueActive = observeMode === 'archive' && mode === 'response' && tab === 'response' && comparisonView === 'three';
   const diffOn = mode === 'response' && !threeCueActive && opt.showDiff && sb && (aligned || opt.diffAlign === 'named');
   const shown = id => !hide.has(id);
   const headTarget = opt.headTarget === 'follow' || isLive ? pos : positions.indexOf(opt.headTarget);
-  const scope = `${workspaceMode}:${snapshot}:${base}:${isLive ? activeRun?.id : run.i}:${sa?.d.model_snapshot || ''}:${pos}`;
-  const visiblePop = pop?.scope === scope && pop.h.l === layer ? pop : null;
 
   /* 纹理 */
   const TX = useMemo(() => {
@@ -417,7 +498,7 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
       }
       return out;
     }
-    if (browsing) {
+    if (browsing || object.module==='embedding') {
       const field = localObject?.pointValues, colors = localObject?.typeColors;
       const kind = object.module === 'embedding' || object.module === 'hs' ? 'hs' : object.module === 'attn' ? 'heads' : 'mlp';
       const [w, h] = kind === 'hs' ? [hw, hh] : kind === 'heads' ? [8, Math.ceil(NH / 8)] : [mw, mh];
@@ -435,40 +516,23 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const objs = [
     { id: 'llm', name: `${activeModel ? shortModel(activeModel.model) : '读取模型'} · ${NB} 层` },
     ...(shown('heads') && positiveDimension(NH) ? [{ id: 'heads', name: `Head · ${NH}`, grid: [8, Math.ceil(NH / 8)], count: NH }] : []),
-    ...(shown('hs') && positiveDimension(DM) ? [{ id: 'hs', name: `${browsing && layer === 0 ? '词嵌入' : 'HiddenState'} · ${DM}${browsing && object.module === 'embedding' && localObject?.pointValues ? '（词表参数）' : sa || exampleReplay ? '' : '（结构）'}`, grid: [hw, hh], count: DM }] : []),
+    ...(shown('hs') && positiveDimension(DM) ? [{ id: 'hs', name: `${layer === 0 && object.module === 'embedding' ? '词嵌入' : 'HiddenState'} · ${DM}${browsing && object.module === 'embedding' && localObject?.pointValues ? '（词表参数）' : sa || exampleReplay ? '' : '（结构）'}`, grid: [hw, hh], count: DM }] : []),
     ...(shown('mlp') && positiveDimension(NF) ? [{ id: 'mlp', name: `MLP · ${NF}${browsing && object.module === 'mlp' && localObject?.typeColors ? '（普查类型）' : ''}`, grid: [mw, mh], count: NF }] : []),
   ];
 
-  const describe = h => {
-    if (h.o === 'llm') return `第 ${h.l} 层 · ${h.l ? h.part : '词嵌入'}`;
-    if (exampleReplay && ['hs','mlp'].includes(h.o)) {
-      const field=exampleReplay.field(h.o,h.l,exampleSite);
-      return `${h.o==='mlp'? 'U':'坐标 '}${h.idx} · ${field ? field[h.idx].toFixed(4) : '该层未采集'}`;
-    }
-    if (browsing) {
-      const name = h.o === 'hs' ? layer === 0 ? `词嵌入 Token #${object.index ?? '未选择'} · 坐标 ${h.idx}` : `HiddenState L${h.l} · 坐标 ${h.idx}` : h.o === 'mlp' ? `MLP B${h.l - 1} · U${h.idx}` : `Head B${h.l - 1} · H${h.idx}`;
-      const matching = (h.o === 'hs' ? ['embedding', 'hs'].includes(object.module) : h.o === 'mlp' ? object.module === 'mlp' : object.module === 'attn');
-      const value = matching ? localObject?.pointValues?.[h.idx] : null;
-      return `${name} · ${Number.isFinite(value) ? value.toPrecision(6) : '结构索引；点击查看档案'}`;
-    }
-    if (h.o === 'hs') return `HiddenState · 第 ${h.l} 层 · 坐标 ${h.idx} · ${sa && h.idx < DM ? sa.hs(pos, h.l)[h.idx].toFixed(4) : '未采集'}`;
-    if (h.o === 'mlp') return `MLP · 块 ${h.l - 1} · 单元 ${h.idx}${sa && mlpOk && h.idx < NF ? ' · A ' + sa.mlp(h.l - 1)[h.idx].toFixed(4) : ' · 未采集'}`;
-    if (h.o === 'heads') return h.idx < NH ? `注意力 · L${h.l - 1}H${h.idx} · ${sa ? sa.att(h.l - 1, h.idx)[sa.d.tokpos[headTarget]].toFixed(4) : '未采集'}` : '';
-    return '';
-  };
-  const onPick = (h, x, y) => {
-    if (!h) { setPop(null); return; }
-    if (h.o==='headChannels') { changeChannel(h.idx); setPop(null); return; }
-    if (h.o === 'llm') { changeObject({ layer: h.l, module: h.l === 0 && browsing ? 'embedding' : '', index: null }); return; }
-    if (h.o === 'hs' && browsing && h.l === 0) changeObject({ layer: 0, module: 'embedding', index: object.module === 'embedding' ? object.index ?? 0 : 0, coordinate: h.idx });
-    else changeObject({ layer: h.l, module: h.o === 'heads' ? 'attn' : h.o, index: h.idx });
-    if (featureAnalysisActive) {
-      if(h.o==='mlp')setFeatureKind('unit');
-      setTab('object'); setConsoleTab('object');
-    }
-    if (atlas.run && h.o==='mlp') { setPop(null); return; }
-    if (observeMode === 'live' || consoleTab==='plugin' && ANALYSIS_TOOL_IDS.has(tab)) return;
-    setPop({ h, x, y, scope });
+  const describe = h => h.o === 'llm' ? (h.l ? `第 ${h.l} 层 · ${h.part}` : '词嵌入')
+    : h.o === 'headChannels' ? `B${h.l-1}/H${sel.head}/D${h.idx}`
+    : h.o === 'hs' ? `L${h.l}/D${h.idx}` : `B${h.l-1}/${h.o==='heads'?'H':'U'}${h.idx}`;
+  const onPick = h => {
+    if (!h) {setObjectPopup(false);return;}
+    if (h.kind === 'recursion-weight') recursion.rememberUnit(recursion.unitId);
+    if (h.o==='headChannels') {changeChannel(h.idx);return;}
+    if (h.o==='llm') {pickLayer(h.l);return;}
+    if (h.o==='hs'&&h.l===0&&analysisPart?.id!=='hs') {
+      selectIndex({layer:0,module:'embedding',index:object.module==='embedding'?object.index??0:0,coordinate:h.idx});
+    } else selectIndex({layer:h.l,module:h.o==='heads'?'attn':h.o,index:h.idx});
+    const part = h.o==='hs'&&h.l===0&&analysisPart?.id!=='hs' ? 'embedding' : partFor(h.o==='heads'?'attn':h.o);
+    if (part && consoleTab==='plugin' && part!==analysisPart?.id) openPlugin(part);
   };
   const selected = object.index != null ? object : null;
   const chooseFrozenSample = i => { const it=samples?.items.find(x=>x.i===i); if(!it)return;
@@ -477,12 +541,15 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   };
   const validObject = selected && layer >= 0 && layer < NL && selected.index >= 0 && (selected.module === 'hs' ? selected.index < DM : selected.module === 'embedding' ? layer === 0 : layer > 0 && selected.index < (selected.module === 'mlp' ? NF : NH));
   const rawValues = !sa || !validObject ? null : selected.module === 'hs' ? sa.hs(pos, layer) : selected.module === 'mlp' && mlpOk ? sa.mlp(layer - 1) : selected.module === 'attn' ? sa.att(layer - 1, selected.index) : null;
-  const sceneLinks = localObject?.links || [];
+  const recursionLinks = recursion.track && layer === RECURSION_BLOCK + 1 &&
+    Number.isInteger(sel.unit) && sel.unit === recursion.unit.data?.unit ? recursion.links : [];
+  const sceneLinks = recursionLinks.length ? recursionLinks : localObject?.links || [];
   const locate = location => {
     const o = location.module === 'mlp' ? 'mlp' : location.module === 'attn' ? 'heads' : 'hs';
     setHide(s => { const next = new Set(s); next.delete(o); return next; });
+    if (location.layer!==layer || location.module!==object.module || location.index!==object.index) setInspectorOpen(false);
+    setObjectPopup(true);
     changeObject(location);
-    if(observeMode==='features'){setTab('object');setConsoleTab('object');}
   };
   const locateArchive = entry => {
     const target = models.find(m=>m.model_snapshot===entry.snapshot);
@@ -493,36 +560,81 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     return '';
   };
   const showObjectDetails = () => {
-    if(observeMode!=='live')chooseObserveMode('features');
-    setPop(null); setTab('object'); setConsoleTab('object');
-    saveView({observeTab:'object'});
-    if(!max)requestAnimationFrame(()=>consoleRef.current?.scrollIntoView({block:'start',behavior:'smooth'}));
+    setObjectPopup(true);setInspectorOpen(true);
+    if(fieldOpen)changeFieldView(false);
+    requestAnimationFrame(()=>{
+      const popup = sceneRef.current?.querySelector('.ow-object-popup');
+      popup?.focus({preventScroll:true});
+      if(!max)sceneRef.current?.scrollIntoView({block:'start',behavior:'smooth'});
+    });
   };
   const locateLibraryEntry = entry => {
+    if (!entry.trace) {
+      const target=models.find(model=>model.model_snapshot===entry.snapshot);
+      if(!target)return '中心尚无此快照的模型结构；请同步中心目录。';
+      if(snapshot!==entry.snapshot)selectModel(target);
+      locate(entry.location);
+      showObjectDetails();
+      return '';
+    }
     const error = locateArchive(entry);
     if (error) return error;
-    if (entry.trace) {
-      setArchiveId('');setArchivePosition({});saveView({observeArchive:null,observeArchiveRow:null,tpos:null});
-      chooseObserveMode('archive');setArchiveSource({trace:entry.trace,kind:'trace'});
-      setTab('live');setConsoleTab('run');saveView({observeTab:'run'});
-      if(['attn','mlp'].includes(entry.location?.module))changeFieldView(true,entry.location);
-    }
-    else showObjectDetails();
+    setArchiveId('');setArchivePosition({});saveView({observeArchive:null,observeArchiveRow:null,tpos:null});
+    chooseObserveMode('archive');setArchiveSource({trace:entry.trace,kind:'trace'});
+    setTab('live');setConsoleTab('run');saveView({observeTab:'run',observePlugin:'live'});
+    if(['attn','mlp'].includes(entry.location?.module))changeFieldView(true,entry.location);
     return '';
   };
-  const objectEvidence = <button type="button" className="v6-linkbtn" onClick={showObjectDetails}>查看参数、特征、证据与历史 ↓</button>;
+  const objectEvidence = <button type="button" className="v6-linkbtn" onClick={showObjectDetails}>在 3D 查看对象详情</button>;
   const openPlugin = id => {
     const target = id === 'delta' ? 'live' : id === 'diff' ? 'response' : id;
     const functional = WORKSPACE_PLUGINS.find(p => p.id === target);
     if (functional) {
-      setPop(null); setTab(target === 'structure' ? 'object' : target);
+      setTab(target === 'structure' ? 'object' : target);
       setConsoleTab(functional.panel); onMode(target); return;
     }
-    if (!['live', 'response', 'result'].includes(target) && !AVAILABLE.some(p => p.id === target)) return;
+    if (!['live', 'response', 'result'].includes(target) && !isAnalysisPart(target) && !AVAILABLE.some(p => p.id === target)) return;
     const next = ['live','response','result'].includes(target)?'run':'plugin';
     setTab(target); selectConsoleTab(next,target);
     if (next==='plugin') saveView({observePlugin:target});
     if (MODE_IDS.has(target)) onMode(target);
+  };
+  const partKey = (at,mod) => [snapshot,at,mod].join(':');
+  const lastBlock = () => Math.min(NB,Math.max(1,blockByModel.current.get(snapshot) || storedLayer || layer || 1));
+  const choosePart = id => {
+    openPlugin(id);setIndexQuery('');setIndexError('');
+    const part = ANALYSIS_PARTS.find(item=>item.id===id);
+    if (!part || !dimensionsReady || overview) return;
+    if (fieldOpen && !['attn','mlp'].includes(part.module)) changeFieldView(false);
+    if (validObject) partSelections.current.set(partKey(layer,object.module),object);
+    if (object.module===part.module && (part.module || layer>0)) return;
+    const targetLayer = part.module==='embedding'?0:layer||lastBlock();
+    const saved = partSelections.current.get(partKey(targetLayer,part.module));
+    locate(saved || {layer:targetLayer,module:part.module,index:fieldOpen&&['attn','mlp'].includes(part.module)?0:null});
+  };
+  const chooseMlpCategory = id => {
+    setMlpCategory(id);
+    saveView({observeMlpCategory:id});
+    setInspectorOpen(false);
+    if (validObject && selected.module==='mlp') setObjectPopup(true);
+  };
+  const pickLayer = next => {
+    if (next===0) {
+      rememberLayer(layer);
+      openPlugin('embedding');
+      locate({layer:0,module:'embedding',index:null});
+    } else {
+      if (analysisPart?.id==='embedding') openPlugin('hs');
+      locate({layer:next,module:analysisPart?.id==='embedding'?'hs':analysisPart?.module||'',index:null});
+    }
+  };
+  const returnToOverview = () => {
+    if (validObject) partSelections.current.set(partKey(layer,object.module),object);
+    rememberLayer(layer);
+    setOverview(true);setObjectPopup(false);setIndexQuery('');setIndexError('');
+    setTab('object');selectConsoleTab('plugin','object');
+    writeSpatialObject({layer:lastBlock(),module:'',index:null});
+    saveView({observePlugin:null,observeOverview:'1'});
   };
   const listPlugin = (id, checked) => {
     if (!AVAILABLE.some(p => p.id === id)) return;
@@ -531,18 +643,19 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     resetPlugins([...next]);
   };
   const resetPlugins = ids => {
-    const next = new Set(ids.filter(id => AVAILABLE.some(p => p.id === id)));
+    const next = new Set([...DEFAULT_PLUGINS,...ids.filter(id => AVAILABLE.some(p => p.id === id))]);
     setListed(next);
     try{localStorage.setItem(PLUGIN_PREFERENCES,JSON.stringify([...next]));}catch{ /* Keep session preferences. */ }
-    if(!next.has(new URLSearchParams(window.location.search).get('observePlugin')))saveView({observePlugin:null});
-    if (!next.has(tab) && !['object', 'live', 'response', 'result'].includes(tab)) setTab('object');
+    const preferred=new URLSearchParams(window.location.search).get('observePlugin');
+    if(!isAnalysisPart(preferred)&&!next.has(preferred))saveView({observePlugin:null});
+    if (!isAnalysisPart(tab) && !next.has(tab) && !['object', 'live', 'response', 'result'].includes(tab)) setTab('object');
   };
   const selectConsoleTab = (value, selectedTool) => {
     if (!visibleConsoleTabs.includes(value)) return;
-    setConsoleTab(value); setPop(null); saveView({observeTab:value});
-    if (value==='plugin' && !selectedTool && !listed.has(tab)) {
-      const matching = object.module==='attn'?'heads':object.module==='mlp'?'mlp':'hs';
-      if(listed.has(matching)){setTab(matching);saveView({observePlugin:matching});}
+    setConsoleTab(value); saveView({observeTab:value});
+    if (value==='plugin' && !selectedTool && !isAnalysisPart(tab) && !listed.has(tab)) {
+      const matching = partFor(object.module) || 'object';
+      setTab(matching);saveView({observePlugin:matching==='object'?null:matching});
     }
     if(value==='research'&&recordTab==='library')setLibraryVisited(true);
   };
@@ -556,7 +669,7 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     window.history.replaceState(window.history.state,'',url);
   };
   const changeFullscreen = value => {
-    setMax(value); setFieldView(false); setPop(null); setDisplayOpen(false); setLocator(false);
+    setMax(value); setConsoleClosed(false); setFieldView(false); setDisplayOpen(false);
     saveView({observeFullscreen:value?'1':null,observeField:null});
     if(!value&&fieldOpen)fieldButton.current?.focus({preventScroll:true});
   };
@@ -564,7 +677,7 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     if(value&&!location&&(!['attn','mlp'].includes(object.module)||!validObject)&&dimensionsReady){
       changeObject({layer:Math.min(NB,Math.max(1,layer)),module:'attn',index:0});
     }
-    setMax(true);setFieldView(value);setDisplayOpen(false);setLocator(false);setPop(null);
+    setMax(true);setConsoleClosed(false);setFieldView(value);setDisplayOpen(false);
     saveView({observeFullscreen:'1',observeField:value?'1':null});
   };
   const chooseObserveMode = value => {
@@ -572,11 +685,13 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     modePanels.current[observeMode] = { consoleTab,tab };
     const previous = modePanels.current[value];
     focusMode.current = value;
-    const nextConsole = previous?.consoleTab || MODE_TABS[value][0];
+    const nextTabs = consoleTabsFor(value,modeSearches[value]);
+    const nextConsole = nextTabs.includes(previous?.consoleTab) ? previous.consoleTab : nextTabs[0];
     const nextTool = previous?.tab || (value==='live'?'live':value==='archive'&&mode==='response'?'response':'object');
     setObserveMode(value); setConsoleTab(nextConsole); setTab(nextTool);
     if (!previous && value==='archive') setLibraryVisited(true);
-    setPop(null); setLocator(false); setDisplayOpen(false); setCfg(false);
+    if (atlas.isPole) atlas.selectMetric(atlas.metric);
+    setDisplayOpen(false); setCfg(false);
     saveView({observeMode:value,observeTab:nextConsole,observePlugin:nextTool});
   };
   const chooseDisplay = id => setHide(current => {
@@ -585,25 +700,21 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     else next.add(id);
     return next;
   });
-  const moveFloatingPanel = event => {
-    if(!max || event.button!==0)return;
-    const handle=event.currentTarget, bounds=consoleRef.current.getBoundingClientRect();
-    const dx=event.clientX-bounds.left,dy=event.clientY-bounds.top;
-    handle.setPointerCapture(event.pointerId);
-    const move=pointer=>setFloat({x:pointer.clientX-dx,y:pointer.clientY-dy});
-    handle.addEventListener('pointermove',move);
-    handle.addEventListener('lostpointercapture',()=>handle.removeEventListener('pointermove',move),{once:true});
-  };
+  const closeConsole = useCallback(() => {
+    setConsoleClosed(true);
+    consoleToggleRef.current?.focus({preventScroll:true});
+  }, []);
   useEffect(() => {
     const onEscape=event=>{
       if(event.key!=='Escape'||document.querySelector('dialog[open]'))return;
-      if(locator)setLocator(false);
-      else if(displayOpen)setDisplayOpen(false);
+      if(displayOpen)setDisplayOpen(false);
+      else if(max&&!consoleClosed&&event.target instanceof Node&&consoleRef.current?.contains(event.target))closeConsole();
+      else if(objectPopup&&validObject&&!fieldOpen&&!overview)setObjectPopup(false);
       else if(max)changeFullscreen(false);
     };
     window.addEventListener('keydown',onEscape);
     return ()=>window.removeEventListener('keydown',onEscape);
-  },[locator,displayOpen,max,fieldOpen]);
+  },[displayOpen,objectPopup,validObject,max,fieldOpen,overview,consoleClosed,closeConsole]);
 
   const locateExampleNeuron = (unit, data=matchingExample) => {
     if(!data)return;
@@ -625,11 +736,13 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
 
   const showRun = (r, input, condition) => {
     if(focusMode.current==='live'){setText(input);setConsoleTab('run');setTab('result');}
+    if(atlas.isPole)atlas.selectMetric(atlas.metric);
     setGen({ busy: false, res: r, input, condition, err: '' });
     setExampleActive(false);setLivePos(r.bundle.position);
   };
   const observeTask = (r, input, condition, targetLayer) => {
     showRun(r, input, condition);
+    if(focusMode.current!=='live')return;
     if (targetLayer != null) setLayer(targetLayer);
     const scene = sceneRef.current;
     scene?.focus({ preventScroll: true });
@@ -673,23 +786,31 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   if(featureAnalysisActive && featureMarks && featureKind==='group' && matchingExample && layer===matchingExample.block+1)
     marks.push(...matchingExample.units.map(idx=>({id:'mlp',idx,feature:true})));
   const k = sa?.d, Bk = layer - 1;
-  const atlas = useMlpAtlas({active:observeMode==='features',snapshot,block:Bk,width:NF,unit:sel.unit});
+  const atlasBlock = overview && !fieldOpen ? null : layer===0&&analysisPart?.id==='embedding' ? lastBlock()-1 : Bk;
+  const atlas = useMlpAtlas({active:goodfireSelected,
+    snapshot,block:atlasBlock,width:NF,unit:sel.unit});
   const [atlasLock,setAtlasLock] = useState(null);
   const atlasScaleKey = [snapshot,atlas.isPole?'position':atlas.metric].join(':');
   const atlasLocked = atlasLock?.key===atlasScaleKey;
   const atlasScale = useMemo(()=>atlasLocked?atlasLock.scale:atlas.values?absMax(atlas.values):null,
     [atlasLocked,atlasLock,atlas.values]);
-  const atlasControls = atlas.active && <MlpAtlasControls atlas={atlas} block={Bk} unit={sel.unit} scale={atlasScale}
-    locked={atlasLocked} onLock={atlas.values?()=>setAtlasLock(atlasLocked?null:{key:atlasScaleKey,scale:atlasScale}):null}
-    onBlock={block=>locate({layer:block+1,module:'mlp',index:sel.unit??0})}/>;
-  const atlasReport = atlas.active && <MlpAtlasReport atlas={atlas} block={Bk} unit={sel.unit}
+  const atlasControls = atlas.active && <MlpAtlasControls atlas={atlas} block={Bk} scale={atlasScale}
+    locked={atlasLocked} onLock={atlas.values?()=>setAtlasLock(atlasLocked?null:{key:atlasScaleKey,scale:atlasScale}):null}/>;
+  const atlasReport = <MlpAtlasReport atlas={atlas} block={atlasBlock} unit={sel.unit}
     onShowPole={pole=>{
       atlas.selectPole(pole);
+      setObjectPopup(true);
       if(fieldOpen)changeFieldView(false);
-      requestAnimationFrame(()=>sceneRef.current?.scrollIntoView({block:'start'}));
+      requestAnimationFrame(()=>{
+        const scene = sceneRef.current;
+        const details = scene?.querySelector('.ow-object-popup');
+        details?.focus({preventScroll:true});
+        details?.closest('.aw-pop')?.scrollTo({top:0});
+        scene?.scrollIntoView({block:'start'});
+      });
     }}/>;
 
-  /* ---------- 操作面板（非全屏停靠在控制台，全屏时浮在 3D 上：同一个组件） ---------- */
+  /* ---------- 控制台操作面板 ---------- */
   const Seg = ({ o, items }) => <span className="aw-seg">{items.map(([v, n]) => <button type="button" key={v} aria-pressed={String(opt[o]) === v} onClick={() => setOpt(x => ({ ...x, [o]: v }))}>{n}</button>)}</span>;
   const Sel = ({ o, items, num }) => <select value={String(opt[o])} onChange={e => setOpt(x => ({ ...x, [o]: num ? +e.target.value : e.target.value }))}>{items.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>;
   const CLIP = [['0.95', '95% 分位'], ['0.99', '99% 分位'], ['0.999', '99.9% 分位'], ['1', '最大值']];
@@ -701,21 +822,22 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
       {sb && !aligned && <p className="v8-note">两句 token 数不同（{sa?.T} / {sb.T}）：{opt.diffAlign === 'strict' ? '严格对齐时不显示差值。' : '按命名读出位置比较，差值含前缀差异。'}</p>}</>,
   };
   const ops = <div ref={pluginsRef} className="ow-plugins">
-    <div className="ow-tool-row" role="group" aria-label="分析插件">
-      <span>分析插件</span>
-      {[...listed].map(id=>{
+    <div className="ow-tool-row" role="group" aria-label="分析部件">
+      <span>分析部件</span>
+      {ANALYSIS_PARTS.map(part=><button className="fw-tbtn" key={part.id} type="button" aria-pressed={analysisPart?.id===part.id}
+        onClick={()=>choosePart(part.id)}>{part.name}{part.detail?' · '+part.detail:''}</button>)}
+      {[...listed].filter(id=>!isAnalysisPart(id)).map(id=>{
         const plugin=AVAILABLE.find(item=>item.id===id);
         return plugin&&<button className="fw-tbtn" key={id} type="button" aria-pressed={consoleTab==='plugin'&&tab===id}
-          onClick={()=>openPlugin(id)}>{id==='heads'?'Head':id==='mlp'?'MLP':plugin.name}</button>;
+          onClick={()=>openPlugin(id)}>{plugin.name}</button>;
       })}
       <button className="fw-tbtn ow-plugin-manager" type="button" aria-expanded={cfg} onClick={()=>setCfg(value=>!value)}>管理插件</button>
     </div>
     {cfg && <div className="ow-plugin-options" role="group" aria-label="插件管理">
-      {AVAILABLE.map(plugin=><label key={plugin.id} title={plugin.desc}>
+      {AVAILABLE.filter(plugin=>!isAnalysisPart(plugin.id)).map(plugin=><label key={plugin.id} title={plugin.desc}>
         <input type="checkbox" checked={listed.has(plugin.id)} onChange={event=>listPlugin(plugin.id,event.target.checked)}/>{plugin.name}
       </label>)}
       <button className="fw-tbtn" onClick={()=>resetPlugins(DEFAULT_PLUGINS)}>恢复默认</button>
-      <ResearchDisclosure title={'待接入工具（'+PENDING.length+'）'}><ul>{PENDING.map(plugin=><li key={plugin.id}>{plugin.name}</li>)}</ul></ResearchDisclosure>
     </div>}
   </div>;
 
@@ -728,36 +850,39 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
       <text x="0" y={Y(hi) + 4} fontSize="10" fill="#68748a">{hi.toFixed(dp)}</text><text x="0" y={Y(lo)} fontSize="10" fill="#68748a">{lo.toFixed(dp)}</text></svg>
       <div className="v8-note">{series.map(s => <span key={s.name} className="aw-key"><i style={{ background: s.color }} />{s.name}</span>)}</div></>; };
   const nameK = k ? `${CN[k.K] || k.K}` : '资料色', nameP = k ? `${CN[k.P] || k.P}` : '常识色';
-  const needNative = <div><p className="v8-note">{reason}</p>{browsing&&<button type="button" className="fw-tbtn" onClick={()=>chooseObserveMode('live')}>打开实时模式</button>}</div>;
+  const nativeReadError = LB.error || (!isLive && observeMode==='archive' && (samples?.error || A.error));
+  const nativeReadPending = !sa && (isLive ?
+    (replay&&!traceService.checked || activeRun?.id && Number.isInteger(tokenPosition) && !incomingBundle && !LB.error) :
+    observeMode==='archive'&&!browsing&&(!nat.checked||base!=null&&!runData&&!nativeReadError));
+  const needNative = <ConsoleReadoutState loading={nativeReadPending&&reason} error={nativeReadError} reason={reason}/>;
   const P = {
     hs: () => !sa ? [needNative] : (() => { const v = sa.hs(pos, layer), top = [...v].map((x, i) => [i, x]).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 8);
-      return [<><h4>第 {layer} 层 · {posName(pos)} · ‖h‖ {norm(v).toFixed(1)}</h4><table className="v6-table"><tbody>{top.map(([i, x]) => <tr key={i} className={sel.coord === i ? 'on' : ''} onClick={() => onPick({ o: 'hs', l: layer, idx: i }, 20, 100)}><td>坐标 {i}</td><td className="num">{x.toFixed(4)}</td></tr>)}</tbody></table></>,
+      return [<><PanelHeading label="HiddenState 读数说明" note="网格按原生编号排布。色标按绝对值分位截断，点选可查 float16 原值。">第 {layer} 层 · {posName(pos)} · ‖h‖ {norm(v).toFixed(1)}</PanelHeading><table className="v6-table"><tbody>{top.map(([i, x]) => <tr key={i} className={sel.coord === i ? 'on' : ''} onClick={() => onPick({ o: 'hs', l: layer, idx: i }, 20, 100)}><td>坐标 {i}</td><td className="num">{x.toFixed(4)}</td></tr>)}</tbody></table></>,
         sel.coord != null ? <><h4>坐标 {sel.coord} 跨层</h4>{line([{ v: Array.from({ length: NL }, (_, l) => sa.hs(pos, l)[sel.coord]), color: '#2a78d6', name: '本运行' }, ...(sb ? [{ v: Array.from({ length: NL }, (_, l) => sb.hs(pos, l)[sel.coord]), color: '#d4622b', name: '对照运行', dash: true }] : [])], layer, 2)}</>
-          : <><h4>每层 ‖h‖</h4>{line([{ v: Array.from({ length: NL }, (_, l) => norm(sa.hs(pos, l))), color: '#2a78d6', name: '本运行' }], layer)}<p className="v8-note">点旁边的 HiddenState 网格选择原生坐标。</p></>,
-        '坐标按原生编号排成网格，网格位置没有含义；颜色按全图 |值| 的分位截断，悬停或点击看原值（float16）。']; })(),
-    mlp: () => !sa ? [needNative] : !mlpOk ? [<p key="m" className="v8-note">{isLive ? '实时运行只在模块读出位置（首 / 中 / 末 token）采集 MLP；在 token 条里选这几个位置。' : 'MA-H2 只在答案位置存了 MLP 激活；把 token 切到答案位置。'}</p>] : layer === 0 ? [<p key="m" className="v8-note">词嵌入层没有 MLP。</p>] : (() => { const a = sa.mlp(Bk), top = [...a.keys()].sort((x, y) => Math.abs(a[y]) - Math.abs(a[x])).slice(0, 8); if (sel.unit != null && !top.includes(sel.unit)) top.push(sel.unit);
-      return [<><h4>块 {Bk} · 最活跃的单元（A = silu(G)⊙V）</h4><table className="v6-table"><thead><tr><th>单元</th><th className="num">本运行</th><th className="num">对照</th></tr></thead><tbody>{top.map(u => <tr key={u} className={sel.unit === u ? 'on' : ''} onClick={() => onPick({ o: 'mlp', l: layer, idx: u }, 20, 100)}><td>U{u}</td><td className="num">{a[u].toFixed(3)}</td><td className="num">{sb ? sb.mlp(Bk)[u].toFixed(3) : '—'}</td></tr>)}</tbody></table></>,
-        (selected?.module === 'mlp' && objectEvidence) || <p className="v8-note">点单元查看真实激活、已有研究特征和前后层关联。</p>, '单元按原生编号排成网格，网格位置没有含义；激活大小不说明它被使用。']; })(),
-    heads: () => layer === 0 ? [<p key="h" className="v8-note">词嵌入层没有注意力头。</p>] : !sa ? [needNative]
+          : <><PanelHeading label="坐标选择说明" note="在 3D 的 HiddenState 网格点选原生坐标，可查看该坐标的跨层响应。">每层 ‖h‖</PanelHeading>{line([{ v: Array.from({ length: NL }, (_, l) => norm(sa.hs(pos, l))), color: '#2a78d6', name: '本运行' }], layer)}</>]; })(),
+    heads: () => layer === 0 ? [<ConsoleReadoutState title="注意力读数" reason="词嵌入层没有注意力头。"/>] : !sa ? [needNative]
       : (() => { const tp = sa.d.tokpos[headTarget], rank = [...Array(NH).keys()].sort((x, y) => sa.att(Bk, y)[tp] - sa.att(Bk, x)[tp]).slice(0, 8);
-        return [<><h4>块 {Bk} · 采集查询位置看“{posName(headTarget)}”最多的头</h4><table className="v6-table"><thead><tr><th>头</th><th className="num">本运行</th><th className="num">对照</th></tr></thead><tbody>{rank.map(h => <tr key={h} className={sel.head === h ? 'on' : ''} onClick={() => onPick({ o: 'heads', l: layer, idx: h }, 20, 100)}><td>L{Bk}H{h}</td><td className="num">{sa.att(Bk, h)[tp].toFixed(3)}</td><td className="num">{sb ? sb.att(Bk, h)[sb.d.tokpos[headTarget]].toFixed(3) : '—'}</td></tr>)}</tbody></table></>,
-          sel.head != null ? <><h4>L{Bk}H{sel.head} 对全部 {sa.T} 个 token</h4>{line([{ v: Array.from(sa.att(Bk, sel.head)), color: '#b07d00', name: '虚线 = 所选位置' }], tp, 2)}</> : <p className="v8-note">点旁边的 Head 网格或表中一行。</p>, '注意力去向不等于计算使用。']; })(),
+        return [<><PanelHeading label="注意力读数说明" note="注意力权重显示这个查询位置从哪里读取。实际作用需要结合写入和干预结果。点选表格或 3D 网格可查看单头。">块 {Bk} · 采集查询位置看“{posName(headTarget)}”最多的头</PanelHeading><table className="v6-table"><thead><tr><th>头</th><th className="num">本运行</th><th className="num">对照</th></tr></thead><tbody>{rank.map(h => <tr key={h} className={sel.head === h ? 'on' : ''} onClick={() => onPick({ o: 'heads', l: layer, idx: h }, 20, 100)}><td>L{Bk}H{h}</td><td className="num">{sa.att(Bk, h)[tp].toFixed(3)}</td><td className="num">{sb ? sb.att(Bk, h)[sb.d.tokpos[headTarget]].toFixed(3) : '—'}</td></tr>)}</tbody></table></>,
+          sel.head != null && <><h4>L{Bk}H{sel.head} 对全部 {sa.T} 个 token</h4>{line([{ v: Array.from(sa.att(Bk, sel.head)), color: '#b07d00', name: '虚线 = 所选位置' }], tp, 2)}</>]; })(),
     delta: () => !sa ? [needNative] : (() => { const dn = [], cs = []; for (let l = 1; l < NL; l++) { const a = sa.hs(pos, l), b = sa.hs(pos, l - 1); dn.push(l === NL - 1 ? NaN : norm(a.map((x, i) => x - b[i]))); cs.push(l === NL - 1 ? NaN : cosv(a, b)); }
       const split = sa.hasSplit ? [{ v: Array.from({ length: NB }, (_, b) => norm(sa.ao(b))), color: '#7050a0', name: '注意力写入', dash: true }, { v: Array.from({ length: NB }, (_, b) => norm(sa.mo(b))), color: '#2f8f5b', name: 'MLP 写入' }] : [];
-      return [<><h4>每层总变化 ‖Δh‖{sa.hasSplit ? ' 与注意力 / MLP 写入（本次实时运行，真实采集）' : opt.showDelta ? '（3D：LLM 左侧紫条）' : ''}</h4>{line([{ v: dn, color: '#183f77', name: '‖h_l − h_(l−1)‖' }, ...split], layer - 1)}</>, <><h4>相邻层方向 cos(h_l, h_(l−1))</h4>{line([{ v: cs, color: '#183f77', name: '越接近 1 改写越少' }], layer - 1, 2)}</>,
-        sa.hasSplit ? '注意力写入与 MLP 写入是 o_proj 与 down_proj 的真实输出（本次运行在模块读出位置采集）；最后一层的 hs 已过最终归一化。' : isLive ? '这个 token 不是模块读出位置，没有写入拆分；在 token 条里选首 / 中 / 末位置。' : '最后一层的 hs 已过最终归一化，不与前层比较。冻结样本的注意力 / MLP 写入拆分需要原生权重（待接入）。']; })(),
-    diff: () => isLive ? [<p key="d" className="v8-note">实时运行没有对照运行：资料 / 现实成对的比较只在冻结样本里。切回“冻结样本”使用。</p>, '', ''] : !sa || !sb ? [<p key="d" className="v8-note">{sa && sbF && !compatible ? '对照模型快照或数组维度不匹配，已停止比较。' : reason || B.error || '没有可比较的对照样本。'}</p>] : (() => { if (!aligned && opt.diffAlign === 'strict') return [<p key="d">对齐检查：token 数 {sa.T} / {sb.T} ✗。严格对齐时不显示差值。</p>, '', '差值是观察，原因要靠干预。'];
+      const note = sa.hasSplit ? '注意力和 MLP 写入分别取 o_proj 与 down_proj 的原生输出。最后一层经过最终归一化。' :
+        isLive ? '选择标有模块读出的 token，查看注意力和 MLP 写入。' : '最后一层经过最终归一化。冻结样本缺少注意力与 MLP 的独立写入读数。';
+      return [<><PanelHeading label="逐层变化说明" note={note}>每层总变化 ‖Δh‖{sa.hasSplit?' 与注意力 / MLP 写入':''}</PanelHeading>{line([{ v: dn, color: '#183f77', name: '‖h_l − h_(l−1)‖' }, ...split], layer - 1)}</>, <><h4>相邻层方向 cos(h_l, h_(l−1))</h4>{line([{ v: cs, color: '#183f77', name: '越接近 1 改写越少' }], layer - 1, 2)}</>]; })(),
+    diff: () => isLive ? [<ConsoleReadoutState title="对照读数" reason="在测试记录中选择冻结样本对查看资料与现实条件的比较。"/>] : !sa || !sb ? [<ConsoleReadoutState title="对照读数" loading={nativeReadPending&&reason}
+      error={sa&&sbF&&!compatible?'对照模型快照或数组维度不匹配，已停止比较。':nativeReadError||B.error} reason={reason||'没有可比较的对照样本。'}/>] : (() => { if (!aligned && opt.diffAlign === 'strict') return [<ConsoleReadoutState title="对照读数" error={`严格对齐失败，两条输入分别有 ${sa.T} 和 ${sb.T} 个 token。`}/>];
       const rel = Array.from({ length: NL }, (_, l) => { const a = sa.hs(pos, l), b = sb.hs(pos, l); return norm(a.map((x, i) => x - b[i])) / norm(a); });
-      return [<><p>对齐检查：同一快照 ✓ · token 数 {sa.T} / {sb.T} {aligned ? '✓' : '✗（按命名读出位置比较）'}</p><p className="v8-note">{diffOn ? '3D 中当前层网格显示本运行 − 对照运行的差值；单元详情保留原值。' : '3D 差值显示已关闭，网格显示本运行的原值。'}</p></>, <><h4>每层相对差异</h4>{line([{ v: rel, color: '#a33e43', name: POSN[positions[pos]] }], layer, 2)}</>, '差值是观察，原因要靠干预；不对齐时差值含前缀差异。']; })(),
-    lens: () => !sa?.d.lens ? [browsing ? needNative : <p key="l" className="v8-note">{reason || '此轨迹未保存逐层 Logit Lens，未替换为其他样本。'}</p>] : (() => { const L = [{ v: sa.d.lens.map(r => r[0] - r[1]), color: '#2a78d6', name: '本运行' }, ...(sb ? [{ v: sb.d.lens.map(r => r[0] - r[1]), color: '#d4622b', name: '对照运行' }] : [])];
-      return [<><h4>Logit Lens · 答案位置 · {nameK}色 − {nameP}色</h4>{line(L, layer)}</>, <p className="v8-note">3D：LLM 右缘的条。</p>, '读出近似，早层不可靠。']; })(),
-    tests: () => [<TestsPanel key="t" />, '', ''],
-    result: () => liveResult ? [<><h4>下一个词的预测 · {liveResult.tokens.length} 个 token · {liveResult.elapsed} ms</h4><TopTokens top={liveResult.top} /></>, <><h4>每层改写幅度（3D 主干上的金色圆点）</h4>{line([{ v: liveResult.curve, color: '#d29a00', name: '1 − cos(h_l, h_(l−1))，最后一个位置' }], layer, 2)}</>, '实时生成是一次前向的未登记观察。'] : [<p key="r" className="v8-note">还没有该模型的实时运行。</p>],
+      return [<p>同一快照 · token 数 {sa.T} / {sb.T} {aligned ? '已对齐' : '按命名读出位置比较'}</p>,
+        <><PanelHeading label="条件对照说明" note={`${diffOn?'3D 网格显示本运行减对照的差值，点选仍可查看原值。':'3D 网格显示本运行的原值。'}按命名位置比较时，差值可能包含前缀差异。因果作用需另行干预检验。`}>每层相对差异</PanelHeading>{line([{ v: rel, color: '#a33e43', name: POSN[positions[pos]] }], layer, 2)}</>]; })(),
+    lens: () => liveResult?.top?.length&&layer===NB&&pos===liveResult.tokens.length-1 ? [<><h4>模型输出 · 下一 token 候选</h4><TopTokens top={liveResult.top}/></>] :
+      !sa?.d.lens ? [!sa ? needNative : <ConsoleReadoutState reason="此轨迹未保存逐层 Logit Lens。"/>] : (() => { const L = [{ v: sa.d.lens.map(r => r[0] - r[1]), color: '#2a78d6', name: '本运行' }, ...(sb ? [{ v: sb.d.lens.map(r => r[0] - r[1]), color: '#d4622b', name: '对照运行' }] : [])];
+      return [<><PanelHeading label="Logit Lens 说明" note="3D 主干右缘显示逐层近似词表读出，早层读出误差可能较大。">Logit Lens · 答案位置 · {nameK}色 − {nameP}色</PanelHeading>{line(L, layer)}</>]; })(),
+    tests: () => [<TestsPanel key="t" />],
+    result: () => liveResult ? [<><PanelHeading label="预测结果说明" note="读数来自一次本机前向，尚未登记为研究证据。">下一 token 的预测 · {liveResult.tokens.length} 个 token · {liveResult.elapsed} ms</PanelHeading><TopTokens top={liveResult.top} /></>, <><h4>每层改写幅度（3D 主干上的金色圆点）</h4>{line([{ v: liveResult.curve, color: '#d29a00', name: '1 − cos(h_l, h_(l−1))，最后一个位置' }], layer, 2)}</>] : [<ConsoleReadoutState title="预测结果" reason="当前模型还没有实时运行。"/>],
   };
   P.live = P.delta;
   P.response = P.diff;
-  const pluginTabs = AVAILABLE.filter(p => listed.has(p.id));
-  const pluginTab=pluginTabs.some(p=>p.id===tab)?tab:pluginTabs[0]?.id;
+  const pluginTab=isAnalysisPart(tab)||listed.has(tab)?tab:null;
   const runTab=['live','response','result'].includes(tab)?tab:mode==='response'?'response':'live';
   const cur=consoleTab==='plugin'?pluginTab:consoleTab==='run'?runTab:'object';
   const archiveHead = activeArchive?.presentation==='selection' && snapshot===activeArchive.snapshot &&
@@ -769,14 +894,14 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const analysisSceneKey=[observeMode,snapshot,context.run,activeRun?.id||'',run.i,pos,layer,object.module,object.index,headCase,exampleSite].join(':');
   const sceneAnalysis=pinnedAnalysis?.key===analysisSceneKey?pinnedAnalysis:null;
   const pinAnalysis = result=>{
-    setPinnedAnalysis({...result,key:analysisSceneKey,location:validObject?selected:null,
+    setPinnedAnalysis({...result,key:analysisSceneKey,plugin:cur,location:validObject?selected:null,
       readout:isLive?posName(pos):archiveHead?'末尾输入 token':posName(pos)});
     requestAnimationFrame(()=>{
       sceneRef.current?.focus({preventScroll:true});
       sceneRef.current?.scrollIntoView({block:'start'});
     });
   };
-  const panel = !cur ? <p className="v8-note">从操作面板启用一个插件。</p>
+  const panel = !cur || cur==='embedding' || cur==='mlp' ? null
     : cur==='attnviz'?<WorkspaceAttention snapshot={snapshot} block={Bk} head={sel.head} query={tokenPosition} headCase={headCase}
         archiveHead={matchingHeadRun} selection={selection} sample={archiveHead?null:frozenSample} trace={analysisTrace} reason={reason} onPin={pinAnalysis}/>
     : cur==='geometry'?<WorkspaceGeometry layer={layer} layerCount={NL} width={DM} snapshot={snapshot}
@@ -784,54 +909,47 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
         reason={archiveHead?'这道题缺少多位置 HiddenState。可回放中心实测样例，或选择保存了多个读出位置的轨迹。':reason} onPin={pinAnalysis}/>
     : cur==='sae'?<SparseDictionaryExplorer snapshot={snapshot} block={Bk} onLocate={block=>setLayer(block+1)}/>
     : cur === 'object' ? null : MODE_IDS.has(cur) && !P[cur] ? (mode === cur ? <div className="aw-mode">{contextBar}{children}</div> : <div className="aw-method-content"><button type="button" className="fw-tbtn" onClick={()=>openPlugin(cur)}>打开{MODE_PLUGINS.find(p => p.id === cur).name}</button></div>)
-      : P[cur] ? (() => { const [a, b, bound] = P[cur](); return <div className="aw-pbody"><div>{a}</div><div>{b}</div>{bound && <div className="aw-bound">{bound}</div>}</div>; })()
+      : P[cur] ? (() => { const [a, b] = P[cur](); return <div className="aw-pbody"><div>{a}</div>{b&&<div>{b}</div>}</div>; })()
         : (() => { const p = ALL.find(x => x.id === cur); return <div className="aw-pbody"><div><h4>{p.name}</h4><p>{p.desc}</p></div><div><p className="v8-note">{p.tag === 'have' ? '项目里已有实现，正式接成插件后读同一个观察对象，并在 3D 上画自己的图层。' : '待接入：按插件规范声明需要的数据、3D 图层与面板。'}</p></div></div>; })();
 
-  const renderPopBody = () => { const { h } = visiblePop;
-    if (h.o === 'hs' && sa && h.idx < DM) { const vals = Array.from({ length: NL }, (_, l) => sa.hs(pos, l)[h.idx]);
-      return <><h4>HiddenState · 第 {h.l} 层 · 坐标 {h.idx}</h4><div className="aw-kv"><span>值</span><span><b>{vals[h.l].toFixed(4)}</b></span>{sb && <><span>对照运行</span><span>{sb.hs(pos, h.l)[h.idx].toFixed(4)}</span></>}<span>本层 ‖h‖</span><span>{norm(sa.hs(pos, h.l)).toFixed(1)}</span></div>
-        {line([{ v: vals, color: '#2a78d6', name: '同编号坐标的跨层响应（非因果链）' }], h.l, 2)}<p className="v8-note">{h.l === NL - 1 ? '本层已过最终归一化。' : ''}相邻坐标：{[-2, -1, 1, 2].map(d => h.idx + d).filter(i => i >= 0 && i < DM).map(i => `${i}: ${sa.hs(pos, h.l)[i].toFixed(2)}`).join('　')}</p></>; }
-    if (h.o === 'mlp' && sceneMeasures) return <><h4>{describeScene(h)}</h4><p>{mlpValues ? mlpField.source : mlpMissing}</p>
-      {mlpOther&&<p>对照运行 A <output>{rawNumber(mlpOther[h.idx])}</output></p>}</>;
-    if (h.o === 'heads' && h.idx < NH) return <><h4>注意力头 B{h.l - 1} · H{h.idx}</h4><p>{describeScene(h)}</p>
-      <p className="v8-note">{headColor==='strength' ? headField?.source||headField?.missing : probabilityScope||probabilityMissing}</p></>;
-    return <><h4>{describe(h)}</h4><p className="v8-note">{reason || '该位置没有原生采集值。'}</p></>;
-  };
-
-  const tabSelectors = visibleConsoleTabs.map(id=>CONSOLE_TABS.find(([key])=>key===id));
   const exampleUnit = layer===exampleReplay?.block+1 && sel.unit!=null ? sel.unit : exampleReplay?.units[0];
   const exampleValue = exampleReplay?.field('mlp', exampleReplay.block+1, exampleSite)?.[exampleUnit];
-  const exampleField = exampleReplay && (pluginTab==='hs'||pluginTab==='mlp') ? exampleReplay.field(pluginTab,layer,exampleSite) : null;
-  const exampleIndex = pluginTab==='mlp' ? sel.unit ?? exampleReplay?.units[0] : sel.coord ?? 0;
-  const selectIndex = location => {
-    if(fieldOpen || consoleTab==='plugin'&&ANALYSIS_TOOL_IDS.has(tab)){
-      changeObject(location);setIndexQuery('');setIndexError('');return;
-    }
-    locate(location); setIndexQuery(''); setIndexError('');
-    if (featureAnalysisActive) {
-      if (location.module === 'mlp') setFeatureKind('unit');
-    } else if (observeMode === 'archive' || consoleTab === 'plugin') {
-      const plugin = location.module === 'attn' ? 'heads' : location.module;
-      if (!listed.has(plugin)) listPlugin(plugin,true);
-      openPlugin(plugin);
-    }
+  const exampleField = exampleReplay && pluginTab==='hs' ? exampleReplay.field('hs',layer,exampleSite) : null;
+  const selectIndex = (location,channel=null) => {
+    locate(location);
+    changeChannel(channel);
+    setIndexQuery('');setIndexError('');
+    if(location.module==='mlp'&&featureAnalysisActive)setFeatureKind('unit');
   };
   const searchIndex = event => {
     event.preventDefault();
-    const match = /^([BL])(\d+)\s*\/\s*([HUD])(\d+)(?:\s*\/\s*D(\d+))?$/i.exec(indexQuery.trim());
+    const input = indexQuery.trim();
+    if (analysisPart?.id==='embedding'&&!fieldOpen) {
+      const token = /^\d+$/.test(input)?Number(input):null;
+      if (token==null || !positiveDimension(vocabSize) || token>=vocabSize) {
+        setIndexError(positiveDimension(vocabSize)?'请输入 0–'+(vocabSize-1)+' 的 Token ID。':'当前快照未登记词表大小。');
+        return;
+      }
+      selectIndex({layer:0,module:'embedding',index:token});return;
+    }
+    const short = !overview ? /^([HUD])(\d+)(?:\s*\/\s*D(\d+))?$/i.exec(input) : null;
+    const addr = short ? (short[1].toUpperCase()==='D'?'L'+layer:'B'+(layer-1))+'/'+input : input;
+    const match = /^([BL])(\d+)\s*\/\s*([HUD])(\d+)(?:\s*\/\s*D(\d+))?$/i.exec(addr);
     const prefix = match?.[1].toUpperCase(), kind = match?.[3].toUpperCase();
     const nativeLayer = Number(match?.[2]) + (prefix === 'B' ? 1 : 0);
     const index = Number(match?.[4]);
     const limit = kind === 'H' ? NH : kind === 'U' ? NF : DM;
     const channel=match?.[5]==null?null:Number(match[5]);
+    const nativeModule = kind==='H'?'attn':kind==='U'?'mlp':'hs';
     if (!match || (prefix === 'L') !== (kind === 'D') || nativeLayer >= NL || index >= limit ||
+        (!fieldOpen && analysisPart?.module!==nativeModule) ||
         (channel!==null&&(kind!=='H'||!(channel<headWidth))) || (fieldOpen&&kind==='D')) {
       setIndexError(fieldOpen?`使用 B0–B${NB-1}/H0–H${NH-1}/D0–D${headWidth-1} 或 B0–B${NB-1}/U0–U${NF-1}。`:
-        `使用 B0–B${NB-1} 的 H0–H${NH-1} 或 U0–U${NF-1}；坐标使用 L0–L${NL-1}/D0–D${DM-1}。`);
+        analysisPart?.id==='heads'?`使用 B0–B${NB-1}/H0–H${NH-1}。`:
+        analysisPart?.id==='mlp'?`使用 B0–B${NB-1}/U0–U${NF-1}。`:`使用 L0–L${NL-1}/D0–D${DM-1}。`);
       return;
     }
-    if(channel!==null){changeChannel(channel);if(observeMode==='features'&&!fieldOpen)changeFieldView(true,{layer:nativeLayer});}
-    selectIndex({layer:nativeLayer,module:kind==='H'?'attn':kind==='U'?'mlp':'hs',index});
+    selectIndex({layer:nativeLayer,module:nativeModule,index},channel);
   };
   const shortcuts = dimensionsReady ? archiveShortcuts(archives,activeModel) : [];
   const changeArchiveView = id => {
@@ -844,7 +962,7 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const showLayerStep = <button type="button" className="fw-tbtn" disabled={!dimensionsReady}
     onClick={()=>setLayer(previous=>previous < NL-1 ? previous+1 : 0)}>下一层</button>;
   const runtimeControls = <div className="aw-load" role="group" aria-label="本机模型与运行状态">
-    <span className="v8-note" role="status">{localModelName || '本机模型'} · {serviceStatus?.status==='ready'?'已加载':
+    <span role="status">{localModelName || '本机模型'} · {serviceStatus?.status==='ready'?'已加载':
       serviceStatus?.status==='loading'?(serviceStatus.progress||'加载中'):'待准备'}</span>
     {modelMismatch&&localModel&&serviceStatus?.available ?
       <button type="button" className="fw-tbtn primary" disabled={gen.busy||lm.busy}
@@ -854,7 +972,7 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     {serviceStatus?.status==='ready'&&<button type="button" className="fw-tbtn" disabled={gen.busy||lm.busy} onClick={lm.unload}>卸载模型</button>}
     {live.base!=null&&<button type="button" className="fw-tbtn" onClick={checkLocalModel}>刷新状态</button>}
     {live.checked&&live.base==null&&<button type="button" className="fw-tbtn" onClick={live.reconnect}>重新查找本机服务</button>}
-    {(serviceStatus?.error||lm.msg)&&<span role="status" className="v8-note">{serviceStatus?.error||lm.msg}</span>}
+    {(serviceStatus?.error||lm.msg)&&<span role="status" className="ow-console-note">{serviceStatus?.error||lm.msg}</span>}
   </div>;
   const tokenPicker = isLive ? <label>Token<select aria-label="当前Token" value={pos??''} disabled={!positions.length}
     onChange={event=>setPos(+event.target.value)}>{positions.map((token,index)=><option key={index} value={index}>
@@ -872,8 +990,8 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const fieldSample=!context.run||context.run===samples?.id?frozenSample:null;
   const headWidth=activeModel?.head_dim??traceStructure?.head_dim;
   const kvHeadCount=activeModel?.n_kv_heads??traceStructure?.n_kv_heads;
-  const currentObject = !layer?'词嵌入':!validObject?'第 '+layer+' 层':selected.module==='attn'?
-    'B'+(layer-1)+'/H'+selected.index+(fieldChannel>=0&&fieldChannel<headWidth&&(fieldOpen||observeMode!=='features')?'/D'+fieldChannel:''):
+  const currentObject = !layer?(sel.coord!=null?'L0/D'+sel.coord:'词嵌入'):!validObject?'第 '+layer+' 层':selected.module==='attn'?
+    'B'+(layer-1)+'/H'+selected.index+(Number.isInteger(fieldChannel)&&fieldChannel<headWidth?'/D'+fieldChannel:''):
     selected.module==='mlp'?'B'+(layer-1)+'/U'+selected.index:'第 '+layer+' 层 · 坐标 '+selected.index;
   const archiveExample=activeArchive?.presentation==='path-example'&&matchingExample?.run===activeArchive.run?matchingExample:null;
   const fieldHeadArchive=activeArchive?.presentation==='selection';
@@ -890,18 +1008,18 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
   const pickFieldKind=(kind,block,idx=0)=>{
     changeObject({layer:block+1,module:kind==='head'?'attn':'mlp',index:idx});
   };
-  const changeChannel=value=>{setFieldChannel(value);saveView({observeChannel:value||null});};
+  const changeChannel=value=>{setFieldChannel(value);saveView({observeChannel:value});};
   const changeHeadCase=value=>{setHeadCase(value);saveView({headCase:value});};
   const changeExampleSite=value=>{setExampleSite(value);saveView({observeExampleSite:value});};
   const showRecordPanel=()=>{
-    if(fieldOpen)changeFieldView(false);
+    setConsoleClosed(false);
     selectRecordTab('records');setConsoleTab('research');saveView({observeTab:'research'});
-    if(!max)requestAnimationFrame(()=>consoleRef.current?.scrollIntoView({block:'nearest'}));
+    if(!max)requestAnimationFrame(()=>consoleRef.current?.scrollIntoView({block:'start'}));
   };
   const searchFromScene=()=>{
-    setWorkspaceSearch(previous=>({serial:(previous?.serial||0)+1,modelId:activeModel.model,
+    setModeSearches(previous=>({...previous,[observeMode]:{serial:(previous[observeMode]?.serial||0)+1,modelId:activeModel.model,
       modelLabel:shortModel(activeModel.model),snapshot:activeModel.model_snapshot,
-      target:validObject?nativeAddress(selected):''}));
+      target:validObject?nativeAddress(selected):''}}));
     showRecordPanel();
   };
   const openCaseReplay=entry=>{
@@ -916,37 +1034,40 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     setArchiveSource({trace:entry.trace,kind:'trace'});setArchivePosition({id:entry.trace,position:entry.position});
     chooseObserveMode('archive');setTab('live');setConsoleTab('run');
     if(fieldOpen)changeFieldView(false);
-    saveView({observeArchive:null,observeArchiveRow:null,observeChannel:null,observeTab:'run',tpos:entry.position});
+    saveView({observeArchive:null,observeArchiveRow:null,observeChannel:null,observeTab:'run',observePlugin:'live',tpos:entry.position});
     return '';
   };
-  const openObservationArchive=(id,{caseId='',scene=false,location,row,site}={})=>{
+  const openObservationArchive=(id,{caseId='',studyCase:nextCase,scene=false,location,row,site}={})=>{
     if(id==='current')return;
     setReplayReference(null);
     const entry=archives.find(item=>item.id===id);
     if(!entry){
-      setArchiveId('');setBundleRow('');setArchivePosition({});
+      setArchiveId('');setBundleRow('');setStudyCase('');setArchivePosition({});
       publishResearchContext({run:'',trace:'',context_trace:''});
-      saveView({observeArchive:null,observeArchiveRow:null,tpos:null});
+      saveView({observeArchive:null,observeArchiveRow:null,observeStudyCase:null,tpos:null});
       return;
     }
     const target = location || entry.location;
     const error=locateArchive({...entry,trace:'',location:target});
     if(error){setIndexError(error);return;}
     chooseObserveMode('archive');
+    setConsoleClosed(false);
     const switching = id!==activeArchive?.id;
     setArchiveId(id);setIndexQuery('');setIndexError('');
-    if(switching){setBundleRow('');setExampleSite(3);setFieldChannel(0);}
+    if(nextCase!=null||switching)setStudyCase(nextCase||'');
+    if(switching){setBundleRow('');setExampleSite(3);setFieldChannel(0);setStudyMlp('mlp_activation');if(entry.presentation!=='color_pair')setColorDifference(false);}
     if(row!=null)setBundleRow(row);
     if(Number.isInteger(site))setExampleSite(site);
     if(switching||caseId)changeHeadCase(caseId);
     if(scene){
       if(fieldOpen)changeFieldView(false);
-      const plugin=target.module==='mlp'?'mlp':'heads';
+      const plugin=target.module==='mlp'?'mlp':target.module==='hs'?'hs':'heads';
       if(!listed.has(plugin))listPlugin(plugin,true);
-      if(plugin==='heads')setHeadColor(entry.presentation==='selection'?'probability':'strength');
-      setTab(plugin);selectConsoleTab('plugin',plugin);
+      if(plugin==='heads')setHeadColor(['selection','native_study'].includes(entry.presentation)?'probability':'strength');
+      setTab(plugin);selectConsoleTab('plugin',plugin);saveView({observePlugin:plugin});
     }else changeFieldView(true,target);
     saveView({observeArchive:id,tpos:null,...(switching?{observeArchiveRow:null,observeChannel:null,observeExampleSite:null}:{}),
+      ...(nextCase!=null||switching?{observeStudyCase:nextCase||null}:{}),
       ...(row!=null?{observeArchiveRow:row}:{}),...(Number.isInteger(site)?{observeExampleSite:site}:{})});
   };
   const bundledHeadCase=fieldHeadArchive&&activeArchive.snapshot===snapshot?archiveHeadCase(selection,headCase):null;
@@ -954,6 +1075,8 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     output:bundledHeadCase.output}:activeReference&&replayIdentityOk&&replay?{location:activeReference.location,
       caseId:activeReference.caseId,readout:'token '+activeReference.position}:null;
   const recordPoint=recordOnScene?{...recordOnScene.location,id:recordOnScene.caseId,level:'observation'}:null;
+  const currentRecord=recordOnScene&&recordOnScene.location.layer===layer&&recordOnScene.location.module===object.module&&
+    recordOnScene.location.index===object.index?recordOnScene:null;
   const libraryOverlay=libraryVisible&&archiveLayer?.snapshot===snapshot?archiveLayer:null;
   const analysisPoints=sceneAnalysis?.layers?.map(l=>({layer:l,layerOnly:true,level:'observation'}))||
     (sceneAnalysis?.location?[{...sceneAnalysis.location,level:'observation'}]:[]);
@@ -973,28 +1096,49 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     [bundledArchiveData,archiveBundle.row,archiveBundle.field,archiveBundle.pending,archiveBundle.fieldError]);
   const headField = useSceneHeadField({enabled:!fieldOpen&&dimensionsReady&&Bk>=0&&positiveDimension(headWidth)&&shown('heads')&&
       (expandHead||sceneMeasures&&headColor==='strength'),trace:fieldTrace,snapshot,block:Bk,position:pos,width:headWidth,count:NH,
-    bundle:selectedBundle,sourceError:fieldSourceError});
+    bundle:selectedBundle,sourceError:fieldSourceError,measure:colorAttribution?'head_attribution':'head_z'});
   const channelValues = headField?.vectors?.[sel.head];
+  const comparisonHead = useSceneHeadField({enabled:!fieldOpen&&pairedColor&&dimensionsReady&&Bk>=0&&
+    positiveDimension(headWidth)&&shown('heads')&&(expandHead||headColor==='strength'),
+    bundle:colorComparison,snapshot,block:Bk,width:headWidth,count:NH});
+  const channelOther = comparisonHead?.vectors?.[sel.head];
+  const channelDisplay = useMemo(()=>colorPair&&colorDifference ?
+    channelValues&&channelOther?Float32Array.from(channelValues,(value,i)=>value-channelOther[i]):null
+    : channelValues,[colorPair,colorDifference,channelValues,channelOther]);
+  const regionalProbability = field=>{
+    const targetFirst=study?.source||study?.crossColor;
+    const mass=field?.regionMass?.[targetFirst?0:colorPair?.target];
+    return Array.isArray(mass)&&mass.length===NH&&mass.every(n=>(targetFirst&&n===null)||(Number.isFinite(n)&&n>=0&&n<=1))?mass:null;
+  };
+  const pairMass = regionalProbability(archiveBundle.field);
+  const otherMass = pairedColor ? regionalProbability(colorComparison.field) : null;
   const rawHead = useMemo(()=>{
+    if(pairMass)return pairMass;
     if(sceneHeadCase && !fieldSourceError){
       if(layer!==activeArchive.location.layer)return null;
       return Array.from({length:NH},(_,i)=>i===activeArchive.location.index ? sceneHeadCase.mass[sceneHeadCase.gold] : null);
     }
     if(!sa || Bk<0 || activeArchive || fieldSourceError || !Number.isInteger(sa.d.tokpos[headTarget]))return null;
     return Array.from({length:NH},(_,i)=>sa.att(Bk,i)[sa.d.tokpos[headTarget]]);
-  },[sceneHeadCase,fieldSourceError,layer,NH,sa,Bk,activeArchive,headTarget]);
-  const otherHead = useMemo(()=>diffOn&&rawHead&&sb&&Number.isInteger(sb.d.tokpos[headTarget])&&!sceneHeadCase
-    ? Array.from({length:NH},(_,i)=>sb.att(Bk,i)[sb.d.tokpos[headTarget]]) : null,
-  [diffOn,rawHead,sb,headTarget,sceneHeadCase,NH,Bk]);
+  },[pairMass,sceneHeadCase,fieldSourceError,layer,NH,sa,Bk,activeArchive,headTarget]);
+  const otherHead = useMemo(()=>otherMass || (diffOn&&rawHead&&sb&&Number.isInteger(sb.d.tokpos[headTarget])&&!sceneHeadCase
+    ? Array.from({length:NH},(_,i)=>sb.att(Bk,i)[sb.d.tokpos[headTarget]]) : null),
+  [otherMass,diffOn,rawHead,sb,headTarget,sceneHeadCase,NH,Bk]);
   const selectedHeadOverview = headColor==='strength' ? headField?.strengths : rawHead;
-  const headDifference = headColor==='probability' && Boolean(otherHead);
-  const headDisplay = useMemo(()=>headDifference ? rawHead.map((a,i)=>a-otherHead[i]) : selectedHeadOverview,
-    [headDifference,rawHead,otherHead,selectedHeadOverview]);
+  const otherOverview = headColor==='strength' ? comparisonHead?.strengths : otherHead;
+  const headDifference = colorPair ? colorDifference : headColor==='probability' && Boolean(otherHead);
+  const headDisplay = useMemo(()=>headDifference ?
+    selectedHeadOverview&&otherOverview?selectedHeadOverview.map((a,i)=>a-otherOverview[i]):null : selectedHeadOverview,
+    [headDifference,selectedHeadOverview,otherOverview]);
   const mlpField = useMemo(()=>{
     if(Bk<0)return {};
     if(fieldSourceError)return {missing:fieldSourceError};
     if(selectedBundle){
-      return readObservationArchive({...selectedBundle,block:Bk,measure:'mlp_activation',size:NF});
+      const measure=study?.boundary&&selectedBundle.row?.key==='boundary_gradient'?'mlp_attribution':
+        study?studyMlp:colorAttribution?'mlp_attribution':colorIntervention?'mlp_intervention':'mlp_activation';
+      const field=readObservationArchive({...selectedBundle,block:Bk,measure,size:NF});
+      const other=pairedColor&&!colorAttribution&&!colorIntervention ? readObservationArchive({...colorComparison,block:Bk,measure,size:NF}) : null;
+      return {...field,other:other?.values};
     }
     if(fieldExample){
       const site = fieldExample.positions[exampleSite];
@@ -1007,65 +1151,228 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     }
     return {missing:sa ? '此位置未采集 MLP 激活。请选择模块读出位置。' : reason || '此记录未保存 MLP 原场。'};
   },[Bk,fieldSourceError,selectedBundle,NF,fieldExample,exampleSite,layer,sceneHeadCase,sa,mlpOk,
-    activeArchive,diffOn,sb,isLive,activeRun?.id,pos,positions,reason]);
-  const mlpValues = useMemo(()=>mlpField.values?.length===NF&&mlpField.values.every(Number.isFinite)?mlpField.values:null,[mlpField.values,NF]);
+    activeArchive,diffOn,sb,isLive,activeRun?.id,pos,positions,reason,pairedColor,colorComparison.field,
+    colorComparison.data,colorComparison.row,colorComparison.pending,colorComparison.fieldError,colorAttribution,colorIntervention,study,studyMlp]);
+  const mlpValues = useMemo(()=>mlpField.values?.length===NF&&(mlpField.sparse||mlpField.values.every(Number.isFinite))?mlpField.values:null,[mlpField.values,mlpField.sparse,NF]);
   const mlpOther = useMemo(()=>mlpField.other?.length===NF&&mlpField.other.every(Number.isFinite)?mlpField.other:null,[mlpField.other,NF]);
   const mlpMissing = mlpField.values ? 'MLP 原生向量长度或数值与当前模型不符。' : mlpField.missing || '当前对象没有 MLP 原生数据。';
-  const mlpDisplay = useMemo(()=>mlpValues&&mlpOther ? mlpValues.map((value,i)=>value-mlpOther[i]) : mlpValues,[mlpValues,mlpOther]);
+  const mlpDiffActive = colorPair ? colorDifference : Boolean(mlpOther);
+  const mlpDisplay = useMemo(()=>mlpDiffActive ?
+    mlpValues&&mlpOther?mlpValues.map((value,i)=>value-mlpOther[i]):null : mlpValues,[mlpDiffActive,mlpValues,mlpOther]);
+  const residualMeasure=study?.branchSources?'branch_residual':study?.inputCoordinates?'input_read_coordinate':study?.relayLayers?'residual_output':study?.source||study?.late||study?.writeRead||study?.singleTransfer?'residual_intervention':'residual_input';
+  const residualLabel=study?.branchSources||study?.late||study?.writeRead||study?.singleTransfer?archiveBundle.row?.label||'写入差':study?.relayLayers?'出块残差':study?.mid&&layer===study.mid.layer?'入块残差差':
+    study?.mid&&layer===study.receiver.layer?'注意力后残差差':study?.source?'选源写入差':'入块残差';
+  const studyMlpLabel=archiveBundle.row?.key==='boundary_gradient'?'梯度归因':
+    ['source','mid'].includes(archiveBundle.row?.key)?'预测值':archiveBundle.row?.key==='route_delta'?'差值':'原值';
+  const residual = useMemo(()=>{
+    if((!colorPair&&!study)||!selectedBundle)return null;
+    const field={block:Bk,measure:residualMeasure,size:DM};
+    const current=readObservationArchive({...selectedBundle,...field});
+    const other=pairedColor?readObservationArchive({...colorComparison,...field}).values:null;
+    const a=current.values?.every(Number.isFinite)?current.values:null;
+    const b=other?.every(Number.isFinite)?other:null;
+    return {...current,values:a,other:b,display:colorDifference?(a&&b?a.map((x,i)=>x-b[i]):null):a};
+  },[colorPair,study,residualMeasure,selectedBundle,colorDifference,pairedColor,Bk,DM,colorComparison.data,colorComparison.row,
+    colorComparison.field,colorComparison.pending,colorComparison.fieldError]);
   const mlpAuto = useMemo(()=>mlpDisplay ? pct([mlpDisplay],opt.mlpClip) : null,[mlpDisplay,opt.mlpClip]);
-  const headAuto = headField?.strengths ? absMax(headField.strengths) : null;
-  const channelAuto = channelValues ? absMax(channelValues) : null;
+  const residualAuto = residual?.display ? absMax(residual.display) : null;
+  const headAuto = headDisplay && headColor==='strength' ? absMax(headDisplay) : null;
+  const channelAuto = channelDisplay ? absMax(channelDisplay) : null;
   const locked = scaleLock?.snapshot===snapshot;
   useEffect(()=>{
     if(!locked)return;
     setScaleLock(previous=>{
       if(previous?.snapshot!==snapshot)return previous;
       const strength=previous.strength??headAuto, channel=previous.channel??channelAuto, mlp=previous.mlp??mlpAuto;
-      return strength===previous.strength&&channel===previous.channel&&mlp===previous.mlp ? previous : {...previous,strength,channel,mlp};
+      const hs=previous.hs??residualAuto;
+      return strength===previous.strength&&channel===previous.channel&&mlp===previous.mlp&&hs===previous.hs ?
+        previous : {...previous,strength,channel,mlp,hs};
     });
-  },[locked,snapshot,headAuto,channelAuto,mlpAuto]);
+  },[locked,snapshot,headAuto,channelAuto,mlpAuto,residualAuto]);
   const probabilityAuto = opt.headMax*(headDifference ? .8 : 1);
   const probabilityScale = locked ? scaleLock.probability : probabilityAuto;
   const overviewScale = headColor==='strength' ? (locked?scaleLock.strength??headAuto:headAuto) : probabilityScale;
   const channelScale = locked?scaleLock.channel??channelAuto:channelAuto;
   const mlpScale = locked?scaleLock.mlp??mlpAuto:mlpAuto;
+  const residualScale = locked?scaleLock.hs??residualAuto:residualAuto;
   const sceneTextures = useMemo(()=>{
     if(!colorValues||!dimensionsReady||Bk<0)return TX;
+    if(atlas.isPole && analysisPart && analysisPart.id!=='mlp')return {};
     const out={...TX};
-    if(atlas.run&&!hide.has('mlp')){
+    if(atlas.run&&!hide.has('mlp')&&(atlas.isPole||!sceneMeasures)){
       out.mlp={[Bk]:heatTexture(mw,mh,NF,atlas.values,atlasScale,atlas.signed?divc:seqc)};
     }
     if(!sceneMeasures)return out;
-    if(!hide.has('heads'))out.heads={[Bk]:heatTexture(8,Math.ceil(NH/8),NH,headDisplay,overviewScale,headDifference?divc:seqc)};
-    if(!hide.has('mlp'))out.mlp={[Bk]:heatTexture(mw,mh,NF,mlpDisplay,mlpScale,divc)};
+    if(residual?.display&&!hide.has('hs'))out.hs={[layer]:heatTexture(hw,hh,DM,residual.display,residualScale,divc)};
+    if(!hide.has('heads'))out.heads={[Bk]:heatTexture(8,Math.ceil(NH/8),NH,headDisplay,overviewScale,headDifference||colorAttribution?divc:seqc)};
+    if(!hide.has('mlp')&&!atlas.isPole)out.mlp={[Bk]:heatTexture(mw,mh,NF,mlpDisplay,mlpScale,divc)};
     return out;
-  },[colorValues,dimensionsReady,Bk,sceneMeasures,TX,hide,NH,headDisplay,overviewScale,headDifference,mw,mh,NF,
-    mlpDisplay,mlpScale,atlas.run,atlas.values,atlasScale,atlas.signed]);
+  },[colorValues,dimensionsReady,Bk,sceneMeasures,TX,hide,NH,headDisplay,overviewScale,headDifference,colorAttribution,mw,mh,NF,
+    mlpDisplay,mlpScale,atlas.run,atlas.values,atlasScale,atlas.signed,atlas.isPole,analysisPart,residual,residualScale,layer,hw,hh,DM]);
   const channelCols = Math.min(16,headWidth), channelRows = Math.ceil(headWidth/channelCols);
   const channelTexture = useMemo(()=>expandHead && !fieldOpen && colorValues
-    ? heatTexture(channelCols,channelRows,headWidth,channelValues,channelScale,divc) : null,
-  [expandHead,fieldOpen,colorValues,channelCols,channelRows,headWidth,channelValues,channelScale]);
+    ? heatTexture(channelCols,channelRows,headWidth,channelDisplay,channelScale,divc) : null,
+  [expandHead,fieldOpen,colorValues,channelCols,channelRows,headWidth,channelDisplay,channelScale]);
   const headChannels = expandHead ? {head:sel.head, grid:[channelCols,channelRows],count:headWidth,selected:channelIndex,texture:channelTexture} : null;
-  const probabilityScope = sceneHeadCase?'末位查询 → 目标记录（概率合计）':rawHead
+  const probabilityScope = pairMass||sceneHeadCase?'末位查询 → 目标记录（概率合计）':rawHead
     ? `查询 token ${bundleData?.query??sa.T-1} → 来源 token ${sa.d.tokpos[headTarget]}` : '';
   const probabilityMissing = fieldSourceError || (sceneHeadCase?'逐 token 的注意力未发布，归档只包含 B26/H36 的记录概率。':
     selectedBundle?'此中心归档未保存注意力概率矩阵。':reason || '此记录未保存注意力概率。');
   const overviewMissing = headColor==='strength' ? headField?.missing : !rawHead ? probabilityMissing :
-    sceneHeadCase ? '其余 Head 无同题注意力记录。' : '';
-  const describeScene = h => {
-    if(atlas.run&&h.o==='mlp')return `B${Bk}/U${h.idx} · ${atlas.title} ${rawNumber(atlas.values?.[h.idx])}`;
-    if(h.o==='headChannels')return `B${Bk}/H${sel.head}/D${h.idx} · Z ${rawNumber(channelValues?.[h.idx])}`;
-    if(sceneMeasures&&h.o==='heads')return `B${Bk}/H${h.idx} · ${headColor==='strength'?'RMS(Z)':'注意力概率'} ${rawNumber(selectedHeadOverview?.[h.idx])}`;
-    if(sceneMeasures&&h.o==='mlp')return `B${Bk}/U${h.idx} · A ${rawNumber(mlpValues?.[h.idx])}`;
-    return describe(h);
-  };
+    sceneHeadCase||study?.source ? '其余 Head 无同题注意力记录。' : '';
   const bundledPosition = observeMode==='archive' && fieldExample ? <label>读出位置<select aria-label={fieldOpen?'全屏归档读出位置':'3D 归档读出位置'} value={exampleSite}
     onChange={event=>changeExampleSite(Number(event.target.value))}>
     {fieldExample.positions.map((p,i)=><option key={p.site} value={i}>{EXAMPLE_SITES[i]} · token {p.index}</option>)}
   </select></label> : bundledArchiveData?.rows ? <label>{archiveBundle.row?.doc?'归档文档':'读出位置'}<select aria-label={fieldOpen?'全屏归档读出位置':'3D 归档读出位置'}
     value={archiveBundle.row?.key||''} onChange={event=>{setBundleRow(event.target.value);saveView({observeArchiveRow:event.target.value});}}>
-    {bundledArchiveData.rows.map(row=><option key={row.key} value={row.key}>{row.doc?`${row.doc} · `:''}token {row.position}（ID {row.tokenId}）</option>)}
+    {bundledArchiveData.rows.map(row=><option key={row.key} value={row.key}>{row.label||row.doc||''} token {row.position}（ID {row.tokenId}）</option>)}
   </select></label> : null;
+  const analysisGrid = analysisPart?.module==='attn'?'heads':analysisPart?.module==='embedding'?'hs':analysisPart?.module;
+  const overviewLayer = blockByModel.current.get(snapshot) || storedLayer;
+  const visibleObjects = overview&&!fieldOpen ? objs.slice(0,1) : !fieldOpen&&analysisPart ?
+    objs.filter(item=>item.id==='llm'||item.id===analysisGrid) : objs;
+  const sceneObjects = study&&residual?.values ? visibleObjects.map(item=>item.id==='hs'?
+    {...item,name:`HiddenState · ${DM}（${residualLabel}）`}:item) : visibleObjects;
+  const analysisShortcuts = shortcuts.filter(item=>item.location.module===analysisPart?.module);
+  const locateForm = (fieldOpen || analysisPart?.indexLabel) && <form className="ow-analysis-locate" onSubmit={searchIndex}>
+    <label htmlFor="ow-analysis-index">{fieldOpen?'原生编号':analysisPart.indexLabel}</label>
+    <div className="ow-index-search">
+      <input id="ow-analysis-index" aria-label="输入原生编号" aria-describedby={indexError?'ow-index-error':undefined}
+        placeholder={fieldOpen?'B0/H0/D0 或 B0/U0':analysisPart.placeholder} value={indexQuery}
+        onChange={event=>{setIndexQuery(event.target.value);setIndexError('');}}/>
+      <button type="submit" aria-label="定位对象" disabled={!dimensionsReady}>定位</button>
+    </div>
+    {indexError&&<p className="ow-index-error" id="ow-index-error" role="status">{indexError}</p>}
+  </form>;
+  const scaleLockButton = <button type="button" className="fw-tbtn" aria-pressed={locked}
+    onClick={()=>setScaleLock(locked?null:{snapshot,probability:probabilityAuto,strength:headAuto,channel:channelAuto,mlp:mlpAuto,hs:residualAuto})}>锁定色标</button>;
+  const activationValues = atlas.isPole ? atlas.values : mlpValues;
+  const activationSource = atlas.isPole ? atlas.source : mlpField.source;
+  const activationError = atlas.isPole ? atlas.vectorError :
+    archiveBundle.fieldError || archiveBundle.error || (!activeArchive&&nativeReadError) || (mlpField.values&&!mlpValues&&mlpMissing) ||
+    (fieldExample==null&&exampleActive&&exampleError);
+  const activationLoading = atlas.isPole ? atlas.vectorLoading :
+    gen.busy || archiveBundle.pending || (bundleId&&!archiveBundle.data&&!archiveBundle.error) || (!activeArchive&&nativeReadPending) ||
+    (activeArchive?.presentation==='path-example'&&!fieldExample&&!exampleError);
+  const fourPositionExample = !atlas.isPole && matchingExample && (archivedUnit || observeMode==='features'&&!activeArchive) &&
+    layer===matchingExample.block+1 && sel.unit!=null ? matchingExample : null;
+  const mlpResult = goodfireSelected ? <>
+    {atlas.blocks.length>0 && <div className="ow-result-line">
+      <strong className="ow-console-heading"><span>{atlas.blocks.length} 层普查档案</span>
+        <ConsoleHelp label="Goodfire 普查说明">在 3D 网格点选神经元，查看自然语料统计和代表性样本。</ConsoleHelp>
+      </strong>
+    </div>}
+    {(atlas.blocks.length>0 || atlas.catalog.error) && atlasControls}
+    {(!atlas.blocks.length || !overview&&!atlas.values) && <ConsoleReadoutState
+      title={atlas.blocks.length?'当前模型块':'Goodfire 普查档案'}
+      loading={(workspaceCatalog.loading || atlas.catalog.loading || atlas.vectorLoading)&&'正在读取 MLP 普查档案…'}
+      error={(!activeModel&&workspaceCatalog.error) || atlas.catalog.error || atlas.vectorError ||
+        (!atlas.catalog.loading&&!atlas.known&&activeModel?'MLP 普查目录与当前快照不匹配。':'')}
+      reason={atlas.active?atlas.missing:null}/>}
+  </> : recursionActive ? <MlpRecursionPanel state={recursion} onLocate={selectIndex}
+    onOpenStudy={recursionModel?()=>selectModel(recursionModel):null}/> : <>
+    {!atlas.isPole && (bundledPosition || tokenPicker || activationValues) && <div className="ow-part-toolbar">
+      {(!study&&bundledPosition) || tokenPicker}
+      {activationValues&&scaleLockButton}
+      {Number.isFinite(mlpScale)&&<span className="ow-console-note">色标 ±{scaleNumber(mlpScale)}</span>}
+    </div>}
+    {!overview&&activationValues ? <>
+      <div className="ow-result-line"><strong className="ow-console-heading">{currentObject}
+        <ConsoleHelp label="激活来源">{activationSource}</ConsoleHelp></strong><span>{mlpField.sparse?
+          `已采集 ${archiveBundle.field.mlpIndices.length} / ${NF.toLocaleString('zh-CN')} 个单元`:
+          `${activationValues.length.toLocaleString('zh-CN')} 个单元`}</span></div>
+      {sa&&mlpOk&&!activeArchive&&!atlas.isPole&&<ResearchDisclosure title="高激活单元">
+        <MlpActivationLeaders values={activationValues} other={mlpOther} onPick={index=>selectIndex({layer,module:'mlp',index})}/>
+      </ResearchDisclosure>}
+    </> : <ConsoleReadoutState loading={!overview&&activationLoading&&'正在读取 MLP 原场…'} error={!overview&&activationError}
+      title="激活读数" reason={overview?'选择一个模型层查看整层激活。':atlas.isPole?atlas.missing:mlpMissing}/>}
+    {fourPositionExample&&<ResearchDisclosure title="原题的四个采集位置">
+      <p className="ow-console-note">{fourPositionExample.caseId} · B{Bk}/U{sel.unit}</p>
+      <table className="ow-value-table"><thead><tr><th>采集位置</th><th>Token</th><th>原生激活</th></tr></thead>
+        <tbody>{fourPositionExample.positions.map((entry,i)=><tr key={entry.site}><td>{EXAMPLE_SITES[i]}</td><td>{entry.index}</td>
+          <td>{rawNumber(fourPositionExample.field('mlp',layer,i)?.[sel.unit])}</td></tr>)}</tbody>
+      </table><ExampleSource sample={fourPositionExample}/>
+    </ResearchDisclosure>}
+  </>;
+  const popupAttention = !atlas.isPole && !activeArchive && rawValues?.length && selected?.module==='attn' ?
+    Array.from(rawValues).reduce((best,value,index)=>Number.isFinite(value) && (best==null || value>best.value)?{index,value}:best,null) : null;
+  const goodfireInPopup = goodfireSelected&&selected?.module==='mlp';
+  const popup = !fieldOpen&&!overview&&objectPopup&&validObject&&(
+    <section className="ow-object-popup" aria-label="对象详情" tabIndex={-1}>
+      <header className="ow-popup-header">
+        <h4>对象详情 <span>{selected.module==='embedding'?'词嵌入 · Token '+selected.index:currentObject}</span></h4>
+        <button className="x" type="button" aria-label="关闭对象详情" onClick={()=>setObjectPopup(false)}>×</button>
+      </header>
+      {selected.module==='mlp'?<>
+        <p>{atlas.isPole?'当前样本激活':study?({mlp_activation:'A 激活',mlp_gate:'G 门控',mlp_value:'U 值投影'}[studyMlp])+
+          studyMlpLabel:colorAttribution?'当前单元归因':colorIntervention?'联合置换的激活变化':
+          mlpValues?'当前激活':goodfireInPopup&&atlas.values?atlas.title:'激活'} <output aria-label="3D 神经元读数">{rawNumber(
+          atlas.isPole?atlas.values?.[sel.unit]:mlpValues?.[sel.unit]??(goodfireInPopup?atlas.values?.[sel.unit]:null))}</output></p>
+        {atlas.selectedPole&&<p>{atlas.selectedPole.text}</p>}
+      </>:selected.module==='attn'?<>
+        <p>读哪里 · {atlas.isPole?'当前样本未采集':pairMass?`目标记录注意力合计 ${scaleNumber(pairMass[sel.head])}`:popupAttention?`最高权重来源 token ${popupAttention.index}（${scaleNumber(popupAttention.value)}）`:
+          currentRecord?'归档目标记录概率 '+scaleNumber(rawHead?.[sel.head]):'当前样本缺少逐 token 权重'}</p>
+        <p>写入什么 · {atlas.isPole?'当前样本未采集':study?.source&&layer===study.source.layer&&sel.head===study.source.index?
+          '本题保存选源写入差':channelValues?'已保存投影前 Z 通道，残差写入未单独采集':'当前样本缺少该头的残差写入'}</p>
+      </>:<p>{study&&selected.module==='hs'?`B${Bk} ${residualLabel}`:'坐标读数'} <output>{rawNumber(atlas.isPole?null:
+        selected.module==='embedding'?localObject?.pointValues?.[sel.coord]:
+        residual?.values?.[selected.index]??rawValues?.[selected.index]??localObject?.pointValues?.[selected.index])}</output></p>}
+      <div className="ow-popup-actions">
+        <button type="button" className="fw-tbtn" aria-expanded={inspectorOpen} onClick={event=>{
+          event.currentTarget.closest('.aw-pop')?.scrollTo({top:0});
+          setInspectorOpen(open=>!open);
+        }}>
+          {inspectorOpen?'返回对象摘要':'参数、特征与证据'}
+        </button>
+      </div>
+      {goodfireInPopup&&!inspectorOpen&&atlasReport}
+      {inspectorOpen&&<div className="ow-popup-inspector">
+        {!atlas.isPole&&expandHead&&<div className="ow-raw-readout" aria-label="当前原生读数">
+          <label>通道<select aria-label="3D Head 通道" value={channelIndex} onChange={event=>changeChannel(Number(event.target.value))}>
+            {Array.from({length:headWidth},(_,i)=><option key={i} value={i}>D{i}</option>)}
+          </select></label>
+          <p>{colorAttribution?'通道归因':'Z 原值'} <output aria-label={colorAttribution?'Head 通道归因':'Head 通道原值'}>{rawNumber(channelValues?.[channelIndex])}</output></p>
+          <p>{colorAttribution?'通道归因之和':headColor==='strength'?'RMS(Z)':'注意力概率'} <output aria-label={colorAttribution?'Head 总览归因':'Head 总览原值'}>{rawNumber(selectedHeadOverview?.[sel.head])}</output></p>
+          {channelOther&&!colorAttribution&&<p>对照 Z {rawNumber(channelOther[channelIndex])} · 差值 {rawNumber(channelValues?.[channelIndex]-channelOther[channelIndex])}</p>}
+          {headDifference&&<p>对照 {rawNumber(otherOverview?.[sel.head])} · 差值 {rawNumber(headDisplay?.[sel.head])}</p>}
+          {headField?.source&&<p>Z · {headField.source}</p>}
+          {headColor==='probability'&&Number.isFinite(rawHead?.[sel.head])&&<p>{probabilityScope}</p>}
+          {(!channelValues||!Number.isFinite(selectedHeadOverview?.[sel.head]))&&<p role="status">
+            {!channelValues?headField?.missing||'此位置未保存该头的 Z。':probabilityMissing}</p>}
+        </div>}
+        {!atlas.isPole&&selected.module==='mlp'&&mlpValues&&<div className="ow-raw-readout" aria-label="当前原生读数">
+          <p>{studyMlpLabel==='梯度归因'?studyMlpLabel:study?({mlp_activation:'A',mlp_gate:'G',mlp_value:'U'}[studyMlp])+' · '+studyMlpLabel:
+            colorAttribution?'单元归因':colorIntervention?'联合置换的激活变化':'A 原值'}
+            <output aria-label={colorAttribution?'MLP 单元归因':colorIntervention?'MLP 干预差值':'MLP 单元原值'}>{rawNumber(mlpValues[sel.unit])}</output></p>
+          {mlpOther&&<p>对照 {rawNumber(mlpOther[sel.unit])} · 差值 {rawNumber(mlpValues[sel.unit]-mlpOther[sel.unit])}</p>}
+          {mlpField.source&&<p>{mlpField.source}</p>}
+        </div>}
+        {!atlas.isPole&&selected.module==='hs'&&sa&&<ResearchDisclosure title="跨层响应与相邻坐标">
+          {sb&&<p>对照 <output>{rawNumber(sb.hs(pos,layer)[selected.index])}</output></p>}
+          {line([{v:Array.from({length:NL},(_,l)=>sa.hs(pos,l)[selected.index]),color:'#2a78d6',name:'同编号坐标的跨层响应'}],layer,2)}
+          <p>本层范数 {norm(sa.hs(pos,layer)).toFixed(1)} · {[-2,-1,1,2].map(d=>selected.index+d).filter(i=>i>=0&&i<DM).map(i=>`D${i} ${rawNumber(sa.hs(pos,layer)[i])}`).join(' · ')}</p>
+        </ResearchDisclosure>}
+        {!atlas.isPole&&selected.module==='hs'&&residual&&<div className="ow-raw-readout">
+          <p>B{Bk} {residualLabel} · {residual.source}</p>
+          {residual.other&&<p>对照 <output>{rawNumber(residual.other[selected.index])}</output> · 差值 {rawNumber(residual.values?.[selected.index]-residual.other[selected.index])}</p>}
+          {!residual.values&&<p role="status">{residual.missing}</p>}
+        </div>}
+        {!atlas.isPole&&!activeArchive&&rawValues!=null&&<ResearchDisclosure
+          key={[snapshot,layer,selected.module,selected.index,pos].join(':')} title="原始响应与来源">
+          <p>{posName(pos)} · 快照 {snapshot.slice(0,12)}</p>
+          <pre className="v8-json">{JSON.stringify({
+            snapshot,layer,module:selected.module,index:selected.index,position:pos,values:Array.from(rawValues),
+          },null,2)}</pre>
+        </ResearchDisclosure>}
+      </div>}
+      {(inspectorOpen||selected.module==='embedding')&&<div hidden={!inspectorOpen} className="ow-popup-inspector">
+        <ModelStructure key={snapshot||activeModel?.model||'missing'} detailOnly compact embeddingInScene modelKey={activeModel?.model||modelKey}
+          view={routeView==='parameters'?'parameters':'graph'} paramTab={paramTab} workspaceSelection={object} onSelection={locate}
+          onSceneData={receiveScene} mlpAtlasRun={atlas.run?.run}
+          responseContent={<p className="v8-note">{!atlas.isPole?reason:'当前 Goodfire 语料样本可查看对应的 MLP 激活。'}</p>}/>
+      </div>}
+    </section>
+  );
 
   return <div className="v8-route aw ow-graph" aria-label="模型分析">
     {!dimensionsReady && <p className="v8-note" role="status">{workspaceCatalog.loading?'正在读取中心模型目录…':workspaceCatalog.error||'中心尚未登记当前快照的完整模型结构。'}</p>}
@@ -1076,80 +1383,79 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
             <button type="button" key={id} aria-pressed={observeMode===id} onClick={()=>chooseObserveMode(id)}>{label}</button>)}</div>
         </div>
       <div className="ow-workspace-stage">
-        <aside className="ow-object-locator" aria-label="对象定位">
-          <h3>对象定位</h3>
-          <form className="ow-index-search" onSubmit={searchIndex}>
-            <input aria-label="输入原生编号" aria-describedby={indexError?'ow-index-error':undefined}
-              placeholder={fieldOpen?'B0/H0/D0 或 B0/U0':'输入 B26/H36'} value={indexQuery}
-              onChange={event=>{setIndexQuery(event.target.value);setIndexError('');}}/>
-            <button type="submit" aria-label="定位对象" title="定位对象" disabled={!dimensionsReady}>↵</button>
-          </form>
-          {indexError&&<p className="ow-index-error" id="ow-index-error" role="status">{indexError}</p>}
-          <div className="ow-archive-shortcuts" role="group" aria-label="有归档的对象">
-            <span>有归档的对象</span>
-            {shortcuts.map(({archive,label,location})=><button key={`${archive.id}:${label}`} type="button" aria-label={label} title={archive.title}
-              aria-pressed={location.layer===layer&&location.module===object.module&&location.index===object.index&&
-                (!activeArchive||activeArchive.id===archive.id)}
-              onClick={()=>openObservationArchive(archive.id,{location,scene:true})}>
-              <strong>{label}</strong><small>{location.module==='attn'?'注意力头':'MLP 单元'}</small></button>)}
-            {!shortcuts.length&&<small>{workspaceCatalog.loading?'正在读取中心档案…':'当前快照没有可访问的归档入口。'}</small>}
-            {workspaceCatalog.local&&<small role="status">中心暂不可达 · 上次同步的公开目录</small>}
-            <button type="button" onClick={workspaceCatalog.reload}>同步中心目录</button>
-          </div>
-          <div className="ow-selection" aria-live="polite"><span>当前选择</span><strong>{currentObject}</strong></div>
-          <button type="button" className="fw-tbtn ow-find-records" disabled={!activeModel} onClick={searchFromScene}>查相关测试</button>
-        </aside>
         <div className="ow-viewport">
-        <div className="ow-stage-nav" ref={stageNavRef}>
+        <div className="ow-stage-nav">
         <div className="ow-scene-bar">
           <label className="ow-model">模型<select aria-label="模型" value={activeModel?.model_snapshot||''} disabled={gen.busy}
             onChange={event=>{const target=models.find(item=>item.model_snapshot===event.target.value);if(target)selectModel(target);}}>
             {!activeModel&&<option value="">选择模型</option>}
             {models.map(model=><option key={model.model_snapshot} value={model.model_snapshot}>{shortModel(model.model)} · {model.model_snapshot.slice(0,8)}</option>)}
           </select></label>
-          {dimensionsReady&&<span className="ow-dimensions">{NB} 个块 · 每块 {object.module==='mlp'?`${NF.toLocaleString('zh-CN')} 个 MLP 单元`:`${NH} 个注意力头`}</span>}
+          {dimensionsReady&&!fieldOpen&&<select aria-label="当前模型层" value={overview?'all':layer}
+            onChange={event=>event.target.value==='all'?returnToOverview():pickLayer(Number(event.target.value))}>
+            <option value="all">全层概览 · {NB} 层</option>
+            <option value={0}>词嵌入 · L0</option>
+            {Array.from({length:NB},(_,i)=><option key={i} value={i+1}>第 {i+1} 层 · B{i}</option>)}
+          </select>}
+          {overview&&overviewLayer>0&&overviewLayer<=NB&&<button type="button" onClick={()=>pickLayer(overviewLayer)}>上次第 {overviewLayer} 层</button>}
+          {!overview&&<span className="ow-sample-label" aria-live="polite">{atlas.selectedPole?atlas.source:
+            isLive&&activeRun?posName(pos):fieldExample?fieldExample.caseId:sceneHeadCase?.id}</span>}
           {workspaceCatalog.local&&<span className="v8-note ow-bundled">中心离线缓存</span>}
           <span className="ow-view" hidden={fieldOpen}><select aria-label="空间视角" value={view} onChange={event=>setView(event.target.value)}>
             {VORDER.map(id=><option key={id} value={id}>{VIEWS[id][2]}</option>)}</select></span>
           <div className="ow-scene-actions">
             {max&&<button type="button" aria-pressed={!fieldOpen} onClick={()=>changeFieldView(false)}>3D 与控制台</button>}
             <button type="button" ref={fieldButton} aria-pressed={fieldOpen} title="在全屏中按原生编号查看全部 Head 通道与 FFN 单元" onClick={()=>changeFieldView(true)}>原生单元</button>
-            {!fieldOpen&&<button type="button" aria-expanded={displayOpen} onClick={()=>{setDisplayOpen(value=>!value);setLocator(false);}}>显示插件</button>}
-            {!fieldOpen&&<button type="button" aria-expanded={locator} onClick={()=>{setLocator(value=>!value);setDisplayOpen(false);setPop(null);}}>精确定位</button>}
+            {!fieldOpen&&!overview&&validObject&&!objectPopup&&<button type="button" onClick={()=>setObjectPopup(true)}>对象详情</button>}
+            {!fieldOpen&&<button type="button" aria-expanded={displayOpen} onClick={()=>setDisplayOpen(value=>!value)}>高级显示</button>}
+            {max&&<button type="button" ref={consoleToggleRef} aria-controls="ow-console" aria-expanded={!consoleClosed}
+              onClick={()=>consoleClosed?setConsoleClosed(false):closeConsole()}>{consoleClosed?'打开控制台':'隐藏控制台'}</button>}
             <button type="button" onClick={()=>changeFullscreen(!max)}>
               {max?'退出全屏（Esc）':'⛶ 全屏'}</button>
           </div>
         </div>
-        {!fieldOpen&&atlasControls}
-        {!fieldOpen&&sceneMeasures&&Bk>=0&&<div className="ow-heat-controls" role="group" aria-label="3D 数值着色">
-          {shown('heads')&&<label>Head 着色<select aria-label="Head 着色量" value={headColor} onChange={event=>setHeadColor(event.target.value)}>
+        {!fieldOpen&&!overview&&sceneMeasures&&!atlas.isPole&&Bk>=0&&(!analysisPart||analysisPart.id==='heads')&&<div className="ow-heat-controls" role="group" aria-label="3D 数值着色">
+          {shown('heads')&&!colorAttribution&&<label>Head 着色<select aria-label="Head 着色量" value={headColor} onChange={event=>setHeadColor(event.target.value)}>
             <option value="probability">注意力概率</option><option value="strength">输出强度</option>
           </select></label>}
-          <button type="button" className="fw-tbtn" aria-pressed={locked}
-            onClick={()=>setScaleLock(locked?null:{snapshot,probability:probabilityAuto,strength:headAuto,channel:channelAuto,mlp:mlpAuto})}>锁定色标</button>
+          {scaleLockButton}
           {shown('heads')&&Number.isFinite(overviewScale)&&<span data-scene-scale="heads">Head {headDifference?'±':'0–'}{scaleNumber(overviewScale)}</span>}
           {expandHead&&Number.isFinite(channelScale)&&<span data-scene-scale="channels">通道 ±{scaleNumber(channelScale)}</span>}
           {shown('mlp')&&Number.isFinite(mlpScale)&&<span data-scene-scale="mlp">MLP ±{scaleNumber(mlpScale)}</span>}
-          {bundledPosition}
+          {!study&&bundledPosition}
           {sceneHeadCase&&!(cur==='heads'&&matchingHeadRun)&&<ArchiveHeadCondition data={selection} caseId={sceneHeadCase.id} onCase={changeHeadCase}/>}
         </div>}
-        {!fieldOpen&&liveResult&&<div className="ow-scene-record" role="region" aria-label="3D 运行状态">
-          <strong>本次运行</strong><span title={liveResult.id}>轨迹 {liveResult.id.slice(0,16)}</span><span>{posName(pos)}</span>
-          {liveResult.readout?.includes(pos)&&<span>模块读出</span>}
-          {liveResult.top?.[0]&&<span>下一 token <code>{tokText(liveResult.top[0].text)}</code></span>}
+        {colorPair&&<div className="ow-heat-controls" role="group" aria-label="颜色绑定原题对照">
+          <span>{archiveBundle.data.caseId} · 预期 {colorPair.expected} · 首词 {colorPair.actual} · 红−蓝 {rawNumber(colorPair.margin)}</span>
+          <button type="button" className="fw-tbtn" disabled={!colorPartner} onClick={()=>openObservationArchive(colorPartner.id,
+            {scene:true,location:validObject&&layer>0?selected:activeArchive.location,
+              row:archiveBundle.row?.key})}>切到对照原题</button>
+          <button type="button" className="fw-tbtn" aria-pressed={colorDifference} disabled={!pairedColor||colorAttribution||colorIntervention}
+            onClick={()=>setColorDifference(value=>!value)}>当前题减对照题</button>
+          {(colorPair.hasAttribution||colorPair.caseEffects)&&<label>着色口径<select aria-label="颜色图谱着色口径"
+            value={colorAttribution?'attribution':colorIntervention?'intervention':'raw'}
+            onChange={event=>{setColorQuantity(event.target.value);setColorDifference(false);setHeadColor('strength');setScaleLock(null);}}>
+            <option value="raw">原值</option>{colorPair.hasAttribution&&<option value="attribution">成对梯度归因</option>}
+            {colorPair.caseEffects&&<option value="intervention">联合置换的激活变化</option>}
+          </select></label>}
+          {!pairedColor&&<span role="status">{colorComparison.error||'等待取得同家族、同位置的对照原场。'}</span>}
+          <ResearchDisclosure title="证据与缺测">
+            <p>{colorPair.family} · {archiveBundle.data.run}</p>
+            <p>归因 · {colorPair.missing?.attribution}</p>
+            <p>干预 · {colorPair.missing?.causal}</p>
+            {colorPair.caseEffects&&<p>
+              正确色分差损失 · 联合 {rawNumber(colorPair.caseEffects.loss?.joint)}
+              {' · '}对照 {rawNumber(colorPair.caseEffects.loss?.control)} · 恢复 {rawNumber(colorPair.caseEffects.loss?.restore)}
+              {' · '}本句式{colorPair.caseEffects.passed?'过门':'未过门'}
+            </p>}
+            <p>VPD · {colorPair.missing?.vpd}</p>
+          </ResearchDisclosure>
         </div>}
-        {!fieldOpen&&(recordOnScene||activeReference&&replay)&&<div className="ow-scene-record" role="region" aria-label="3D 测试读数">
-          {recordOnScene?<><strong>{nativeAddress(recordOnScene.location)}</strong><span>归档原题 {recordOnScene.caseId} · {recordOnScene.readout}</span>
-            {recordOnScene.output!=null&&<span>实际输出 <code>{recordOnScene.output}</code></span>}</>:
-            <span role="status">{fieldSourceError||'正在核对逐题轨迹。'}</span>}
-          <button className="fw-tbtn" type="button" onClick={showRecordPanel}>查看测试记录</button>
-        </div>}
-        {!fieldOpen&&sceneAnalysis&&<div className="ow-scene-record" role="region" aria-label="3D 分析结果">
-          <strong>{sceneAnalysis.title}</strong><span>{sceneAnalysis.scope}</span>
-          {!sceneAnalysis.layers&&<span>{nativeAddress(sceneAnalysis.location||{})} · {sceneAnalysis.readout}</span>}
-          {sceneAnalysis.values.map(value=><span key={value}>{value}</span>)}
-          <button type="button" className="fw-tbtn" onClick={()=>setPinnedAnalysis(null)}>清除标记</button>
-        </div>}
+        {study&&<StudyReplayControls data={archiveBundle.data} row={archiveBundle.row} block={layer} field={archiveBundle.field}
+          mlpMeasure={studyMlp} onMeasure={measure=>{setStudyMlp(measure);setScaleLock(null);}}
+          onCondition={key=>{setBundleRow(key);saveView({observeArchiveRow:key});}}
+          onCase={next=>{setStudyCase(next);saveView({observeStudyCase:next});}}
+          onLocate={(location,row)=>openObservationArchive(activeArchive.id,{scene:true,location,row})}/>}
         {displayOpen&&<div className="aw-locator ow-display" role="group" aria-label="显示插件">
           {[['heads','Head'],['hs','HiddenState'],['mlp','MLP']].map(([id,name])=><label key={id}>
             <input type="checkbox" checked={shown(id)} onChange={()=>chooseDisplay(id)}/>{name} 网格</label>)}
@@ -1164,34 +1470,15 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
           </>}
         </div>}
       </div>
-      <Scene dims={{ NL, describe:describeScene }} objs={objs} layer={layer} view={view} tex={sceneTextures} marks={marks} onPick={onPick}
-        overlays={overlays} live={colorValues&&sa?liveResult:null} links={sceneLinks}
-        archive={spatialOverlay} headChannels={fieldOpen?null:headChannels}/>
-      {!fieldOpen&&((sceneMeasures&&fieldKind==='ffn'&&validObject)||expandHead)&&<div className="ow-scene-record ow-raw-readout" role="region" aria-label="3D 原生读数">
-        {expandHead?<>
-          <strong>B{Bk}/H{sel.head}</strong>
-          <label>通道<select aria-label="3D Head 通道" value={channelIndex} onChange={event=>changeChannel(Number(event.target.value))}>
-            {Array.from({length:headWidth},(_,i)=><option key={i} value={i}>D{i}</option>)}
-          </select></label>
-          <span>Z 原值 <output aria-label="Head 通道原值">{rawNumber(channelValues?.[channelIndex])}</output></span>
-          <span>{headColor==='strength'?'RMS(Z)':'注意力概率'} <output aria-label="Head 总览原值">{rawNumber(selectedHeadOverview?.[sel.head])}</output></span>
-          {headDifference&&<span>对照 <output>{rawNumber(otherHead[sel.head])}</output> · 差值 <output>{rawNumber(headDisplay[sel.head])}</output></span>}
-          {headField?.source&&<span>Z · {headField.source}</span>}
-          {headColor==='probability'&&Number.isFinite(rawHead?.[sel.head])&&<span>{probabilityScope}</span>}
-          {(!channelValues||!Number.isFinite(selectedHeadOverview?.[sel.head]))&&<span role="status">
-            {!channelValues ? headField?.missing||'此位置未保存该头的 Z。' : probabilityMissing}</span>}
-        </>:<>
-          <strong>B{Bk}/U{sel.unit}</strong>
-          <span>A 原值 <output aria-label="MLP 单元原值">{rawNumber(mlpValues?.[sel.unit])}</output></span>
-          {mlpOther&&<span>对照 <output>{rawNumber(mlpOther[sel.unit])}</output> · 差值 <output>{rawNumber(mlpDisplay[sel.unit])}</output></span>}
-          {mlpField.source&&<span>{mlpField.source}</span>}
-          {!mlpValues&&<span role="status">{mlpMissing}</span>}
-        </>}
-      </div>}
-      {fieldOpen&&<section className="ow-native-field" aria-label="全屏原生单元">
+      <Scene dims={{ NL, describe }} objs={sceneObjects} layer={overview?overviewLayer:layer} overview={overview} view={view} tex={sceneTextures} marks={marks} onPick={onPick}
+        surfaceRef={canvasSurfaceRef}
+        popup={popup} popupWide={inspectorOpen||goodfireInPopup} overlays={overview?null:overlays} live={!overview&&colorValues&&sa?liveResult:null} links={sceneLinks}
+        intervention={!overview&&!fieldOpen&&colorIntervention&&archiveBundle.row?.key==='query'?colorPair.caseEffects:null}
+        archive={spatialOverlay} headChannels={fieldOpen||overview||atlas.isPole?null:headChannels} recursion={overview?null:recursion.track}/>
+      {fieldOpen&&<section className="ow-native-field" aria-label="全屏原生单元" ref={nativeSurfaceRef}>
         <header><h3>{fieldKind==='head'?'Head 内部通道':fieldKind==='ffn'?'FFN 神经元':'原生单元'}</h3>
           <div className="ow-field-controls">
-            {!(atlas.run&&fieldKind==='ffn')&&<label>读数来源<select aria-label="原生读数来源" value={activeArchive?.id||(replay||liveResult?'current':'')}
+            {observeMode==='archive'&&<label>读数来源<select aria-label="原生读数来源" value={activeArchive?.id||(replay||liveResult?'current':'')}
               onChange={e=>openObservationArchive(e.target.value)}>
               {!liveResult&&<option value="">当前工作区</option>}
               {(replay||liveResult)&&<option value="current">{replay?'当前测试轨迹':'本次本机采集'}</option>}
@@ -1213,8 +1500,7 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
                 {fieldExample.positions.map((p,i)=><option key={p.site} value={i}>{EXAMPLE_SITES[i]} · token {p.index}</option>)}
               </select></label> : activeArchive?null:tokenPicker)}
           </div>
-          {activeArchive&&<p className="v8-note">覆盖范围 · {activeArchive.coverage}</p>}
-          {atlasControls}
+          {fieldKind==='ffn'&&atlasControls}
         </header>
         {fieldKind&&validObject&&layer>0&&dimensionsReady?<Suspense fallback={<p role="status">正在载入原生单元视图…</p>}>
           <FullNativeField kind={fieldKind} model={activeModel.model} snapshot={snapshot} block={Bk} head={sel.head} unit={sel.unit}
@@ -1223,71 +1509,50 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
             position={pos} mlpOk={mlpOk} sourceError={fieldSourceError}
             atlas={atlas.run&&fieldKind==='ffn'?atlas:null}
             bundled={selectedBundle}
-            channel={fieldChannel} onChannel={changeChannel} onHead={i=>pickFieldKind('head',Bk,i)}
-            onPick={i=>pickFieldKind('ffn',Bk,i)}/>
+            channel={fieldChannel??0} onChannel={changeChannel} onHead={i=>pickFieldKind('head',Bk,i)}
+            resultsHost={fieldResults} onPick={i=>pickFieldKind('ffn',Bk,i)}/>
         </Suspense>:<p role="status">请选择一个模型块中的 Head 或 FFN，即可按编号查看全部分量。</p>}
-        {atlasReport}
       </section>}
-      {locator&&<form className="aw-locator" aria-label="原生索引定位" onSubmit={event=>{
-        event.preventDefault();
-        const form=new FormData(event.currentTarget),targetLayer=Number(form.get('layer')),index=Number(form.get('index'));
-        const limit=findKind==='hs'?DM:findKind==='mlp'?NF:NH;
-        if(!Number.isInteger(targetLayer)||!Number.isInteger(index)||targetLayer<(findKind==='hs'?0:1)||targetLayer>=NL||index<0||index>=limit)return;
-        locate({layer:targetLayer,module:findKind,index});
-        if(featureAnalysisActive&&findKind==='mlp')setFeatureKind('unit');
-        setLocator(false);
-      }}>
-        <label>层（L0 = 词嵌入）<input name="layer" type="number" min={findKind==='hs'?0:1} max={NL-1} defaultValue={Math.max(findKind==='hs'?0:1,layer)} required/></label>
-        <label>对象<select aria-label="定位对象类型" value={findKind} onChange={event=>setFindKind(event.target.value)}>
-          <option value="mlp">MLP 单元</option><option value="attn">Head</option><option value="hs">HiddenState 坐标</option></select></label>
-        <label>原生编号<input name="index" type="number" min="0" max={(findKind==='hs'?DM:findKind==='mlp'?NF:NH)-1} defaultValue="0" required/></label>
-        <button type="submit" className="fw-tbtn primary" disabled={!dimensionsReady}>定位单元</button>
-      </form>}
       <div className="aw-legend v8-note"><span><i style={{background:'#e5def3'}}/>注意力</span><span><i style={{background:'#dcefe4'}}/>MLP</span>
         <span><i style={{background:'#172033'}}/>残差主干</span>
-        {colorValues&&(channelValues||mlpValues||exampleReplay||native)&&<span><i style={{background:'linear-gradient(90deg,#d4622b,#fff,#1f5fbf)'}}/>通道与 MLP · 蓝正橙负，白为零{mlpOther?' · MLP 显示对照差值':''}</span>}
+        {colorValues&&(channelValues||mlpValues||exampleReplay||native)&&<span><i style={{background:'linear-gradient(90deg,#d4622b,#fff,#1f5fbf)'}}/>通道与 MLP · 蓝正橙负，白为零{mlpDiffActive?' · 显示当前题减对照题':''}</span>}
         {colorValues&&shown('mlp')&&atlas.values&&<span><i style={{background:atlas.signed?'linear-gradient(90deg,#d4622b,#fff,#1f5fbf)':'linear-gradient(90deg,#fff,#1f5fbf)'}}/>
           MLP · {atlas.title} · {atlas.signed?'蓝正橙负，白为零':'由白到蓝，数值逐渐增大'}</span>}
-        {colorValues&&shown('heads')&&selectedHeadOverview&&<span>{headColor==='strength'?'Head 越蓝，输出 Z 的均方根越大':headDifference?'Head 概率差值 · 蓝高橙低':'Head 越蓝，注意力概率越高'}</span>}
-        {colorValues&&shown('heads')&&headColor==='strength'&&diffOn&&<span>对照没有 Head 输出场，显示本运行强度。</span>}
-        {colorValues&&sceneMeasures&&Bk>=0&&shown('heads')&&overviewMissing&&<span>Head · {overviewMissing}</span>}
-        {colorValues&&sceneMeasures&&Bk>=0&&shown('mlp')&&!mlpValues&&fieldKind!=='ffn'&&<span>MLP · {mlpMissing}</span>}
+        {colorValues&&shown('heads')&&headDisplay&&<span>{colorAttribution?'Head 通道归因相加 · 蓝推高红−蓝分差，橙降低分差':headDifference ?
+          `Head ${headColor==='strength'?'输出强度':'注意力概率'}差值 · 蓝增橙减` :
+          headColor==='strength'?'Head 越蓝，输出 Z 的均方根越大':'Head 越蓝，注意力概率越高'}</span>}
         {marks.some(mark=>mark.feature)&&<span><i style={{background:'#b87916'}}/>冻结单元组</span>}
         {colorValues&&browsing&&localObject?.legend?.map(entry=><span key={entry.name}><i style={{background:entry.color}}/>{entry.name}</span>)}
-        {sceneLinks.length>0&&<span>紫虚线为共同响应，蓝线为登记关联</span>}
-        <span>{SCENE_MOUSE_HINT} · 点击层或网格 · 灰色为结构或缺测</span>
+        {recursionLinks.length>0?<span>橙虚线为 B34 权重对齐候选</span>:
+          sceneLinks.length>0&&<span>紫虚线为共同响应，蓝线为登记关联</span>}
+        <span>{overview?'点击一层后选择分析部件':SCENE_MOUSE_HINT+' · 灰色为结构或缺测'}</span>
       </div>
-      {visiblePop&&<div className="aw-pop" role="dialog" aria-label="单元详情" style={{
-        left:'clamp(8px, '+(visiblePop.x+16)+'px, calc(100% - 344px))',
-        top:'clamp(80px, '+(visiblePop.y+24)+'px, calc(100% - 260px))'}}>
-        <button type="button" className="x" aria-label="关闭" onClick={()=>setPop(null)}>×</button>
-        {renderPopBody()}{objectEvidence}
-      </div>}
         </div>
       </div>
-    </section>
-
-    <section hidden={fieldOpen} className={'v8-card aw-cons'+(max?' ow-float':'')} aria-label="控制台" ref={consoleRef}
-      style={max?{left:'clamp(var(--ow-float-left, 8px), '+float.x+'px, calc(100% - var(--ow-float-width) - 8px))',
-        '--ow-float-top':stageHeight ? stageHeight+8+'px' : undefined,
-        '--ow-float-y':'clamp(var(--ow-float-top), '+float.y+'px, max(var(--ow-float-top), 45vh))'}:undefined}>
-      {max&&<div className="ow-float-head">
-        <div className="ow-grip" onPointerDown={moveFloatingPanel}><strong>控制台</strong><span>拖动标题栏移动</span></div>
+      <FloatingConsole floating={max} closed={consoleClosed} onClose={closeConsole} frameRef={consoleRef}
+        surfaceRef={fieldOpen?nativeSurfaceRef:canvasSurfaceRef} layerControl={
         <label className="ow-layer-step">第 {layer} 层<input type="range" min="0" max={NL-1} value={layer}
           aria-label="全屏层" disabled={!dimensionsReady} onChange={event=>setLayer(+event.target.value)}/></label>
-      </div>}
+      }>
       <div className="aw-body"><div className="aw-right" ref={panelRef}>
         <div className="ow-console-nav">
-          <div className="aw-tabs" role="tablist" aria-label="控制台功能">{tabSelectors.map(([id,title])=>
+          <div className="aw-tabs" role="tablist" aria-label="控制台功能">{CONSOLE_TABS.filter(([id])=>visibleConsoleTabs.includes(id)).map(([id,title])=>
             <button key={id} type="button" role="tab" id={'console-tab-'+id} aria-controls={'console-panel-'+id}
-              aria-selected={consoleTab===id} onClick={()=>selectConsoleTab(id)}>{id==='object'&&observeMode==='live'?'特征分析':title}</button>)}</div>
+              aria-selected={consoleTab===id} onClick={()=>selectConsoleTab(id)}>{title}</button>)}</div>
         </div>
         <div className="ow-console-layout">
-        {consoleTab==='plugin'&&ops}
+        {ops}
         <div className="ow-console-content">
+        {fieldOpen&&<section className="ow-native-console" aria-label="原生单元读数">
+          {activeArchive?.coverage&&<h4 className="ow-console-heading">原生单元读数
+            <ConsoleHelp label="原生归档覆盖范围">{activeArchive.coverage}</ConsoleHelp></h4>}
+          {locateForm}
+          <div className="ow-field-results" ref={setFieldResults}/>
+        </section>}
         {visibleConsoleTabs.includes('run')&&<div id="console-panel-run" role="tabpanel" aria-labelledby="console-tab-run" hidden={consoleTab!=='run'}>
           {observeMode==='live'&&<section className="ow-mode-panel" aria-label="实时模式工作区">
-            <div className="ow-section-head"><div><h3>实时模式</h3><p>提交文本进行一次本机前向，并在 3D 中查看采集结果。</p></div>
+            <div className="ow-section-head"><h3 className="ow-console-heading">本机运行
+              <ConsoleHelp label="本机运行说明">使用本机模型运行输入，采到的轨迹和原生读数可以在上方 3D 查看。</ConsoleHelp></h3>
               <button className="fw-tbtn" disabled={gen.busy||!models.length} onClick={showExample}>回放中心实测样例</button></div>
             {exampleError&&<p role="alert">{exampleError}</p>}
             {runtimeControls}
@@ -1304,9 +1569,11 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
                 onClick={generate}>{gen.busy?'正在采集…':'开始运行'}</button>}
               {showLayerStep}{tokenPicker}
             </div>
-            {runReason&&<p className="v8-note">{runReason}</p>}
-            {live.checked&&live.base==null&&<p className="v8-note">在项目目录运行 <code>.venv/Scripts/python.exe server/live_only_app.py</code> 后，点击「重新查找本机服务」。</p>}
-            {gen.err&&<p role="alert">{gen.err}</p>}
+            {runReason&&<p className="ow-console-note" role="status">{runReason}</p>}
+            {live.checked&&live.base==null&&<ResearchDisclosure title="本机服务诊断">
+              <p className="ow-console-note">在项目目录运行 <code>.venv/Scripts/python.exe server/live_only_app.py</code> 后，点击「重新查找本机服务」。</p>
+            </ResearchDisclosure>}
+            {gen.err&&inputMode==='task'&&<p className="ow-console-error" role="alert">{gen.err}</p>}
             {inputMode==='task'&&<ObservationTask execute={executeText} observe={observeTask} preview={editInput}
               busy={gen.busy} disabled={runReason}/>}
             {exampleReplay&&<div className="ow-run-sample">
@@ -1318,13 +1585,16 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
               {gen.res?.snapshot===snapshot&&<button className="fw-tbtn" onClick={()=>{setExampleActive(false);setTab('result');}}>回到本次运行</button>}
             </div>}
             {!exampleReplay&&liveResult&&<>
-              <div className="ow-run-nav"><span>本次轨迹 {liveResult.id} · {liveResult.elapsed} ms</span>
+              <div className="ow-run-nav"><span className="ow-console-note">本次轨迹 <code>{liveResult.id}</code></span>
                 <button type="button" className="fw-tbtn" onClick={()=>changeFieldView(true)}>查看本次原生读数</button>
                 <span className="aw-seg" role="group" aria-label="实时结果">
                   <button type="button" aria-pressed={runTab==='result'} onClick={()=>setTab('result')}>预测结果</button>
                   <button type="button" aria-pressed={runTab!=='result'} onClick={()=>setTab('live')}>逐层变化</button>
                 </span></div>{panel}
             </>}
+            {!liveResult&&!exampleReplay&&inputMode==='manual'&&<section className="ow-result-section" aria-label="运行结果">
+              <h4>运行结果</h4><ConsoleReadoutState loading={gen.busy&&'正在采集…'} error={gen.err}/>
+            </section>}
           </section>}
           {consoleTab==='run'&&observeMode==='archive'&&<>
             <div className="ow-run-nav">
@@ -1332,9 +1602,18 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
                 {[['three','三线索对照'],['pair','冻结样本对'],...(traceId?[['trace','归档轨迹']]:[])].map(([id,title])=>
                   <button key={id} type="button" role="tab" aria-selected={id==='trace'?replay:!replay&&comparisonView===id}
                     onClick={()=>changeArchiveView(id)}>{title}</button>)}</div>
-              <button className="fw-tbtn" disabled={!headExample} onClick={()=>openObservationArchive(headExample?.id,{scene:true})}>在 Head 中观察 B26/H36 →</button>
+              {!replay&&comparisonView==='three'&&headExample?.snapshot===snapshot&&headExample&&
+                <button className="fw-tbtn" onClick={()=>openObservationArchive(headExample.id,{scene:true})}>在 3D 查看此对照</button>}
             </div>
-            {replay?<section className="ow-mode-panel"><h3>归档轨迹</h3><p>{native?'轨迹 '+traceId:reason}</p>
+            {replay?<section className="ow-mode-panel"><h3>归档轨迹</h3>
+              {(currentRecord||!recordOnScene&&activeReference)&&<div className="ow-result-line" role="region" aria-label="归档测试读数">
+                {currentRecord?<><strong>{nativeAddress(currentRecord.location)}</strong><span>归档原题 {currentRecord.caseId} · {currentRecord.readout}</span>
+                  <span>实际输出 <code>{currentRecord.output??'无'}</code></span></>:
+                  <ConsoleReadoutState loading={!traceService.checked&&'正在核对逐题轨迹…'}
+                    error={recordTraceMismatch&&fieldSourceError} reason={fieldSourceError}/>}
+                <button className="fw-tbtn" type="button" onClick={showRecordPanel}>查看测试记录</button>
+              </div>}
+              {native&&<p className="ow-console-note">轨迹 <code>{traceId}</code></p>}
               <div className="ow-step-list">{tokenPicker}{showLayerStep}</div>{panel}</section>:
               comparisonView==='three'?<Suspense fallback={<p role="status">正在读取归档对照…</p>}>
                 {snapshot===headExample?.snapshot?<ThreeCueComparison/>:<p>三线索对照绑定 Qwen3-14B。上方可切换到对应模型。</p>}
@@ -1346,52 +1625,80 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
           </>}
         </div>}
         <div id="console-panel-plugin" role="tabpanel" aria-labelledby="console-tab-plugin" hidden={consoleTab!=='plugin'}>
-          {consoleTab==='plugin'&&(matchingHeadRun&&pluginTab==='heads'?<ArchiveHead data={selection} caseId={headCase} model={activeModel?.model} fullscreen={max}
-            onCase={changeHeadCase}/>:
-            (archivedUnit || observeMode==='features') && pluginTab==='mlp' && layer===matchingExample?.block+1 && sel.unit!=null ?
-              <section className="ow-mode-panel" aria-label="MLP 归档激活">
-                <h3>B{layer-1}/U{sel.unit} 在四个位置的激活</h3>
-                <p className="v8-note">Phase {matchingExample.phase} · {shortModel(activeModel.model)} · {matchingExample.caseId}</p>
-                <table className="ow-value-table"><thead><tr><th>采集位置</th><th>Token</th><th>原生激活</th></tr></thead>
-                  <tbody>{matchingExample.positions.map((entry,i)=><tr key={entry.site}><td>{EXAMPLE_SITES[i]}</td><td>{entry.index}</td>
-                    <td>{matchingExample.field('mlp',layer,i)[sel.unit]}</td></tr>)}</tbody>
-                </table><ExampleSource sample={matchingExample}/>
+          {consoleTab==='plugin'&&!fieldOpen&&<>
+            {analysisPart&&<section className="ow-analysis-controls" aria-label="所选部件的分析">
+              {analysisPart.id==='mlp'&&<div className="ow-mlp-categories" role="group" aria-label="MLP 分析类别">
+                {MLP_CATEGORIES.map(([id,label])=><button type="button" key={id} className="fw-tbtn"
+                  aria-pressed={mlpCategory===id} onClick={()=>chooseMlpCategory(id)}>{label}</button>)}
+              </div>}
+              <div className="ow-part-toolbar">
+                {locateForm}
+                <button type="button" className="fw-tbtn" disabled={!activeModel} onClick={searchFromScene}>查相关测试</button>
+              </div>
+              {!!analysisShortcuts.length&&<details className="ow-part-archives">
+                <summary>归档对象</summary>
+                <div className="ow-archive-shortcuts" role="group" aria-label="此部件的归档对象">
+                  {analysisShortcuts.map(({archive,label,location})=><button key={`${archive.id}:${label}`} type="button" title={archive.title}
+                    aria-pressed={location.layer===layer&&location.index===object.index} onClick={()=>selectIndex(location)}>{label}</button>)}
+                </div>
+              </details>}
+            </section>}
+            {pluginTab==='mlp'?<section className="ow-result-section" aria-label="当前观察结果">{mlpResult}</section>:
+              analysisPart&&overview?<section className="ow-result-section" aria-label="当前观察结果">
+                <ConsoleReadoutState reason="选择一个模型层查看读数。"/>
               </section>:
-            bundleId&&DEFAULT_PLUGINS.includes(pluginTab)?<section className="ow-mode-panel" aria-label="原生归档来源">
-              <h3>{activeArchive.title}</h3>
-              <p>{activeArchive.coverage}</p>
-              {fieldSourceError?<p role="status">{fieldSourceError}</p>:
-                <p>{pluginTab==='hs'||pluginTab==='lens'?'此摘录未保存这项读数。':'在上方 3D 网格点选部件查看此归档的原值。'}</p>}
-            </section>:
+              (!overview||!analysisPart)&&pluginTab!=='embedding'&&<section className="ow-result-section" aria-label="当前观察结果">
+            {atlas.isPole&&pluginTab?<ConsoleReadoutState reason="当前 Goodfire 语料样本未配对此部件的读数。"/>:
+            matchingHeadRun&&pluginTab==='heads'?<ArchiveHead data={selection} caseId={headCase} model={activeModel?.model} fullscreen={max}
+            onCase={changeHeadCase}/>:
+            bundleId&&DEFAULT_PLUGINS.includes(pluginTab)?<>
+              {pluginTab==='lens'||(pluginTab==='hs'&&!residual?.values)||(pluginTab==='heads'&&!headDisplay&&!channelValues)?
+                <ConsoleReadoutState error={archiveBundle.error||archiveBundle.fieldError}
+                  loading={(!archiveBundle.data||archiveBundle.pending)&&'正在读取归档…'}
+                  reason={fieldSourceError||(pluginTab==='heads'?overviewMissing:'此摘录未保存这项读数。')}/>:
+                <div className="ow-result-line"><strong>{currentObject}</strong><span className="ow-console-note">{activeArchive.title}</span></div>}
+            </>:
             exampleReplay&&DEFAULT_PLUGINS.includes(pluginTab)?<section className="ow-mode-panel">
-              <h3>{pluginTab==='heads'?'Head':pluginTab==='mlp'?'MLP':pluginTab==='hs'?'HiddenState':'Logit Lens'} · 归档样例</h3>
               <ExamplePositions sample={exampleReplay} site={exampleSite} onSite={setExampleSite}/>
-              {exampleField?<p className="ow-inline-value">{pluginTab==='mlp'?'原生单元 U':'原生坐标 '}{exampleIndex}
-                <output>{exampleField[exampleIndex]?.toFixed(4)??'未采集'}</output></p>:
-                <p>{pluginTab==='mlp'?'样例只采集了 B36 的 MLP 激活。':'该样例未保存此项读数。'}</p>}
-            </section>:panel)}
-          {consoleTab==='plugin'&&!activeArchive&&rawValues!=null&&<ResearchDisclosure
-            key={[snapshot,layer,selected.module,selected.index,pos].join(':')} title="当前对象的完整响应与来源">
-            <p>{posName(pos)} · 快照 {snapshot.slice(0,12)}</p>
-            <pre className="v8-json">{JSON.stringify({
-              snapshot,layer,module:selected.module,index:selected.index,position:pos,values:Array.from(rawValues),
-            },null,2)}</pre>
-          </ResearchDisclosure>}
+              {exampleField?<p className="ow-inline-value">原生坐标 {sel.coord??0}
+                <output>{rawNumber(exampleField[sel.coord??0])}</output></p>:
+                <ConsoleReadoutState reason="该样例未保存此项读数。"/>}
+            </section>:panel}
+            {sceneAnalysis?.plugin===pluginTab&&<div className="ow-result-line" role="region" aria-label="已标记的分析结果">
+              <strong className="ow-console-heading">{sceneAnalysis.title}
+                <ConsoleHelp label="分析标记说明">{sceneAnalysis.scope}</ConsoleHelp></strong>
+              {!sceneAnalysis.layers&&<span>{nativeAddress(sceneAnalysis.location||{})} · {sceneAnalysis.readout}</span>}
+              {sceneAnalysis.values.map(value=><span key={value}>{value}</span>)}
+              <button type="button" className="fw-tbtn" onClick={()=>setPinnedAnalysis(null)}>清除标记</button>
+            </div>}
+            </section>}
+            {!pluginTab&&<ConsoleReadoutState reason="选择一个分析部件。"/>}
+            {!overview&&analysisShortcuts.filter(item=>item.location.layer===layer&&item.location.index===object.index)
+              .filter(item=>item.archive.id!==activeArchive?.id).map(({archive,location})=>
+              <div className="ow-result-line ow-part-archive-result" key={archive.id}><span>{archive.title}</span>
+                <button className="fw-tbtn" type="button" onClick={()=>openObservationArchive(archive.id,{location,scene:true})}>回放测试记录</button>
+              </div>)}
+          </>}
         </div>
         {visibleConsoleTabs.includes('object')&&<div id="console-panel-object" role="tabpanel" aria-labelledby="console-tab-object" className="aw-object-host" hidden={consoleTab!=='object'}>
           {consoleTab==='object'&&<>
-            {atlasReport}
-            {observeMode==='live'&&liveResult&&<div className="ow-run-nav">
-              <span>本次轨迹 {liveResult.id} · {posName(pos)}</span>
-              <button type="button" className="fw-tbtn" onClick={()=>changeFieldView(true)}>查看本次原生读数</button>
-            </div>}
-            {!atlas.run&&<NeuronExample sample={matchingExample} kind={featureKind} onKind={setFeatureKind}
+            {featureAnalysisActive&&(!selected||selected.module==='mlp'&&layer===matchingExample?.block+1)&&!atlas.run&&<NeuronExample sample={matchingExample} kind={featureKind} onKind={setFeatureKind}
               unit={layer===matchingExample?.block+1?sel.unit:null} onLocate={locateExampleNeuron}
               onGroup={()=>{setFeatureMarks(true);locateExampleNeuron();}}/>}
-            <ModelStructure key={snapshot||activeModel?.model||'missing'} detailOnly compact modelKey={activeModel?.model||modelKey}
-              view={routeView==='parameters'?'parameters':'graph'} paramTab={paramTab} workspaceSelection={object} onSelection={locate} onSceneData={receiveScene}
-              mlpAtlasRun={atlas.run?.run}
-              responseContent={<p className="v8-note">{reason}</p>}/>
+            {!!shortcuts.length&&<div className="ow-archive-shortcuts" role="group" aria-label="有归档的对象">
+              {shortcuts.map(({archive,label,location})=><button key={`${archive.id}:${label}`} type="button" title={archive.title}
+                onClick={()=>locate(location)}>{label}</button>)}
+            </div>}
+            {validObject&&!overview?objectEvidence:!shortcuts.length&&<ConsoleReadoutState reason="点选 3D 网格中的对象后，可以查看它的结构和档案。"/>}
+            {(snapshot||context.run||traceId)&&<ResearchDisclosure title="研究记录与来源">
+              <MainlineStatus/>
+              {snapshot&&<p className="ow-console-note">模型快照 <code>{snapshot}</code></p>}
+              {observeMode==='archive'&&context.run&&<p className="ow-console-note">测试运行 <code>{context.run}</code></p>}
+              {traceId&&<button type="button" className="fw-tbtn" onClick={()=>{
+                chooseObserveMode('archive');setArchiveSource({trace:traceId,kind:'trace'});setTab('live');setConsoleTab('run');
+                saveView({observeTab:'run',observePlugin:'live'});
+              }}>回放来源轨迹</button>}
+            </ResearchDisclosure>}
           </>}
         </div>}
         {visibleConsoleTabs.includes('research')&&<div id="console-panel-research" role="tabpanel" aria-labelledby="console-tab-research" hidden={consoleTab!=='research'}>
@@ -1402,14 +1709,15 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
             <TestRecords key={workspaceSearch?.serial||0} model={activeModel&&shortModel(activeModel.model)}
               workspaceSearch={workspaceSearch} onOpenNativeArchive={openObservationArchive} onReplay={openCaseReplay}/></Suspense>}</div>
           <div hidden={recordTab!=='library'}>{libraryVisited&&renderArchive?.({onLocate:locateLibraryEntry,onOverlay:setArchiveLayer})}</div>
-          <div hidden={recordTab!=='methods'}>{recordVisited.has('methods')&&<>
+          <div hidden={recordTab!=='methods'}>{recordVisited.has('methods')&&(methodItems.length?<>
             <div className="v6-toolbar aw-panel-toolbar"><label>研究工具<select aria-label="研究方法" value={methodId}
               onChange={event=>setMethodId(event.target.value)}>{methodItems.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label></div>
-            <div className="aw-method-content">{methodItems.find(item=>item.id===methodId)?.render()}</div></>}</div>
-          <div className="aw-method-content" hidden={recordTab!=='history'}>{recordVisited.has('history')&&historyContent}</div>
+            <div className="aw-method-content">{methodItems.find(item=>item.id===methodId)?.render()}</div></>:<ConsoleReadoutState/>)}</div>
+          <div className="aw-method-content" hidden={recordTab!=='history'}>{recordVisited.has('history')&&(historyContent||<ConsoleReadoutState/>)}</div>
         </div>}
         </div></div>
       </div></div>
+      </FloatingConsole>
     </section>
   </div>;
 }

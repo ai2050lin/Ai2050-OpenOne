@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'react';
+import ConsoleHelp from './ConsoleHelp.jsx';
 import './attentionPatternStats.js';
 
 const pct = p => (100 * p).toFixed(2) + '%';
@@ -19,10 +20,9 @@ export default function AttentionPatternExplorer({weights,labels,source,reason,g
   const unit = grouped ? '来源组' : '源 token';
   const choices = result.ok ? [...new Set([...topChoices.map(n=>Math.min(n,result.count)),result.topK])] : [];
   return <section className="aw-method-content" aria-label="注意力分布">
-    <h3>注意力分布</h3>
-    {source && <p className="v8-note">{source}</p>}
+    <h3 className="ow-console-heading">注意力分布
+      <ConsoleHelp label="注意力分布说明">{grouped?'按归档范围合并各组注意力，组内分布未采集。':'固定一个查询 token，查看当前 Head 分给各个源 token 的注意力。'}{source&&<> 来源 {source}</>}</ConsoleHelp></h3>
     {problem ? <p role="status">{problem}</p> : <>
-      <p>{grouped?'按归档范围合并来源后，比较各组分到的注意力。组内 token 的分布未知。':'固定一个查询 token，查看此 Head 对各个源 token 分配的注意力。'}</p>
       <div style={{display:'flex',flexWrap:'wrap',gap:'6px 20px',alignItems:'baseline'}}>
         <span>分布熵 <b>{result.entropyBits.toFixed(3)} bit</b></span>
         <span>有效{unit}数 <b>{result.effectiveSources.toFixed(2)}</b></span>

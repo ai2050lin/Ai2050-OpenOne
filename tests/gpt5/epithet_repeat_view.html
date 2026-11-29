@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>同物种跨问法 · B39 激活差</title><style>/*STYLE*/</style>
+<h1>同物种跨问法 · B39 激活差</h1><label>物名或题号 <input type="search" id="query"></label><label>物对与问法 <select id="pair"></select></label>
+<label>预测 <select id="method"><option value="own_scaled">同物对 · 训练缩放</option><option value="peer_scaled">另一属 · 训练缩放</option><option value="own">同物对 · 原幅值</option><option value="peer">另一属 · 原幅值</option><option value="own_first">同物对 · 第一问</option><option value="peer_first">另一属 · 第一问</option><option value="common">两属共同平均</option><option value="zero">零变化</option></select></label>
+<canvas width="980" height="340" id="plot" aria-label="单元编号、实测激活差与预测"></canvas><small id="axes"></small>
+<p><label>B39 单元 <input id="unit" type="number" min="0" max="17407" value="0"></label></p>
+<dl><dt>左端 / 右端 / 实际激活差 / 预测差</dt><dd id="raw"></dd><dt>供体两问的左端、右端原值</dt><dd id="donor"></dd>
+<dt>两道原题</dt><dd id="prompts"></dd><dt>属名、种加词和答前位置 / token ID</dt><dd id="tokens"></dd>
+<dt>完整回答、首词 ID 与资料参照</dt><dd id="answers"></dd><dt>比较范围</dt><dd id="scope"></dd></dl>
+<script>
+const rows=/*ROWS*/,qs=/*QS*/,stored=/*NATIVE*/,scale=/*SCALE*/,el=s=>document.getElementById(s),sel=el('pair'),method=el('method'),unit=el('unit'),plot=el('plot'),ctx=plot.getContext('2d');
+let current=null,arr=null,seq=0,points=[],angle=.47,tilt=.23,drag=null;
+async function load(k){const bytes=Uint8Array.from(atob(stored[k]),c=>c.charCodeAt(0));
+ const buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const u=new Uint16Array(buf),b=new Uint32Array(u.length);for(let i=0;i<u.length;i++)b[i]=u[i]<<16;return new Float32Array(b.buffer)}
+function predicted(i){if(!current.is_held)return null;const x1=arr[3][i]-arr[2][i],x2=arr[5][i]-arr[4][i],z1=arr[7][i]-arr[6][i],z2=arr[9][i]-arr[8][i],x=(x1+x2)/2,z=(z1+z2)/2;
+ switch(method.value){case 'own_scaled':return scale[0]*x;case 'peer_scaled':return scale[1]*z;case 'own':return x;case 'peer':return z;case 'own_first':return x1;case 'peer_first':return z1;case 'common':return(x+z)/2;case 'zero':return 0;}}
+function draw(){const j=unit.valueAsNumber,ok=arr&&Number.isInteger(j)&&j>=0&&j<17408;
+ el('raw').textContent=ok?[arr[0][j],arr[1][j],arr[1][j]-arr[0][j],predicted(j)??'无'].join(' / '):'无';
+ el('donor').textContent=ok?['同物对 F1','同物对 F2','另一属 F1','另一属 F2'].map((t,l)=>t+'：'+arr[2+l*2][j]+' / '+arr[3+l*2][j]).join('\n'):'无';
+ ctx.clearRect(0,0,980,340);points=[];if(!arr)return;const held=current.is_held,ys=new Float64Array(17408),zs=new Float64Array(17408);let max=1e-12;
+ for(let i=0;i<17408;i++){ys[i]=held?arr[1][i]-arr[0][i]:arr[0][i];zs[i]=held?predicted(i):arr[1][i];max=Math.max(max,Math.abs(ys[i]),Math.abs(zs[i]))}
+ for(let i=0;i<17408;i++){let x=i/8703.5-1,y=ys[i]/max,z=zs[i]/max,px=490+330*(x*Math.cos(angle)+z*Math.sin(angle)),py=170-130*(y*Math.cos(tilt)-(-x*Math.sin(angle)+z*Math.cos(angle))*Math.sin(tilt));
+ points.push([px,py]);ctx.fillStyle=y<0?'#bd8e96':'#77c3c4';ctx.fillRect(px,py,1.4,1.4)}
+ if(points[j]){ctx.strokeStyle='#ffd78c';ctx.beginPath();ctx.arc(...points[j],6,0,2*Math.PI);ctx.stroke()}}
+async function show(){const step=++seq;current=sel.value===''?null:rows[Number(sel.value)];arr=null;const r=current,ends=r?r.ids.map(k=>qs[k]):[];method.disabled=!r?.is_held;
+ el('axes').textContent=r?.is_held?'编号 × 实际激活差 × 预测差，后两轴共用本题尺度。':'编号 × 左端原值 × 右端原值，两端共用本题尺度。';
+ el('prompts').textContent=r?ends.map(q=>q.noun+' · '+q.prompt).join('\n'):'无';
+ el('tokens').textContent=r?ends.map(q=>[...q.g_positions,...q.e_positions,q.position].map(k=>k+' / '+q.input_ids[k]).join('，')).join('\n'):'无';
+ el('answers').textContent=r?ends.map(q=>q.output+' ('+q.first_token_id+') / '+q.expected+' · '+q.grade).join('\n'):'无';
+ el('scope').textContent=r?(ends[0].missing_forecast||('留出预测。两属供体与目标的首词'+(r.strict_match?'全部相符':'未全部相符'))):'无';draw();
+ if(!r)return;const keys=[...r.ids,...r.own.flat(),...r.peer.flat()],maps=new Map();for(const k of keys)if(!maps.has(k))maps.set(k,load(k));
+ const data=await Promise.all(keys.map(k=>maps.get(k)));if(step!==seq)return;arr=data;draw()}
+function filter(){const t=el('query').value.trim().toLowerCase();sel.replaceChildren();
+ rows.forEach((r,i)=>{if(!t||[r.id,...r.names,...r.ids].some(v=>v.toLowerCase().includes(t)))sel.add(new Option(r.names.join(' ↔ ')+' · F'+(r.frame+1),i))});show()}
+el('query').oninput=filter;sel.onchange=show;method.onchange=unit.oninput=draw;
+/*EVENTS*/
+el('query').value=decodeURIComponent(location.hash.slice(1));filter()
+</script></html>

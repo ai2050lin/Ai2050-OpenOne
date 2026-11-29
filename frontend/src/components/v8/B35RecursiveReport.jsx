@@ -2,29 +2,12 @@ import {useState} from 'react';
 import {useApi} from '../app/rdc_fusion/api.js';
 import {Empty} from '../app/rdc_fusion/ui.jsx';
 import ResearchDisclosure from './ResearchDisclosure.jsx';
+import {b35ArtifactPath, useB35Report, useB35Unit} from './useB35RecursiveArchives.js';
 
 const pct = value => Number.isFinite(value) ? (100*value).toFixed(1)+'%' : '—';
 const num = value => Number.isFinite(value) ? value.toPrecision(4) : '—';
-const artifact = hash => /^[0-9a-f]{64}$/.test(hash||'') ? '/api/research-library/artifacts/'+hash : null;
 const parts = {discovery:'三步发现集',confirm:'三步确认集',lockbox:'六步留出集',pilot:'第二版试跑',pilot_v1:'第一版失败试跑'};
 const stepLabels = ['箭头表','叙述式表'];
-
-export function useB35Features(archive, snapshot, active) {
-  const study = active && archive?.studies?.find(s => s.model_snapshot===snapshot && s.stages?.b35_features?.block===35);
-  const stage = study?.stages?.b35_features;
-  const index = useApi(artifact(stage?.index_sha256));
-  return {study, stage, index, data:index.data?.schema==='b35_recursive_feature_arrays.v1' &&
-      index.data.model_snapshot===snapshot && index.data.block===35 ? index.data : null};
-}
-
-export function useB35Unit(index, unit) {
-  const size = index?.chunk_size;
-  const valid = Number.isInteger(unit) && unit>=0 && unit<index?.unit_count && size>0;
-  const row = useApi(valid ? artifact(index.chunks[Math.floor(unit/size)]) : null);
-  const data = valid && row.data?.schema==='b35_recursive_units.v1' && row.data.model_snapshot===index.model_snapshot &&
-      row.data.block===35 && row.data.start===Math.floor(unit/size)*size ? row.data.units[unit%size] : null;
-  return {...row, data:data?.unit===unit ? data : null};
-}
 
 export function B35UnitFeatures({row,index,recursive=false,onUpstream}) {
   if(row.error)return <Empty>{row.error}</Empty>;
@@ -61,10 +44,10 @@ export function B35UnitFeatures({row,index,recursive=false,onUpstream}) {
   </section>;
 }
 
-function CaseExplorer({doc}) {
+export function CaseExplorer({doc}) {
   const [part,setPart]=useState('lockbox'),[item,setItem]=useState(doc.error_cases.lockbox[0]??0);
   const list=doc.case_indexes[part];
-  const api=useApi(artifact(list.chunks[Math.floor(item/list.chunk_size)]));
+  const api=useApi(b35ArtifactPath(list.chunks[Math.floor(item/list.chunk_size)]));
   const row=api.data?.cases?.[item%list.chunk_size];
   return <><div className="v6-toolbar"><label>样本组 <select aria-label="B35 样本组" value={part} onChange={e=>{setPart(e.target.value);setItem(doc.error_cases[e.target.value]?.[0]??0)}}>
     {Object.keys(parts).map(k=><option key={k} value={k}>{parts[k]}</option>)}</select></label>
@@ -91,7 +74,7 @@ export function B35DepthResults({doc}) {
 }
 
 export function B35LayerResults({sha}) {
-  const report=useApi(artifact(sha));
+  const report=useB35Report(sha);
   if(report.error)return <Empty>{report.error}</Empty>;
   if(report.data?.schema!=='b35_recursive_report.v1')return <p className="v8-note">读取递归泛化归档…</p>;
   return <B35DepthResults doc={report.data}/>;
@@ -99,7 +82,7 @@ export function B35LayerResults({sha}) {
 
 export default function B35RecursiveReport({doc}) {
   const [unit,setUnit]=useState(0);
-  const index=useApi(artifact(doc.feature_index_sha256));
+  const index=useApi(b35ArtifactPath(doc.feature_index_sha256));
   const row=useB35Unit(index.data,unit);
   const deepLink = '?lens=spatial&view=parameters&ptab=neurons&sblock=36&smodule=mlp&sindex='+unit+'&snapshot='+doc.model_snapshot;
   return <section aria-label="Qwen3-4B 最后一层研究">

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>原题 3D 回放</title>
+<style>
+  :root { color-scheme: dark; font: 15px system-ui; background: #101522; color: #e0e9f8 }
+  main { max-width: 75rem; margin: auto; padding: 1.25rem }
+  h1 { font-size: 1.55rem }
+  p, #identity { color: #aab8ce }
+  #scene { width: 100%; height: min(53vh, 420px); background: #151e2f; border-radius: 0.6rem; touch-action: none }
+  table { border-collapse: collapse; text-align: left; width: 100% }
+  th, td { border-bottom: 1px solid #34435b; padding: 0.45rem; font-variant-numeric: tabular-nums }
+  tr.selected { background: #26456a }
+  button { font: inherit; color: inherit; background: #24354d; border: 1px solid #516884; border-radius: 0.25rem; padding: 0.2rem 0.45rem }
+  output { display: block; padding: 0.6rem 0; min-height: 1.4em }
+  #identity, summary { overflow-wrap: anywhere }
+</style>
+<main>
+  <h1>原题 3D 回放</h1>
+  <div id="identity"></div>
+  <p id="layout">横轴为 token 位置，纵轴为层，深度轴为当前部件索引的排序。拖动旋转，点选查看原值。</p>
+  <svg id="scene" viewBox="0 0 800 400" aria-label="按 token、层和部件索引显示的 3D 原值"></svg>
+  <output id="selection" aria-live="polite"></output>
+  <p id="missing"></p>
+  <details><summary>原题与分词</summary><p id="prompt"></p><p id="tokens"></p></details>
+  <details open><summary>原值表</summary>
+    <table><thead><tr><th>位置 / token ID</th><th>部件</th><th>读数</th><th>原值</th></tr></thead><tbody id="points"></tbody></table>
+  </details>
+</main>
+<script>
+const data = /* CASE_DATA */;
+const find = id => document.getElementById(id);
+find('identity').textContent = [data.run_id, data.case_id, data.model_snapshot].filter(Boolean).join(' · ');
+find('prompt').textContent = data.prompt;
+find('tokens').textContent = data.token_ids.map((token, pos) => `${pos} → ${token}`).join(' · ');
+find('missing').textContent = data.missing.length ? `缺测 · ${data.missing.join(' · ')}` : '';
+const scene = find('scene');
+const partNames = { mlp: 'MLP', head: 'Head', residual: '残差' };
+const rows = [];
+let active = 0, angle = -0.42, pitch = 0.34, drag = null;
+const indices = [...new Set(data.points.map(p => p.index))].sort((a, b) => a - b);
+const minLayer = Math.min(...data.points.map(p => p.layer));
+const layerRange = Math.max(1, Math.max(...data.points.map(p => p.layer)) - minLayer);
+function part(p) { return `B${p.layer} ${partNames[p.part]} ${p.index}`; }
+function select(index) {
+  const p = data.points[index];
+  if (!p) { find('selection').textContent = '无'; return; }
+  active = index;
+  find('selection').textContent = `位置 ${p.position} · token ${p.token_id} · ${part(p)} · ${p.measure} · ${p.value}`;
+  rows.forEach((row, i) => row.classList.toggle('selected', i === index));
+  render();
+}
+function project(x, y, z) {
+  const xx = x * Math.cos(angle) + z * Math.sin(angle);
+  const zz = -x * Math.sin(angle) + z * Math.cos(angle);
+  return [400 + xx, 200 - y * Math.cos(pitch) + zz * Math.sin(pitch), zz];
+}
+function svg(name, attributes) {
+  const item = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(attributes)) item.setAttribute(key, value);
+  return item;
+}
+function render() {
+  scene.replaceChildren();
+  const origin = project(-240, -115, -115);
+  for (const end of [project(240, -115, -115), project(-240, 115, -115), project(-240, -115, 115)]) {
+    scene.append(svg('line', { x1: origin[0], y1: origin[1], x2: end[0], y2: end[1], stroke: '#617993' }));
+  }
+  const dots = data.points.map((p, index) => ({ p, index, coords: project(
+    480 * p.position / Math.max(1, data.token_ids.length - 1) - 240,
+    230 * (p.layer - minLayer) / layerRange - 115,
+    230 * indices.indexOf(p.index) / Math.max(1, indices.length - 1) - 115),
+  }));
+  dots.sort((a, b) => a.coords[2] - b.coords[2] || (a.index === active) - (b.index === active));
+  for (const { p, index, coords } of dots) {
+    const dot = svg('circle', { cx: coords[0], cy: coords[1], r: index === active ? 9 : 6,
+      fill: p.value < 0 ? '#ed9a7d' : '#74c8fa', stroke: index === active ? '#fff' : '#293754' });
+    dot.addEventListener('click', () => select(index));
+    scene.append(dot);
+  }
+}
+for (const [index, p] of data.points.entries()) {
+  const row = find('points').insertRow();
+  row.insertCell().textContent = `${p.position} / ${p.token_id}`;
+  row.insertCell().textContent = part(p);
+  row.insertCell().textContent = p.measure;
+  const button = document.createElement('button');
+  button.textContent = p.value;
+  button.addEventListener('click', () => select(index));
+  row.insertCell().append(button);
+  rows.push(row);
+}
+scene.addEventListener('pointerdown', e => { if (e.target.tagName !== 'circle') { drag = [e.clientX, e.clientY]; scene.setPointerCapture(e.pointerId); } });
+scene.addEventListener('pointermove', e => {
+  if (!drag) return;
+  angle += (e.clientX - drag[0]) / 200;
+  pitch += (e.clientY - drag[1]) / 200;
+  drag = [e.clientX, e.clientY];
+  render();
+});
+scene.addEventListener('lostpointercapture', () => { drag = null; });
+render();
+select(0);
+</script>
+</html>

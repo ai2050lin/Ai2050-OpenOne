@@ -13,9 +13,11 @@ from goodfire_record_cards import CARDS, GROUPS
 
 OUT = ROOT / 'shared/dist_protocol/test_records'
 MEMO = ROOT / 'research/glm5/docs/AGI_GLM5_MEMO.md'
+GPT_MEMO = ROOT / 'research/gpt5/docs/AGI_GPT5_MEMO.md'
 RESULT = ROOT / 'tests/glm5/result'
 AUDIT = RESULT / 'test_records_20261119'
 HEAD = re.compile(r'^#{1,3}[ \t]+(?:\*\*)?Phase[ \t]*(\d+(?:\.\d+)?)[ \t]*[:：.、—–-][ \t]*(.+?)\s*$', re.I | re.M)
+GPT_HEAD = re.compile(r'^## Phase (\d+(?:\.\d+)?):[ \t]+([^\n]+)$', re.M)
 QWEN = 'Qwen3-14B'
 MECHANISMS = {
     'update':['分析推理 / 授权更新','知识绑定 / 状态保持'],
@@ -55,7 +57,7 @@ def write(path, obj):
 
 def sections(path):
     text = path.read_text(encoding='utf-8-sig')
-    headings = list(HEAD.finditer(text))
+    headings = list((GPT_HEAD if path == GPT_MEMO else HEAD).finditer(text))
     for idx, m in enumerate(headings):
         body = text[m.end(): headings[idx + 1].start() if idx + 1 < len(headings) else None].strip()
         yield m[1], re.sub(r'\s*\[[\d-]{10}[^\]]*\]\s*$', '', m[2]).strip(), body, m[2]
@@ -70,8 +72,28 @@ def memo_id(author, phase, title):
     return 'memo-'+author+'-'+phase+'-'+fingerprint[:12]
 
 
+def goodfire_memo_sources():
+    # Goodfire card IDs refer to the original GLM5 phase, including entries
+    # retained in the November archive and entries relocated to the GPT5 journal.
+    phases = {}
+    origins = {}
+    for path in (MEMO.with_name('AGI_GLM5_MEMO_20261124.md'), MEMO, GPT_MEMO):
+        for number, title, body, _ in sections(path):
+            key = number
+            author = 'glm5'
+            if path == GPT_MEMO:
+                match = re.search(r'^<!-- source-phase: glm5/([\d.]+) -->$', body, re.M)
+                if not match:
+                    continue
+                key = match[1]
+                author = 'gpt5'
+            phases[key] = title, body
+            origins[key] = path, author, number
+    return phases, origins
+
+
 def goodfire():
-    phases = {n: (title, body) for n, title, body, _ in sections(MEMO)}
+    phases, origins = goodfire_memo_sources()
     claude = {n:title for n,title,_,_ in sections(ROOT/'research/claude/docs/AGI_CLAUDE_MEMO.md')}
     release = ROOT/'release/deployment-20261118-goodfire/RELEASE_MANIFEST.json'
     public_reports = {r['run_id']:r for r in read(release)['studies']}
@@ -94,7 +116,8 @@ def goodfire():
                                    'identity': '运行 ID' if isinstance(run, str) else '产物目录标识',
                                    'activity': '已有数据复算' if n in ('2968','2980') else '本地模型实测',
                                    'source': source(artifact)}],
-                            memo=MEMO.relative_to(ROOT).as_posix(), phase_sha256=sha(phases[n][1].encode())))
+                            memo=origins[n][0].relative_to(ROOT).as_posix(), memo_phase=origins[n][2],
+                            phase_sha256=sha(phases[n][1].encode())))
         if run in public_reports:
             records[-1]['public_report'] = public_reports[run]['report_sha256']
         rec = records[-1]
@@ -122,14 +145,16 @@ def goodfire():
                 for num in range(int(ends[0]),int(ends[-1])+1):
                     n = str(num)
                     old_title = claude[n] if author=='Claude' else phases[n][0]
-                    older.append({'id':memo_id(author.lower(),n,old_title),'label':f'{author} {n}', 'title':old_title})
+                    old_author, old_number = origins[n][1:] if author=='GLM5' else ('claude', n)
+                    older.append({'id':memo_id(old_author,old_number,old_title),'label':f'{author} {n}', 'title':old_title})
         sentences = re.split(r'(?<=[。])',result)
         records.append(dict(id=f'gf-lineage-{i+1}', phase='2953', group='native', question=GROUPS['native'],
                             title=period, type='历史综述', status='复用已有采集', model='多模型 / 见适用范围',
                             objective='追溯原生单元到状态读写的历史证据。', principle=design,
                             result=result, counter=next((x for x in sentences if re.search('未|失败|缺|降低|限制|不',x)), ''),
                             gate='本轮只汇总历史证据。各次检验可按下列 Phase 分别查看。', earlier=older,
-                            memo=MEMO.relative_to(ROOT).as_posix(), phase_sha256=sha(phases['2953'][1].encode()),
+                            memo=origins['2953'][0].relative_to(ROOT).as_posix(), memo_phase=origins['2953'][2],
+                            phase_sha256=sha(phases['2953'][1].encode()),
                             runs=[], related=['gf-2962']))
     notes = {
         '2954': ('native','既有实验','双留出检验提示事实、实发状态、竞争槽与答码。','kv_chain_20261117_v1'),
@@ -148,7 +173,8 @@ def goodfire():
         records.append(dict(id='gf-'+n, phase=n, group=group, question=GROUPS[group], title=title,
                             type=kind, status='既有实测' if runs else '阶段综述', model=QWEN if runs else '多模型 / 见适用范围',
                             objective=goal,
-                            runs=runs,related=[],memo=MEMO.relative_to(ROOT).as_posix(),phase_sha256=sha(body.encode())))
+                            runs=runs,related=[],memo=origins[n][0].relative_to(ROOT).as_posix(),memo_phase=origins[n][2],
+                            phase_sha256=sha(body.encode())))
     extra = {
         '2954': ('交叉中性段、长度、竞争槽和码本，分别预测读取和真实答码。',
                  '新词既有句式中，读取预测的多数类基线达 89.94%。等幅寻址阻断与随机头分别改变 26 和 11 条首选。',

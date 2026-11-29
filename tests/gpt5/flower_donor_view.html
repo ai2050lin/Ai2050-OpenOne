@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>按答前词表竞争状态选择供体</title><style>/*STYLE*/</style>
+<h1>按答前词表竞争状态选择供体</h1>
+<label>物名或原题 <input type="search" id="query"></label><label>题目 <select id="case"></select></label>
+<label>供体规则 <select id="arm"><option value="nearest">写前分布最近</option><option value="farthest">写前分布最远</option><option value="genus">只选同属</option><option value="uniform">三个物种等权写入</option></select></label>
+<canvas id="plot" width="980" height="340" aria-label="B39 答前残差"></canvas><small id="axes"></small>
+<p><label>坐标 <input type="number" id="unit" min="0" max="5119" value="0"></label></p>
+<dl><dt>实测写入前 / 后</dt><dd id="native"></dd><dt>预测块输出</dt><dd id="pred"></dd>
+<dt>预计首词（含并列） / 原首词概率 / 排名 / 词表 KL / 净写入 RMSE</dt><dd id="metric"></dd>
+<dt>原题</dt><dd id="prompt"></dd><dt>物名及答前位置 / token ID</dt><dd id="tokens"></dd><dt>原答 / 首 token / 参照</dt><dd id="answer"></dd>
+<dt>三个候选、距离和两道原题</dt><dd id="donor"></dd>
+<dt>最近 / 最远，第一与第二距离差</dt><dd id="choice"></dd>
+<dt>选中坐标 · 三个供体在旧问法 F1 / F2 的实测净写入</dt><dd id="parts"></dd>
+<dt>目标写入前首选 / 原答首词</dt><dd id="preword"></dd><dt>范围</dt><dd id="scope"></dd></dl>
+<script src="prediction-fields-0.js"></script><script src="prediction-fields-1.js"></script><script>
+const qs=/*CASES*/,measured=/*NATIVE*/,scores=/*SCORES*/,words=/*WORDS*/,arms=/*ARMS*/;
+const fields={...predict0,...predict1},el=id=>document.getElementById(id),sel=el('case'),arm=el('arm'),plot=el('plot'),ctx=plot.getContext('2d'),unit=el('unit');
+let current=null,arr=null,proj=null,other=null,points=[],seq=0,drag=null,angle=.47,tilt=.23;
+async function unpack(s){const plain=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),b=new Uint16Array(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),u=new Uint32Array(b.length);for(let i=0;i<b.length;i++)u[i]=b[i]<<16;return new Float32Array(u.buffer)}
+function draw(){
+ const j=unit.valueAsNumber,m=arms.indexOf(arm.value),v=scores[current]?.scores[arm.value],ok=arr&&j>=0&&j<5120&&Number.isInteger(j);
+ el('native').textContent=ok?[arr[j],arr[5120+j]].join(' / '):'无';el('pred').textContent=proj&&ok?String(proj[5120*m+j]):'无';
+ el('metric').textContent=v?[v.top_ids.map(k=>words[k]+' ['+k+']').join('、'),v.probability,v.rank,v.kl,v.rmse].join(' / '):'无';
+ const s=scores[current],labels={genus:'同属',epithet:'同种加词',neither:'两项均不同'},cands=['genus','epithet','neither'];
+ el('donor').textContent=s?cands.map(a=>labels[a]+' · '+s.dist[a]+' · '+s.donors[a].join('，')).join('\n'):'无';
+ el('choice').textContent=s?[labels[s.near],labels[s.far],s.gap].join(' / '):'无';
+ el('parts').textContent=other&&ok?other.map(two=>two.map(d=>d[j+5120]-d[j]).join(' / ')).join('，'):'无';
+ el('preword').textContent=s?[s.target_pre_top,s.token].map(k=>words[k]+' ['+k+']').join(' / '):'无';
+ ctx.clearRect(0,0,980,340);points=[];if(!arr)return;
+ const t=arr.subarray(5120),v2=proj?proj.subarray(m*5120,(m+1)*5120):arr.subarray(0,5120),
+ scale=Math.max(1e-12,...t.map(Math.abs),...v2.map(Math.abs));
+ for(let i=0;i<5120;i++){const x=i/2559.5-1,y=t[i]/scale,z=v2[i]/scale,px=490+330*(x*Math.cos(angle)+z*Math.sin(angle)),
+ py=170-130*(y*Math.cos(tilt)-(-x*Math.sin(angle)+z*Math.cos(angle))*Math.sin(tilt));points.push([px,py]);ctx.fillStyle=y*z<0?'#bd8e96':'#77c3c4';ctx.fillRect(px,py,1.5,1.5)}
+ if(points[j]){ctx.strokeStyle='#ffce77';ctx.beginPath();ctx.arc(...points[j],6,0,2*Math.PI);ctx.stroke()}
+}
+async function show(){const n=++seq;current=sel.value||null;const q=qs[current];arr=proj=other=null;arm.disabled=!scores[current];
+ el('prompt').textContent=q?.prompt||'无';el('answer').textContent=q?[q.output,q.token,q.expected].join(' / '):'无';
+ el('tokens').textContent=q?q.spans.map(v=>v.join(' / ')).join('，'):'无';el('scope').textContent=q?(scores[current]?(scores[current].eligible?'归档读出通过。':'读出数值门未过。')+' 按写入前的全词表距离选择；选择时隐藏本题答案。':q.missing+'，无留出预测。'):'无';
+ el('axes').textContent=q?'坐标编号 × 实测块输出 × '+(scores[current]?'预测块输出':'写入前残差')+'，数值轴共用本题尺度。':'';
+ draw();if(!q)return;const [a,p,d]=await Promise.all([unpack(measured[current]),fields[current]?unpack(fields[current]):null,scores[current]?Promise.all(['genus','epithet','neither'].map(g=>Promise.all(scores[current].donors[g].map(k=>unpack(measured[k]))))):null]);if(n===seq){arr=a;proj=p;other=d;draw()}}
+function filter(){const s=el('query').value.trim().toLowerCase();sel.replaceChildren();for(const [k,q] of Object.entries(qs)){if(!s||k.toLowerCase().includes(s))sel.add(new Option(q.name+' · F'+(q.frame+1),k))}show()}
+el('query').oninput=filter;sel.onchange=show;arm.onchange=unit.oninput=draw;
+/*EVENTS*/
+el('query').value=decodeURIComponent(location.hash.slice(1));filter()
+</script></html>

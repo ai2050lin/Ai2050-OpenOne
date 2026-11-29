@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模型分析 · 3D 为核心三模式效果稿 · AI2050</title>
+<style>
+:root{--ink:#162e46;--muted:#526a7d;--blue:#2056a8;--line:#d5e0e9;--pale:#f0f5fb;--teal:#176f67;--shell:#f2f5f8;
+--ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;--mono:Consolas,"SFMono-Regular",monospace;
+color:var(--ink);font:14px/1.55 var(--ui);background:var(--shell)}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #5088d8;outline-offset:2px}
+a{color:var(--blue)}[hidden]{display:none!important}h1,h2,h3,h4,p{margin:0}
+i[data-icon]{display:inline-grid;place-items:center;font-style:normal;flex:none}
+i[data-icon] svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== 左侧导航（沿用真实客户端 74px 栏） ===== */
+.rail{position:fixed;inset:0 auto 0 0;width:74px;background:#fff;border-right:1px solid var(--line);display:flex;align-items:center;flex-direction:column;z-index:30}
+.brand{background:#194879;color:#fff;font:700 24px/37px Georgia,serif;height:38px;width:38px;margin:15px auto 28px;text-align:center;border-radius:10px}
+.brand sup{font:700 11px var(--ui)}
+.rail nav{width:100%;display:grid;gap:6px}
+.rail a{display:grid;place-items:center;gap:3px;margin:0 6px;padding:10px 1px;color:#516779;font-size:12px;text-decoration:none;border-radius:8px}
+.rail a[aria-current]{background:#e9f1fd;color:var(--blue);font-weight:650}
+.rail a:hover{background:var(--pale)}
+.rail .settings{margin-top:auto!important;margin-bottom:10px!important}
+.global{position:fixed;top:0;left:74px;right:0;height:44px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(14px,2.5vw,36px);font-size:12px;color:var(--muted);z-index:20}
+.global strong{color:#254b75;letter-spacing:.04em}.global b{font-weight:400;color:#9eadbc;margin:0 10px}
+.mark{display:flex;align-items:center;gap:7px}.mark i{width:7px;height:7px;border-radius:50%;background:#7995af}
+
+/* ===== 主布局：3D 为核心 ===== */
+#app{position:fixed;inset:44px 0 0 74px;display:flex;flex-direction:column;background:var(--shell)}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px clamp(14px,2.5vw,36px) 0;flex:none}
+.modes button{display:flex;align-items:center;gap:12px;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;padding:10px 18px 8px;background:#fff;color:#566b7c;text-align:left}
+.modes button:last-child{border-right:0}
+.modes button[aria-pressed=true]{border-bottom-color:#2c64af;background:#eaf2fe;color:#194f93}
+.modes button:hover{background:#f1f6fb}
+.modes .obj{margin-left:auto;font:600 11px var(--mono);background:#eef3f8;border-radius:4px;padding:2px 6px;color:#3d5a73;white-space:nowrap}
+.modes button[aria-pressed=true] .obj{background:#d4e5fb;color:#194f93}
+.modes strong{font-size:15px}.modes small{display:block;font-size:11px;color:var(--muted)}
+.modes button[aria-pressed=true] small{color:#3a6296}
+
+/* ===== 舞台：3D 主视口 + 右侧面板停靠 ===== */
+.stage{flex:1;min-height:0;display:flex;gap:12px;margin:12px clamp(14px,2.5vw,36px) 0}
+.scene{position:relative;flex:1;min-width:0;background:#f6faff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.scene-head,.scene-foot{position:absolute;left:14px;right:14px;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.scene-head{top:9px}.scene-head h2{display:flex;gap:6px;align-items:center;font-size:13px;color:#385770}
+.scene-head>div,.scene-foot>div{display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap}
+.scene-foot{bottom:8px;font-size:11px;color:var(--muted)}
+.scene-foot>span{display:flex;align-items:center;gap:6px}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #bdcddb;border-radius:6px;background:#ffffffee;color:#294862;padding:5px 10px;font-size:12px;height:30px}
+.iconbtn:hover{background:#edf4fc}
+.iconbtn[aria-pressed=true]{background:#2056a8;color:#fff;border-color:#2056a8}
+#canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.scene-foot button{width:26px;height:24px;border:1px solid var(--line);border-radius:4px;background:#fff}
+.scene-foot button:hover{background:#eef4fb}
+.legend{display:flex;align-items:center;gap:6px}
+.legend .bar{width:90px;height:8px;border-radius:3px;border:1px solid #b9c7d4}
+.scene-tip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#162e46e6;color:#fff;font-size:12px;padding:7px 14px;border-radius:7px;pointer-events:none;z-index:4;transition:opacity .25s;opacity:0;white-space:nowrap}
+.scene-tip.show{opacity:1}
+
+/* 块详情浮层：点击 3D 块后出现，围绕 3D 使用 */
+.pop-detail{position:absolute;right:12px;top:46px;width:238px;background:#fffffffa;border:1px solid #b9c9da;border-radius:9px;box-shadow:0 6px 22px #162e4622;z-index:5;font-size:12px}
+.pop-detail header{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid #e4ecf3}
+.pop-detail header strong{font:700 13px var(--mono);color:var(--blue)}
+.pop-detail header button{border:0;background:none;font-size:14px;color:var(--muted);padding:0 3px}
+.pop-body{padding:9px 12px;max-height:min(46vh,380px);overflow:auto}
+.pop-body h5{font-size:11px;color:var(--muted);margin:7px 0 4px;font-weight:600}
+.kindrow{display:flex;gap:4px;margin-bottom:2px}
+.kindrow button{flex:1;border:1px solid #bccbd8;border-radius:5px;background:#f7fafd;font-size:11.5px;padding:4px 0;color:#294862}
+.kindrow button[aria-pressed=true]{background:#2056a8;color:#fff;border-color:#2056a8}
+.minigrid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin:3px 0}
+.minigrid u{display:grid;place-items:center;aspect-ratio:1;border-radius:3px;background:#e8eff6;border:1px solid #c9d6e2;font:600 9px var(--mono);color:#33506b;text-decoration:none;cursor:pointer}
+.minigrid u:hover{outline:2px solid #162e46}
+.minigrid u.cur{background:#2056a8;color:#fff;border-color:#2056a8}
+.minigrid.v2{grid-template-columns:repeat(6,1fr)}
+.minigrid u.f{background:#7f9fc2;color:#fff;border-color:#6c8db1}
+.pop-note{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.5}
+
+/* ===== 右侧面板停靠（面板类插件围绕 3D 打开） ===== */
+.dock{flex:none;width:352px;display:flex;flex-direction:column;gap:10px;overflow:hidden auto;padding:2px 2px 6px}
+.dock:empty{display:none}
+.dpanel{background:#fff;border:1px solid var(--line);border-radius:10px;flex:none;display:flex;flex-direction:column;max-height:52%}
+.dpanel header{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid #e4ecf3}
+.dpanel header i.lead{width:7px;height:7px;border-radius:50%;background:#2056a8;flex:none}
+.dpanel header h3{font-size:13.5px;color:#21486e;flex:1}
+.dpanel header button{border:0;background:none;color:var(--muted);font-size:14px;padding:0 4px}
+.dpanel header button:hover{color:#a23428}
+.dbody{padding:11px 14px;overflow:auto;font-size:12.5px}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fbfdfe;margin-bottom:10px}
+.card:last-child{margin-bottom:0}
+.card h4{font-size:13px;margin-bottom:6px;color:#21486e}
+.card p{font-size:12.5px;color:#3c556b;line-height:1.6}
+.muted{color:var(--muted)}.mono{font-family:var(--mono)}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{border-bottom:1px solid #e6edf3;padding:5px 8px;text-align:left}
+th{background:#f1f5f8;color:var(--muted);font-weight:600;font-size:11px}
+.pos{color:#a23428}.neg{color:#2056a8}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:20px;background:#eef3f8;color:#3d5a73;border:1px solid #d3e0ec}
+.tag.ok{background:#e6f4ec;color:#176f4a;border-color:#bfe0cd}
+.tag.no{background:#fbe9e7;color:#a23428;border-color:#eec9c4}
+.tag.wait{background:#fdf3e3;color:#8a5a16;border-color:#eed9b5}
+.dist{display:flex;align-items:flex-end;gap:2px;height:64px;margin:5px 0}
+.dist b{flex:1;background:#7fa9d6;border-radius:1px 1px 0 0;min-height:2px}
+.dist b.neg{background:#d68a8a}
+.cbar{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);margin-top:4px}
+.cbar .grad{flex:1;height:10px;border-radius:3px;border:1px solid #b9c7d4}
+.traj{width:100%;height:110px;display:block;background:#fbfdfe;border:1px solid var(--line);border-radius:6px}
+.rnode{border:1px solid #b9cce0;background:#eef4fb;border-radius:6px;padding:5px 8px;font:600 11px var(--mono);color:#2a5288;text-align:center;margin:4px 0}
+.rnode.cur{background:#2056a8;color:#fff;border-color:#2056a8}
+.rnode small{display:block;font:400 10px var(--ui);opacity:.8}
+.rarr{text-align:center;color:#9fb4c8;font-size:15px;line-height:1}
+
+/* ===== 底部：插件工具条 + 模式状态条 ===== */
+.deck{flex:none;margin:12px clamp(14px,2.5vw,36px) 14px;display:flex;flex-direction:column;gap:10px}
+.toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 14px}
+.toolbar .lbl{font-size:12px;color:var(--muted);margin-right:2px;white-space:nowrap}
+.tool{border:1px solid #bccbd8;background:#f7fafd;color:#294862;border-radius:6px;padding:6px 11px;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.tool:hover{background:#e7f0fa}
+.tool[aria-pressed=true]{background:#2056a8;color:#fff;border-color:#2056a8}
+.tool[aria-pressed=true]:hover{background:#1a4a92}
+.tool .glyph{font:700 11px var(--mono);width:15px;display:inline-block;opacity:.75}
+.toolbar .sep{width:1px;height:22px;background:var(--line);margin:0 3px}
+.toolbar .spacer{margin-left:auto;font-size:11px;color:var(--muted)}
+.toolbar .key{font-size:10.5px;color:var(--muted);border:1px dashed #c4d3e0;border-radius:5px;padding:2px 8px;white-space:nowrap}
+
+.strip{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;min-height:52px}
+.strip label{font-size:11.5px;color:var(--muted)}
+.strip input[type=text],.strip input[type=search],.strip select,.strip textarea{border:1px solid #bccbd8;border-radius:5px;background:#fff;height:30px;padding:0 8px;min-width:0}
+.strip textarea{height:38px;flex:1;min-width:200px;padding:6px 9px;resize:none;font:12.5px var(--ui)}
+.strip .grow{flex:1;min-width:140px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:600 11px var(--mono);border:1px solid #b9cce0;background:#eef4fb;color:#2a5288;border-radius:20px;padding:3px 9px}
+.chip[aria-pressed=true]{background:#2056a8;color:#fff;border-color:#2056a8}
+.chip .x{margin-left:5px;opacity:.7;cursor:pointer}
+.runbtn{border:1px solid #b4cce5;background:#eaf1fa;color:#214f88;border-radius:6px;padding:6px 14px;font-size:12.5px;white-space:nowrap}
+.runbtn:hover{background:#d9e8f9}
+.runbtn.hot{background:#2056a8;color:#fff;border-color:#2056a8}
+input[type=range]{accent-color:var(--blue);height:30px}
+.steplbl{font:600 12px var(--mono);color:var(--blue);white-space:nowrap}
+.hint{font-size:11px;color:var(--muted)}
+
+/* ===== 响应式降级 ===== */
+@media(max-width:1180px){.dock{width:300px}}
+@media(max-width:960px){
+body{overflow:auto}
+#app{position:static;margin-left:0;inset:auto;padding-top:44px}
+.stage{flex-direction:column;height:560px}
+.dock{width:100%;max-height:400px;flex-direction:row;flex-wrap:wrap;overflow:visible}
+.dpanel{width:100%;max-height:none}
+.pop-detail{position:static;width:100%;margin:0 12px 10px;display:none}
+}
+</style>
+</head>
+<body>
+<aside class="rail" aria-label="研究工作台">
+  <div class="brand">A<sup>2</sup></div>
+  <nav>
+    <a href="#"><i data-icon="overview"></i>总览</a>
+    <a href="#" aria-current="page"><i data-icon="cube"></i>语言与模型</a>
+    <a href="#"><i data-icon="tests"></i>实验管理</a>
+  </nav>
+  <a class="settings" href="#"><i data-icon="settings"></i>设置</a>
+</aside>
+<header class="global"><span><strong>AI2050</strong><b>/</b>语言与模型<b>/</b>模型分析</span><span class="mark"><i></i>3D 为核心 · 静态效果稿 · 本地数据</span></header>
+
+<div id="app">
+  <nav class="modes" aria-label="探索模式">
+    <button data-mode="live" aria-pressed="true"><i data-icon="pulse"></i><span><strong>实时模式</strong><small>对象 = 一段输入 + 观察点</small></span><span class="obj">输入驱动</span></button>
+    <button data-mode="archive" aria-pressed="false"><i data-icon="archive"></i><span><strong>测试记录</strong><small>对象 = 一次归档运行</small></span><span class="obj">运行驱动</span></button>
+    <button data-mode="features" aria-pressed="false"><i data-icon="feature"></i><span><strong>特征分析</strong><small>对象 = 一个 Head / MLP 单元</small></span><span class="obj">对象驱动</span></button>
+  </nav>
+
+  <section class="stage" aria-label="3D 模型空间（主舞台）">
+    <div class="scene">
+      <div class="scene-head">
+        <h2><i data-icon="cube"></i>3D 模型空间 <span class="muted" id="scene-model">Qwen3-14B · 40 块</span></h2>
+        <div>
+          <button class="iconbtn" id="ov-color" title="切换着色口径">按层分位数</button>
+          <button class="iconbtn" id="ov-cam" title="切换视角">透视视角</button>
+          <button class="iconbtn" id="fs" title="全屏（演示）"><i data-icon="expand"></i>全屏</button>
+        </div>
+      </div>
+      <canvas id="canvas" aria-label="LLM 分块层塔与运行状态"></canvas>
+      <div class="scene-tip" id="scene-tip"></div>
+      <div class="scene-foot">
+        <span class="legend" id="legend-wrap">激活着色 <span class="bar" id="legendbar"></span><span id="legendtxt">冷 ← 激活强度 → 热</span></span>
+        <div><button id="zo" aria-label="缩小">−</button><button id="zr" aria-label="复位">⟲</button><button id="zi" aria-label="放大">＋</button></div>
+      </div>
+      <div class="pop-detail" id="pop-detail" hidden></div>
+    </div>
+    <aside class="dock" id="dock" aria-label="插件面板停靠区"></aside>
+  </section>
+
+  <div class="deck">
+    <div class="toolbar" id="toolbar" aria-label="插件工具条"></div>
+    <div class="strip" id="strip" aria-label="模式状态条"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SYM={overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',cube:'m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
+tests:'M9 3h6 M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3 M8 15h8',settings:'M3 5h18 M3 12h18 M3 19h18 M8 3v4 M16 10v4 M9 17v4',
+archive:'M3 4h18v4H3z M5 8v12h14V8 M9 12h6',feature:'M4 17v-7 M9 21V3 M14 16V8 M19 18V5',pulse:'M2 13h5l3-9 4 16 3-10 2 3h3',expand:'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6'};
+for(const el of document.querySelectorAll('i[data-icon]'))el.innerHTML='<svg viewBox="0 0 24 24"><path d="'+SYM[el.dataset.icon]+'"/></svg>';
+
+/* ============ 真实档案对象（沿用历史编号） ============ */
+const UNITS={
+ 'B26/H36':{model:'Qwen3-14B',kind:'Head',block:26,index:36,label:'注意力头 · 条件选行',
+   claim:'按姓名/印刷标签提问时通常看向目标记录。',level:'注意力观察',
+   read:'Q/K 选行预测未过原实验准入门；仅限该头注意力落点解释范围。'},
+ 'B28/H21':{model:'Qwen3-14B',kind:'Head',block:28,index:21,label:'注意力头 · 原模型阻断',
+   claim:'阻断该头相对随机头使正确优势再降 0.330。',level:'匹配对照干预 · 待审',
+   read:'总体均值不能替代单题预测；中心回执可核验，证据待审。'},
+ 'B36/U2429':{model:'Qwen3-14B',kind:'MLP',block:36,index:2429,label:'原生 FFN 神经元 · 位置轨迹',
+   claim:'数步读代码题中同一单元四处读数有正有负。',level:'单题激活观察',
+   read:'跨题功能、稳定性、对答案影响缺独立证据。'},
+ 'B30/U9517':{model:'Qwen3-4B',kind:'MLP',block:30,index:9517,label:'原生 FFN 神经元 · 门控投影',
+   claim:'含特定地区词的句子触发更高门控响应。',level:'语料与句对观察',
+   read:'读/写对齐分差超验收上限，主题解释仍是候选。'},
+ 'B28/U17216':{model:'Qwen3-14B',kind:'MLP',block:28,index:17216,label:'原生 FFN 神经元 · 单元组成员',
+   claim:'属 128 单元恢复组，组恢复增益 −0.151。',level:'已关联组干预',
+   read:'干预作用于整组；单元独立效应记录中无答案。'}
+};
+const OBJKEYS=Object.keys(UNITS);
+/* 无档案对象的兜底（演示形态用） */
+function unitOf(key){return UNITS[key]||{model:S.model||'Qwen3-14B',kind:/\/H\d+/.test(key)?'Head':'MLP',
+ block:parseInt((String(key).match(/^B(\d+)/)||[])[1]||'0',10),index:0,
+ label:'无档案 · 演示单元',claim:'（无历史档案，仅演示形态与着色）',read:'（无历史档案）'}}
+
+/* ============ 全局状态：一切围绕 3D ============ */
+const S={
+ mode:'live',model:'Qwen3-14B',colorMode:'quantile',cam:'persp',zoom:1,
+ ov:{live:new Set(['glow','flow']),archive:new Set(['replay']),features:new Set(['morph','recur'])},
+ panels:{live:['native'],archive:['native'],features:['goodfire','recurpanel']},
+ sel:{block:null,kind:'attn'},
+ live:{input:'红杯在蓝盘旁，蓝杯在红盘旁。问：哪个杯子是红色的？',points:['B26/H36','B28/H21'],step:3,auto:null},
+ archive:{runId:'run-t7dfn8_7',phase:'2997',step:2},
+ feature:{unit:'B36/U2429'}
+};
+
+/* ============ 色标 ============ */
+function lerp(a,b,t){return a+(b-a)*t}
+function sequential(t){t=Math.max(0,Math.min(1,t));return `rgb(${lerp(224,255,t)|0},${lerp(236,120,t)|0},${lerp(247,40,t)|0})`}
+function diverging(t){t=Math.max(-1,Math.min(1,t));
+ if(t<0){const k=-t;return `rgb(${lerp(238,120,k)|0},${lerp(240,140,k)|0},${lerp(245,215,k)|0})`}
+ const k=t;return `rgb(${lerp(238,190,k)|0},${lerp(240,90,k)|0},${lerp(245,90,k)|0})`}
+$('legendbar').style.background='linear-gradient(90deg,rgb(224,236,247),rgb(255,120,40))';
+
+/* 确定性伪随机（演示数据） */
+function seeded(seed){let x=seed;return()=>{x=(x*1103515245+12345)&0x7fffffff;return x/0x7fffffff}}
+function unitActivations(unit){const u=unitOf(unit);const rnd=seeded(u.block*1000+u.index);
+ const n=96,v=[];for(let i=0;i<n;i++){v.push((rnd()*2-1)*2.2)}return v}
+function blockAct(b,step){const r=seeded(b*77+step*13)();return r}
+
+/* ============ 3D 场景绘制（主舞台） ============ */
+const cv=$('canvas'),ctx=cv.getContext('2d');
+let hitBoxes=[]; // {x,y,w,h,b}
+function drawScene(){
+ const w=cv.width=cv.clientWidth*devicePixelRatio,h=cv.height=cv.clientHeight*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ const W=cv.clientWidth,H=cv.clientHeight;ctx.clearRect(0,0,W,H);
+ hitBoxes=[];
+ if(S.mode==='features')drawFeatureScene(W,H);else drawTowerScene(W,H);
+}
+/* 等轴块：正面 + 顶面 + 右面 */
+function isoBox(x,y,w,h,d,fill,stroke,lw){
+ ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;
+ ctx.beginPath();ctx.rect(x,y,w,h);ctx.fill();ctx.stroke();
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+d,y-d*.5);ctx.lineTo(x+w+d,y-d*.5);ctx.lineTo(x+w,y);ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.beginPath();ctx.moveTo(x+w,y);ctx.lineTo(x+w+d,y-d*.5);ctx.lineTo(x+w+d,y+h-d*.5);ctx.lineTo(x+w,y+h);ctx.closePath();ctx.fill();ctx.stroke();
+}
+
+/* ---- 实时/测试记录：40 块层塔 ---- */
+function drawTowerScene(W,H){
+ const ov=S.ov[S.mode];
+ const LAYERS=40,COLS=5;
+ const z=S.zoom;
+ const cw=Math.min(96,(W-150)/(COLS*z))*1,ch=Math.min(64,(H-100)/8)*1;
+ const d=Math.max(8,ch*.28)*(S.cam==='persp'?1:.35);
+ const x0=(W-(COLS*(cw+d*.6)*z))/2+30,y0=44;
+ const step=(S.mode==='live')?S.live.step:S.archive.step;
+ const hot=new Set();
+ // 激活块集合（演示：激活随步推进 + 观察点块）
+ for(let b=0;b<=step*2&&b<LAYERS;b++)hot.add(b);
+ (S.mode==='live'?S.live.points:Object.values(UNITS).filter(u=>u.model===S.model&&u.block<=step*2).map(u=>'B'+u.block+'/H'+u.index))
+  .forEach(p=>{const u=UNITS[p];if(u)hot.add(u.block)});
+
+ for(let b=LAYERS-1;b>=0;b--){
+  const col=Math.floor(b/COLS),rem=b%COLS;
+  // persp：列错位形成 3D 城市；front：平铺
+  const cx=x0+rem*(cw+d*.55)*z+(S.cam==='persp'?col*4*z:0);
+  const cy=y0+(7-col)*(ch+d*.5)*z*.96+(S.cam==='persp'?rem*3*z:0);
+  const a=hot.has(b)?blockAct(b,step):0;
+  const isObs=[...(S.mode==='live'?S.live.points:[])].some(p=>UNITS[p]&&UNITS[p].block===b);
+  const sel=S.sel.block===b;
+  const fill=ov.has('glow')||ov.has('replay')?sequential(a*.85):'#dde7f1';
+  isoBox(cx,cy,cw,ch,d,fill,sel?'#163e6e':(isObs?'#2056a8':'#b3c5d6'),sel?1.8:(isObs?1.5:.7));
+  // 标签
+  ctx.fillStyle=(a>.5||sel)?'#123a5f':'#4b637a';ctx.font=`600 ${Math.max(8,ch*.22)}px Consolas,monospace`;
+  ctx.fillText('B'+b,cx+6,cy+ch*.5);
+  if(a>.15){ctx.fillStyle='#875012';ctx.font=`${Math.max(8,ch*.18)}px Consolas,monospace`;ctx.fillText(a.toFixed(2),cx+6,cy+ch*.82)}
+  // 观察点标记 ▲
+  if(isObs){ctx.fillStyle='#2056a8';ctx.beginPath();ctx.moveTo(cx+cw-14,cy+8);ctx.lineTo(cx+cw-6,cy+8);ctx.lineTo(cx+cw-10,cy+2);ctx.closePath();ctx.fill()}
+  hitBoxes.push({x:cx,y:cy,w:cw,h:ch,b});
+ }
+ // 叠加：residual stream 流线（沿塔左侧的流动线）
+ if(ov.has('flow')||ov.has('replay')){
+  ctx.strokeStyle='#2056a8';ctx.lineWidth=1.6;ctx.setLineDash([5,4]);
+  ctx.beginPath();
+  const fx=x0-26;
+  ctx.moveTo(fx,y0+10);
+  const seg=14;
+  for(let i=1;i<=seg;i++){const t=i/seg;const yy=y0+10+(H-120)*t;const xx=fx+Math.sin(t*Math.PI*2+step*.8)*10*z;ctx.lineTo(xx,yy)}
+  ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#2056a8';ctx.font='600 10px var(--ui)';ctx.save();ctx.translate(fx-12,y0+(H-100)/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText('residual stream 流线',0,0);ctx.restore();
+ }
+ // 叠加：注意力流线（观察头 → 早期块连线）
+ if(ov.has('attn')&&S.mode==='live'){
+  const from=hitBoxes.find(hb=>hb.b===26),to=hitBoxes.find(hb=>hb.b===4);
+  if(from&&to){ctx.strokeStyle='#a23428';ctx.lineWidth=1.4;
+   ctx.beginPath();ctx.moveTo(from.x+from.w/2,from.y+from.h/2);
+   ctx.bezierCurveTo(W*.4,H*.3,to.x+to.w/2,to.y-30,to.x+to.w/2,to.y+to.h/2);ctx.stroke();
+   ctx.fillStyle='#a23428';ctx.font='600 10.5px var(--ui)';
+   ctx.fillText('B26/H36 → B04（条件选行）',(from.x+to.x)/2-40,(from.y+to.y)/2-8)}
+ }
+ // 叠加：Logit Lens（块顶 token 读出）
+ if(ov.has('lens')&&S.mode==='live'){
+  [22,26,32,36].forEach(b=>{const hb=hitBoxes.find(x=>x.b===b);if(!hb)return;
+   ctx.fillStyle='#fffdf4';ctx.strokeStyle='#c9a23f';ctx.lineWidth=1;
+   roundR(hb.x+hb.w+3,hb.y-hb.h*.32,46,hb.h*.62,4);ctx.fill();ctx.stroke();
+   ctx.fillStyle='#8a5a16';ctx.font='600 10px Consolas,monospace';ctx.fillText('B'+b+' →「红」',hb.x+hb.w+7,hb.y+hb.h*.08)})
+ }
+ // 步标签（避开底部 scene-foot）
+ ctx.fillStyle='#526a7d';ctx.font='600 11px var(--ui)';
+ const label=S.mode==='live'?`前向步 ${step} / 激活 ${hot.size} 块`:`回放步 ${step} / 5 · ${S.archive.runId}`;
+ ctx.fillText(label,16,H-46);
+ ctx.fillStyle='#8a9bad';ctx.font='10.5px var(--ui)';
+ ctx.fillText(S.mode==='live'?'点击任意块 → 展开该块 heads / mlp 神经元':'点击任意块 → 展开该块，可回查部件锚点',16,H-32);
+}
+function roundR(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+
+/* ---- 特征分析：左微缩塔 + 右单元特写 ---- */
+function drawFeatureScene(W,H){
+ const ov=S.ov.features;
+ const u=unitOf(S.feature.unit);
+ // 左：微缩塔（40 细条）
+ const tw=Math.min(84,W*.13),tx=22,ty=42,th=H-120;
+ for(let b=0;b<40;b++){
+  const yy=ty+th*(1-b/39);
+  const isU=b===u.block,up=b<u.block&&b>=u.block-3,dn=b>u.block&&b<=u.block+3;
+  ctx.fillStyle=isU?'#2056a8':(up||dn?'#8fb3dd':'#dbe5ef');
+  ctx.strokeStyle=isU?'#163e6e':'#b3c5d6';ctx.lineWidth=isU?1.4:.5;
+  roundR(tx,yy,tw,Math.max(3,th/40-2),2);ctx.fill();ctx.stroke();
+  if(b%8===0||isU){ctx.fillStyle=isU?'#fff':'#7a8fa2';ctx.font='600 8.5px Consolas,monospace';ctx.fillText('B'+b,tx+3,yy+9)}
+  hitBoxes.push({x:tx,y:yy,w:tw,h:Math.max(3,th/40-2),b});
+ }
+ ctx.fillStyle='#526a7d';ctx.font='600 10.5px var(--ui)';ctx.fillText('层塔（点击切换层）',tx,ty-8);
+ // 右：当前单元特写（大 iso 盒 + 神经元网格按值着色）
+ const gx=tx+tw+36,gw=Math.min(W-gx-36,W*.62),gh=H*.42,gy=(H-gh)/2-12;
+ const act=unitActivations(S.feature.unit);
+ const useColor=ov.has('morph');
+ isoBox(gx,gy,gw,gh,14,'#f2f7fc','#b3c5d6',1);
+ ctx.fillStyle='#21486e';ctx.font='700 13px var(--ui)';
+ ctx.fillText(S.feature.unit+' · '+u.label,gx+10,gy+22);
+ ctx.fillStyle='#526a7d';ctx.font='10.5px var(--ui)';
+ ctx.fillText(u.kind==='MLP'?'FFN 神经元网格 · 按激活值着色（蓝负/灰零/红正）':'注意力头 · 选行热图按权重着色',gx+10,gy+38);
+ if(u.kind==='MLP'){
+  const cols=12,rows=8,cwid=(gw-24)/cols,chei=(gh-56)/rows;
+  for(let k=0;k<96;k++){
+   const t=act[k]/3;
+   ctx.fillStyle=useColor?diverging(t):'#e3ebf3';
+   const rxx=gx+10+(k%cols)*cwid,ryy=gy+48+Math.floor(k/cols)*chei;
+   roundR(rxx+1,ryy+1,cwid-2,chei-2,2);ctx.fill();
+   if(Math.abs(t)>.8){ctx.strokeStyle='#5c4a2a';ctx.lineWidth=1;ctx.stroke()}
+  }
+ }else{
+  // Head 对象：注意力选行热图（行 = 头 H0–H7，列 = 来源位置，色 = 权重）
+  const heads=8,pos=12,hh=(gh-58)/heads,pw=(gw-24)/pos;
+  ctx.fillStyle='#526a7d';ctx.font='10px var(--ui)';
+  ctx.fillText('行=头 H0–H7 · 列=来源位置 · 色=注意力权重',gx+10,gy+44);
+  for(let hi=0;hi<heads;hi++)for(let pi=0;pi<pos;pi++){
+   const r=seeded(u.block*100+hi*13+pi*7)();
+   ctx.fillStyle=useColor?sequential(r*.9):'#e3ebf3';
+   roundR(gx+10+pi*pw+1,gy+50+hi*hh+1,pw-2,hh-2,2);ctx.fill();
+   if(hi===u.index%heads&&pi===3){ctx.strokeStyle='#5c4a2a';ctx.lineWidth=1.3;ctx.stroke()}
+  }
+ }
+ // 叠加：递归泛化连线（上游 → 当前 → 下游）
+ if(ov.has('recur')){
+  const cx=gx+gw/2,cy2=gy+gh+8;
+  const ups=[u.block-2,u.block-1],dns=[u.block+1,u.block+2];
+  ctx.strokeStyle='#8a9bad';ctx.lineWidth=1.3;
+  ups.forEach(b=>{if(b<0)return;const yy=ty+th*(1-b/39);ctx.setLineDash([4,3]);
+   ctx.beginPath();ctx.moveTo(tx+tw+4,yy+2);ctx.bezierCurveTo(gx*.6,cy2+20,gx-60,gy+gh*.6,gx+14,gy+gh*.7);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle='#526a7d';ctx.font='600 10px Consolas,monospace';ctx.fillText('B'+b+' 上游写入',tx+tw+10,yy-2)});
+  dns.forEach(b=>{if(b>39)return;const yy=ty+th*(1-b/39);ctx.setLineDash([4,3]);
+   ctx.beginPath();ctx.moveTo(gx+gw-14,gy+gh*.7);ctx.bezierCurveTo(gx+gw+80,gy+gh*.6,tx+tw+140,cy2+26,tx+tw+4,yy+2);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle='#526a7d';ctx.font='600 10px Consolas,monospace';ctx.fillText('B'+b+' 下游读取',tx+tw+10,yy+14)});
+  ctx.fillStyle='#21486e';ctx.font='600 10.5px var(--ui)';
+  ctx.fillText('递归泛化：上游写入 → '+S.feature.unit+' → 下游读取（详见右侧「跨层轨迹」面板）',gx,gy+gh+34);
+ }
+ ctx.fillStyle='#8a9bad';ctx.font='10.5px var(--ui)';
+ ctx.fillText('神经元按值显示颜色：蓝（负）→ 灰（零）→ 红（正）· 点击左侧层塔可换层',16,H-32);
+}
+
+/* ============ 画布交互：点击 = 选择（一切围绕 3D） ============ */
+cv.addEventListener('click',e=>{
+ const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ const hb=hitBoxes.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
+ if(!hb){if(S.mode!=='features'){S.sel.block=null;$('pop-detail').hidden=true;drawScene()}return}
+ if(S.mode==='features'){
+  // 点击层塔：切到该层的一个对象（演示：有档案则用档案，否则造 MLP 单元）
+  const found=OBJKEYS.find(k=>UNITS[k].block===hb.b)||('B'+hb.b+'/U2429');
+  if(UNITS[found]){S.feature.unit=found;S.model=UNITS[found].model}else{S.feature.unit='B'+hb.b+'/U2429';S.model=S.model}
+  S.sel.block=hb.b;renderStrip();renderDock();drawScene();
+ }else{
+  S.sel.block=hb.b;S.sel.kind='attn';
+  showDetail(hb.b);drawScene();
+ }
+});
+cv.addEventListener('mousemove',e=>{
+ const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ const hb=hitBoxes.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h);
+ cv.style.cursor=hb?'pointer':'crosshair';
+ const tip=$('scene-tip');
+ if(hb){tip.textContent=(S.mode==='features'?'':'块 ')+('B'+hb.b)+(S.mode==='features'?' · 点击切换特征层':' · 点击展开 heads / mlp');
+  tip.style.left=(x+14)+'px';tip.style.top=(y-10)+'px';tip.style.transform='none';tip.classList.add('show')}
+ else tip.classList.remove('show');
+});
+cv.addEventListener('mouseleave',()=>$('scene-tip').classList.remove('show'));
+addEventListener('resize',drawScene);
+
+/* 块详情浮层：3D 上的第二级钻取 */
+function showDetail(b){
+ const P=$('pop-detail');
+ const kind=S.sel.kind;
+ let html=`<header><strong>块 B${b}</strong><button id="pd-x" aria-label="关闭">✕</button></header><div class="pop-body">
+  <div class="kindrow"><button data-k="attn" aria-pressed="${kind==='attn'}">注意力 Heads</button><button data-k="mlp" aria-pressed="${kind==='mlp'}">MLP 神经元</button></div>`;
+ if(kind==='attn'){
+  html+=`<h5>40 个注意力头（点选）</h5><div class="minigrid">`;
+  for(let i=0;i<40;i++){
+   const key='B'+b+'/H'+i,has=!!UNITS[key],on=S.live.points.includes(key)&&S.mode==='live';
+   html+=`<u class="${has?'f':''}${on?' cur':''}" data-h="${i}" title="${has?esc(UNITS[key].label):'无档案'}">${i}</u>`;
+  }
+  html+=`</div><p class="pop-note">蓝色 = 有历史档案；实模式下点选即挂为观察点；测试记录下点选即回查锚点。</p>`;
+ }else{
+  html+=`<h5>MLP 神经元（前 30 演示 · 点选进入特征分析）</h5><div class="minigrid v2">`;
+  for(let i=2429;i<2459;i++){
+   const key='B'+b+'/U'+i,has=!!UNITS[key];
+   html+=`<u class="${has?'f':''}" data-u="${i}" title="${has?esc(UNITS[key].label):'神经元 '+i}">${has?'★':(i-2429)}</u>`;
+  }
+  html+=`</div><p class="pop-note">★ = 有历史档案。点选任意神经元 → 跳转特征分析（携带对象锚点）。</p>`;
+ }
+ html+='</div>';
+ P.innerHTML=html;P.hidden=false;
+ $('pd-x').onclick=()=>{P.hidden=true;S.sel.block=null;drawScene()};
+ P.querySelectorAll('[data-k]').forEach(btn=>btn.onclick=()=>{S.sel.kind=btn.dataset.k;showDetail(b);drawScene()});
+ P.querySelectorAll('[data-h]').forEach(u=>u.onclick=()=>{
+  const key='B'+b+'/H'+u.dataset.h;
+  if(S.mode==='live'){
+   if(!S.live.points.includes(key))S.live.points.push(key);
+   renderStrip();drawScene();
+  }else{goFeature(key)}
+ });
+ P.querySelectorAll('[data-u]').forEach(u=>u.onclick=()=>goFeature('B'+b+'/U'+u.dataset.u));
+}
+function updateLegend(){
+ if(S.mode==='features'){
+  $('legendbar').style.background='linear-gradient(90deg,rgb(120,140,215),rgb(238,240,245),rgb(190,90,90))';
+  $('legendtxt').textContent='负（蓝）← 激活值 → 正（红）';
+ }else{
+  $('legendbar').style.background='linear-gradient(90deg,rgb(224,236,247),rgb(255,120,40))';
+  $('legendtxt').textContent='冷 ← 激活强度 → 热';
+ }
+}
+function goFeature(key){
+ if(UNITS[key]){S.feature.unit=key;S.model=UNITS[key].model}else{S.feature.unit=key}
+ S.mode='features';$('pop-detail').hidden=true;
+ S.sel.block=UNITS[key]?UNITS[key].block:null;
+ renderModes();renderToolbar();renderStrip();renderDock();drawScene();
+ flashTip('已携带锚点 '+key+' 进入特征分析');
+}
+function flashTip(msg){const t=$('scene-tip');t.textContent=msg;t.style.left='50%';t.style.top='50%';t.style.transform='translate(-50%,-50%)';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
+
+/* ============ 插件定义：叠加类 ◉ 进 3D / 面板类 ▤ 进停靠 ============ */
+const PLUGINS={
+ live:[
+  {id:'glow',name:'激活流着色',type:'ov',on:1,tip:'前向激活沿层传播，直接着色在 3D 块上'},
+  {id:'flow',name:'residual 流线',type:'ov',on:1,tip:'隐状态流线叠加进 3D 场景'},
+  {id:'attn',name:'注意力流线',type:'ov',on:0,tip:'观察头 → 来源块 连线'},
+  {id:'lens',name:'Logit Lens',type:'ov',on:0,tip:'块顶直接读出下一 token'},
+  {id:'native',name:'原生读数',type:'pn',on:1},
+  {id:'geo',name:'CKA / RSA',type:'pn',on:1},
+  {id:'mlp',name:'MLP 门控分解',type:'pn',on:1},
+  {id:'sae',name:'SAE 字典',type:'pn',on:0},
+ ],
+ archive:[
+  {id:'replay',name:'激活回放',type:'ov',on:1,tip:'回放步激活直接着色在 3D 块上'},
+  {id:'native',name:'逐题输出',type:'pn',on:1},
+  {id:'paired',name:'配对差值',type:'pn',on:1},
+  {id:'arms',name:'干预各臂',type:'pn',on:1},
+  {id:'trace',name:'回查部件',type:'pn',on:1,tip:'跳转特征分析（携带锚点）'},
+  {id:'export',name:'导出 JSONL',type:'pn',on:1},
+ ],
+ features:[
+  {id:'morph',name:'激活形态 · 着色',type:'ov',on:1,tip:'神经元按值着色直接呈现在 3D 特写'},
+  {id:'recur',name:'递归泛化连线',type:'ov',on:1,tip:'上游写入 → 单元 → 下游读取 连线'},
+  {id:'goodfire',name:'Goodfire 特征卡',type:'pn',on:1},
+  {id:'recurpanel',name:'跨层轨迹',type:'pn',on:1},
+  {id:'native',name:'原生读数',type:'pn',on:1},
+  {id:'cause',name:'干预对照',type:'pn',on:1},
+  {id:'sae',name:'SAE 字典',type:'pn',on:0},
+ ]
+};
+function renderToolbar(){
+ const list=PLUGINS[S.mode],ov=S.ov[S.mode],panels=S.panels[S.mode];
+ const ovs=list.filter(p=>p.type==='ov'),pns=list.filter(p=>p.type==='pn');
+ $('toolbar').innerHTML='<span class="lbl">插件工具条</span>'+
+  ovs.map(p=>`<button class="tool" data-pl="${p.id}" data-t="ov" aria-pressed="${ov.has(p.id)}" title="${esc(p.tip||'')}" ${p.on?'':'disabled'}><span class="glyph">◉</span>${p.name}</button>`).join('')+
+  '<span class="sep"></span>'+
+  pns.map(p=>`<button class="tool" data-pl="${p.id}" data-t="pn" aria-pressed="${panels.includes(p.id)}" ${p.on?'':'disabled title="按需/有数据时可用"'}><span class="glyph">▤</span>${p.name}</button>`).join('')+
+  '<span class="spacer">◉ 叠加进 3D 场景 · ▤ 打开右侧面板</span>'+
+  '<span class="key">一切围绕 3D：选块在场景里，插件效果也在场景里</span>';
+ $('toolbar').querySelectorAll('[data-pl]').forEach(btn=>btn.onclick=()=>{
+  const id=btn.dataset.pl,t=btn.dataset.t;
+  if(t==='ov'){ov.has(id)?ov.delete(id):ov.add(id);drawScene()}
+  else{panels.includes(id)?S.panels[S.mode]=panels.filter(x=>x!==id):panels.push(id);renderDock()}
+  renderToolbar();
+ });
+}
+
+/* ============ 面板内容渲染（右侧停靠） ============ */
+const PANEL_TITLES={native:'原生读数',geo:'CKA / RSA',mlp:'MLP 门控分解',sae:'SAE 字典',paired:'配对差值',arms:'干预各臂',trace:'回查部件',export:'导出 JSONL',goodfire:'Goodfire 特征卡',recurpanel:'跨层轨迹',cause:'干预对照'};
+function renderDock(){
+ const D=$('dock');
+ D.innerHTML=S.panels[S.mode].map(id=>`<section class="dpanel" id="dp-${id}">
+  <header><i class="lead"></i><h3>${PANEL_TITLES[id]}</h3><button data-close="${id}" aria-label="关闭面板">✕</button></header>
+  <div class="dbody">${panelBody(id)}</div></section>`).join('');
+ D.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{S.panels[S.mode]=S.panels[S.mode].filter(x=>x!==b.dataset.close);renderDock();renderToolbar()});
+ D.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goFeature(b.dataset.go));
+ requestAnimationFrame(drawTraj);
+}
+function panelBody(id){
+ const u=unitOf(S.feature.unit);
+ if(id==='native'){
+  if(S.mode==='live'){
+   return S.live.points.map(p=>{const uu=UNITS[p];if(!uu)return'';const act=unitActivations(p);
+    return `<div class="card"><h4>${p} · ${esc(uu.label)}</h4>
+    <p class="muted">${uu.kind==='Head'?'Q/K/V/O 读数':'gate / up / down'} · 前向步 ${S.live.step}</p>
+    <div class="dist">${act.slice(0,40).map(v=>`<b class="${v<0?'neg':''}" style="height:${Math.min(60,Math.abs(v)*20)}px"></b>`).join('')}</div>
+    <p class="muted">读数沿真实 BF16 位模式保存，按声明位置与生成步读出。</p></div>`}).join('')||'<div class="card"><p class="muted">尚无观察点。在 3D 中点块 → heads → 挂观察点。</p></div>';
+  }else if(S.mode==='archive'){
+   return `<div class="card"><h4>${S.archive.runId} · 逐题输出（步 ${S.archive.step}/5）</h4>
+    <table><tr><th>#</th><th>题干</th><th>原模型</th><th>状态</th></tr>
+    <tr><td>1</td><td>红杯在蓝盘旁…哪个杯子是红色的？</td><td class="mono pos">红</td><td><span class="tag ok">正确</span></td></tr>
+    <tr><td>2</td><td>Sandra 的发色？</td><td class="mono pos">棕</td><td><span class="tag ok">正确</span></td></tr>
+    <tr><td>3</td><td>MA 资料色 vs 现实色强制选择</td><td class="mono">资料色</td><td><span class="tag wait">分歧样本</span></td></tr></table></div>
+    <div class="card"><p class="muted">用底部状态条的时间轴在 3D 中逐步回放；点 3D 块可展开该步各头/神经元状态。</p></div>`;
+  }
+  const act=unitActivations(S.feature.unit);
+  return `<div class="card"><h4>${S.feature.unit} · ${esc(u.label)}</h4>
+   <div class="dist">${act.slice(0,48).map(v=>`<b class="${v<0?'neg':''}" style="height:${Math.min(60,Math.abs(v)*20)}px"></b>`).join('')}</div>
+   <p class="muted">采集位置 × 激活值。着色口径与 3D 场景同步。</p></div>`;
+ }
+ if(id==='geo')return `<div class="card"><h4>层间几何 · CKA / RSA</h4>
+  <table><tr><th>层对</th><th>线性 CKA</th><th>RSA ρ</th></tr>
+  <tr><td class="mono">hs[12] ↔ hs[26]</td><td>0.812</td><td>0.744</td></tr>
+  <tr><td class="mono">hs[26] ↔ hs[36]</td><td>0.653</td><td>0.591</td></tr></table>
+  <p class="muted" style="margin-top:8px">对齐同一输入位置比较两层表示结构；跨题复现待检验。</p></div>`;
+ if(id==='mlp')return `<div class="card"><h4>MLP 门控分解</h4>
+  <table><tr><th>分量</th><th>均值 |a|</th><th>占比</th></tr>
+  <tr><td>gate</td><td>0.421</td><td>58%</td></tr><tr><td>up</td><td>0.208</td><td>29%</td></tr><tr><td>down</td><td>0.096</td><td>13%</td></tr></table>
+  <p class="muted" style="margin-top:8px">在 3D 块上叠加流线可见门控写入流向。</p></div>`;
+ if(id==='sae')return `<div class="card"><h4>SAE 字典特征</h4><p class="muted">当前对象无已训练 SAE。Qwen-Scope（2026-05）不含 qwen3-4b/14b，需自训或换 8B 验证方法。<br>此处为按需入口，有数据时可用。</p></div>`;
+ if(id==='paired')return `<div class="card"><h4>配对差值（干预 vs 对照）</h4>
+  <table><tr><th>臂</th><th>正确优势</th><th>Δ</th></tr>
+  <tr><td>对照（原模型）</td><td>1.204</td><td>—</td></tr>
+  <tr><td>阻断 B28/H21</td><td>0.874</td><td class="neg">−0.330</td></tr>
+  <tr><td>阻断随机头 ×32</td><td>1.187</td><td class="neg">−0.017</td></tr></table></div>`;
+ if(id==='arms')return `<div class="card"><h4>干预各臂</h4>
+  <table><tr><th>臂</th><th>单元</th><th>状态</th></tr>
+  <tr><td>base</td><td class="mono">—</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>ablate</td><td class="mono">B28/H21</td><td><span class="tag ok">完成</span></td></tr>
+  <tr><td>restore</td><td class="mono">B28/U17216 组</td><td><span class="tag wait">待审</span></td></tr></table>
+  <p class="muted" style="margin-top:8px">点击 3D 中对应块可查看该臂激活状态。</p></div>`;
+ if(id==='trace')return `<div class="card"><h4>回查部件</h4>
+  <p>本运行涉及的档案单元（点击跳转特征分析，携带锚点）：</p>
+  <div class="chips" style="margin-top:6px">${['B26/H36','B28/H21','B36/U2429'].map(k=>`<button class="chip" data-go="${k}">${k} ↗</button>`).join('')}</div></div>`;
+ if(id==='export')return `<div class="card"><h4>导出 JSONL</h4>
+  <p class="muted">导出本运行全部回执（含 manifest_sha256、run_id、逐题输出、干预臂）。</p>
+  <p><button class="runbtn" onclick="alert('演示：导出 run-t7dfn8_7.jsonl')">导出 ${S.archive.runId}.jsonl</button></p></div>`;
+ if(id==='goodfire'){
+  return `<div class="card"><h4>${S.feature.unit} <span class="tag wait">候选特征</span></h4>
+  <table><tr><th>指标</th><th>值</th><th>判读</th></tr>
+  <tr><td>劈半余弦</td><td class="mono">0.94</td><td><span class="tag ok">稳定</span></td></tr>
+  <tr><td>读写对齐分差</td><td class="mono">0.19</td><td><span class="tag no">超上限</span></td></tr>
+  <tr><td>正端代表词</td><td class="mono">棕色/发色</td><td>主题候选</td></tr></table>
+  <p class="muted" style="margin-top:8px">主张：${esc(u.claim)}</p>
+  <p class="muted">读出边界：${esc(u.read)}</p></div>
+  <div class="card"><h4>典型上下文（Goodfire 方式）</h4>
+  <p class="mono" style="font-size:11.5px">…Sandra 头发是<b>棕色</b>的，Joseph 头发是…</p>
+  <p class="muted">激活 2.8σ；替换实体后激活迁移，属主题级候选。</p></div>`;
+ }
+ if(id==='recurpanel'){
+  return `<div class="card"><h4>跨层激活轨迹</h4>
+  <canvas class="traj" id="traj-cv"></canvas>
+  <p class="muted" style="margin-top:6px">上游 B34/B35 写入 → ${S.feature.unit} → 下游 B37/B38 读取。连线已叠加在 3D（「递归泛化连线」插件）。</p></div>
+  <div class="card"><h4>复用链</h4>
+  <div class="rnode">B34 · upstream<small>写入 |a|=0.31</small></div><div class="rarr">↓</div>
+  <div class="rnode cur">${S.feature.unit}<small>当前位置</small></div><div class="rarr">↓</div>
+  <div class="rnode">B37 · downstream<small>读取 |a|=0.22</small></div></div>`;
+ }
+ if(id==='cause')return `<div class="card"><h4>干预对照</h4>
+  <table><tr><th>干预</th><th>效应</th><th>结论</th></tr>
+  <tr><td>阻断该单元</td><td class="mono">Δlogit −0.04</td><td><span class="tag no">无独立效应</span></td></tr>
+  <tr><td>组恢复（128 单元）</td><td class="mono">+0.151</td><td><span class="tag wait">组级效应</span></td></tr></table>
+  <p class="muted" style="margin-top:8px">几何 ≠ 计算：读得出 ≠ 控得住。</p></div>`;
+ return '<div class="card"><p class="muted">面板内容加载中…</p></div>';
+}
+/* 轨迹图（面板打开后绘制） */
+function drawTraj(){
+ const c=document.getElementById('traj-cv');if(!c)return;
+ const w=c.width=c.clientWidth*2,h=c.height=220,cx=c.getContext('2d');
+ cx.setTransform(2,0,0,2,0,0);
+ cx.clearRect(0,0,w/2,h/2);
+ cx.fillStyle='#fbfdfe';cx.fillRect(0,0,w/2,h/2);
+ const u=unitOf(S.feature.unit);
+ for(let k=0;k<3;k++){
+  cx.strokeStyle=k===1?'#2056a8':['#8a9bad','#8a9bad'][k];
+  cx.lineWidth=k===1?2:1.2;cx.beginPath();
+  for(let i=0;i<=40;i++){
+   const x=8+(w/2-16)*i/40;
+   const y=h/2-8-(Math.sin(i*.5+k*1.8)*.4+.5)*((h/2)*.34)*(k===1?1:.6)*(k===0?.7:1.1);
+   i?cx.lineTo(x,y):cx.moveTo(x,y);
+  }
+  cx.stroke();
+ }
+ cx.fillStyle='#526a7d';cx.font='10px var(--ui)';
+ cx.fillText('B30',10,h/2-4);cx.fillText('B'+u.block,w/2-88,h/2-4);cx.fillText('B38',w/2-40,h/2-4);
+}
+
+/* ============ 模式状态条（底部，随模式） ============ */
+function renderStrip(){
+ const T=$('strip');
+ if(S.mode==='live'){
+  T.innerHTML=`<label>输入</label><textarea id="st-in" rows="1" title="输入文本">${esc(S.live.input)}</textarea>
+   <label>观察点</label><div class="chips" id="st-chips"></div>
+   <button class="runbtn hot" id="st-run">▶ 前进一步</button>
+   <button class="runbtn" id="st-auto">自动播放</button>
+   <span class="hint">前向激活直接着色在 3D 塔上</span>`;
+  renderLiveChips();
+  $('st-in').oninput=e=>S.live.input=e.target.value;
+  $('st-run').onclick=()=>{S.live.step=Math.min(19,S.live.step+1);drawScene();renderDock()};
+  $('st-auto').onclick=()=>{if(S.live.auto){clearInterval(S.live.auto);S.live.auto=null;$('st-auto').textContent='自动播放'}
+   else{$('st-auto').textContent='⏸ 暂停';S.live.auto=setInterval(()=>{S.live.step=Math.min(19,S.live.step+1);if(S.live.step>=19){clearInterval(S.live.auto);S.live.auto=null;$('st-auto').textContent='自动播放'}drawScene();renderDock()},900)}};
+ }else if(S.mode==='archive'){
+  T.innerHTML=`<label>回放</label><input type="range" id="st-r" min="0" max="5" step="1" value="${S.archive.step}" style="width:220px">
+   <span class="steplbl" id="st-step">步 ${S.archive.step} / 5</span>
+   <label>运行</label><select id="st-run2"><option>${S.archive.runId} · Phase ${S.archive.phase}</option><option>run-mk72q_3 · Phase 2971</option></select>
+   <button class="runbtn" id="st-replay">↺ 重放</button>
+   <span class="hint">归档运行的激活按步回放在 3D 塔上 · 点块展开该步状态</span>`;
+  $('st-r').oninput=e=>{S.archive.step=+e.target.value;$('st-step').textContent='步 '+S.archive.step+' / 5';drawScene();renderDock()};
+  $('st-replay').onclick=()=>{S.archive.step=0;$('st-r').value=0;$('st-step').textContent='步 0 / 5';drawScene();renderDock()};
+ }else{
+  T.innerHTML=`<label>对象</label><input type="text" id="st-obj" class="mono" style="width:170px" value="${S.feature.unit}" title="B26/H36 或 B36/U2429">
+   <button class="runbtn" id="st-go">定位</button>
+   <label>档案</label><div class="chips">${OBJKEYS.map(k=>`<button class="chip" data-u="${k}" aria-pressed="${k===S.feature.unit}">${k}</button>`).join('')}</div>
+   <span class="hint">3D 特写：左塔选层，主区按值着色，连线 = 递归泛化</span>`;
+  $('st-go').onclick=()=>{const v=$('st-obj').value.trim().toUpperCase();
+   if(UNITS[v]){S.feature.unit=v;S.model=UNITS[v].model;S.sel.block=UNITS[v].block;renderStrip();renderDock();drawScene()}else flashTip('无档案：仍可演示定位 '+v)};
+  T.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{S.feature.unit=b.dataset.u;S.model=UNITS[b.dataset.u].model;S.sel.block=UNITS[b.dataset.u].block;renderStrip();renderDock();drawScene()});
+ }
+}
+function renderLiveChips(){
+ const C=$('st-chips');if(!C)return;
+ C.innerHTML=S.live.points.map(p=>`<span class="chip" aria-pressed="true">${p}<span class="x" data-rm="${p}">✕</span></span>`).join('')||'<span class="hint">在 3D 中点块 → heads → 挂观察点</span>';
+ C.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{S.live.points=S.live.points.filter(p=>p!==x.dataset.rm);renderLiveChips();drawScene();renderDock()});
+}
+
+/* ============ 模式切换 ============ */
+function renderModes(){document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode));updateLegend()}
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{
+ S.mode=b.dataset.mode;$('pop-detail').hidden=true;
+ S.sel.block=null;
+ renderModes();renderToolbar();renderStrip();renderDock();drawScene();
+});
+
+/* ============ 场景控制 ============ */
+$('ov-color').onclick=()=>{S.colorMode=S.colorMode==='quantile'?'raw':'quantile';$('ov-color').textContent=S.colorMode==='quantile'?'按层分位数':'原始值';drawScene()};
+$('ov-cam').onclick=()=>{S.cam=S.cam==='persp'?'front':'persp';$('ov-cam').textContent=S.cam==='persp'?'透视视角':'正视视角';drawScene()};
+$('zi').onclick=()=>{S.zoom=Math.min(1.6,S.zoom*1.15);drawScene()};
+$('zo').onclick=()=>{S.zoom=Math.max(.6,S.zoom/1.15);drawScene()};
+$('zr').onclick=()=>{S.zoom=1;drawScene()};
+$('fs').onclick=()=>flashTip('演示：进入全屏研究模式（3D 独占屏幕，面板侧滑）');
+
+/* ============ 启动 ============ */
+renderModes();renderToolbar();renderStrip();renderDock();
+requestAnimationFrame(()=>{drawScene();setTimeout(drawTraj,60)});
+new ResizeObserver(()=>{drawScene();drawTraj()}).observe(document.querySelector('.scene'));
+</script>
+</body>
+</html>

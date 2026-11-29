@@ -25,6 +25,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -125,6 +126,106 @@ def log(msg: str) -> None:
     _emit(LOG_HOOKS, msg)
 
 
+# ---- GPU 模型锁：同一台机器一次只让一个 runner 占 GPU（Qwen3、GLM4、DS7B 依次运行）----
+# 锁文件按修改时间判活：持有者运行期间每 30 秒刷新一次；超过 stale 秒没刷新视为持有者已死。
+# 不用 os.kill(pid, 0) 探活——Windows 上它会直接结束目标进程。AI2050_GPU_LOCK=off 关闭。
+
+GPU_LOCK_STALE = 180.0
+
+
+def _gpu_lock_dir() -> Path:
+    root = os.environ.get('AI2050_GPU_LOCK_DIR')
+    return Path(root) if root else Path(tempfile.gettempdir())
+
+
+class GpuModelLock:
+    def __init__(self, model: str, task: str = '', wait: float = 1800.0, cooldown: float = 20.0) -> None:
+        self.model, self.task, self.wait, self.cooldown = model or 'unknown', task, wait, cooldown
+        self.path = _gpu_lock_dir() / 'ai2050_gpu_model.lock'
+        self.last = _gpu_lock_dir() / 'ai2050_gpu_model.last'
+        self._stop = threading.Event()
+        self._thread = None
+        self._held = False
+
+    def _write(self) -> None:
+        self.path.write_text(json.dumps({'model': self.model, 'pid': os.getpid(), 'task': self.task,
+                                         'ts': time.time()}), encoding='utf-8')
+
+    def acquire(self) -> None:
+        if os.environ.get('AI2050_GPU_LOCK', '').lower() in ('off', '0', 'none'):
+            return
+        try:
+            previous = json.loads(self.last.read_text(encoding='utf-8')).get('model') if self.last.is_file() else ''
+        except (OSError, ValueError):
+            previous = ''
+        real_model = Path(self.model).is_dir()          # 冒烟 / synthetic 运行不占显存，不需要冷却
+        if real_model and previous and previous != self.model and self.cooldown > 0:
+            # 上一个 runner 用的是另一个模型：等驱动把显存还回来再加载，避免两个模型的峰值叠在一起
+            log(f'GPU 模型锁：上一个模型是 {previous}，等待 {self.cooldown:.0f} 秒让显存释放')
+            if ABORT.wait(self.cooldown):
+                raise RuntimeError('GPU 模型锁等待被中止')
+        deadline = time.monotonic() + self.wait
+        waited = 0.0
+        while True:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.close(fd)
+                self._write()
+                self._held = True
+                break
+            except FileExistsError:
+                try:
+                    holder = json.loads(self.path.read_text(encoding='utf-8'))
+                    age = time.time() - self.path.stat().st_mtime
+                except (OSError, ValueError):
+                    holder, age = {}, GPU_LOCK_STALE + 1.0
+                if age > GPU_LOCK_STALE:
+                    try:
+                        self.path.unlink()
+                    except OSError:
+                        pass
+                    continue
+                if waited == 0.0:
+                    log(f'GPU 被 {holder.get("model", "?")}（任务 {holder.get("task", "?")}）占用，等待')
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f'GPU 模型锁忙：{holder.get("model", "?")} 持有超过 {self.wait:.0f} 秒')
+                if ABORT.wait(5.0):
+                    raise RuntimeError('GPU 模型锁等待被中止')
+                waited += 5.0
+        self._thread = threading.Thread(target=self._refresh_loop, daemon=True)
+        self._thread.start()
+
+    def _refresh_loop(self) -> None:
+        while not self._stop.wait(30.0):
+            try:
+                self._write()
+            except OSError:
+                return
+
+    def release(self) -> None:
+        self._stop.set()
+        if not self._held:
+            return
+        self._held = False
+        try:
+            self.last.write_text(json.dumps({'model': self.model, 'ts': time.time()}), encoding='utf-8')
+            if self.path.is_file():
+                self.path.unlink()
+        except OSError:
+            pass
+
+
+def _vram_free_mb():
+    """可用显存（MB）；没有 nvidia-smi 或查询失败时返回 None（不上报，不影响任务）。"""
+    try:
+        out = subprocess.run(['nvidia-smi', '--query-gpu=memory.free', '--format=csv,noheader,nounits'],
+                             capture_output=True, text=True, timeout=10).stdout.strip().splitlines()
+        return int(out[0].strip())
+    except Exception:
+        return None
+
+
 def abort_running() -> int:
     """结束全部正在运行的 runner 与上传重试；返回结束的个数。未上传的租约到期后由中心重新派发。"""
     ABORT.set()
@@ -156,10 +257,18 @@ def load_creds(data_dir: Path) -> dict:
 def cmd_register(args) -> None:
     data_dir = Path(args.data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
+    vram = int(getattr(args, 'vram_mb', 0) or 0)
+    if not vram:
+        try:
+            first = subprocess.run(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'],
+                                   capture_output=True, text=True, timeout=10).stdout.split()
+            vram = int(first[0])
+        except Exception:
+            vram = 0
     status, resp = http_json(
         args.server.rstrip('/') + '/api/nodes/register', 'POST',
         {'name': args.name, 'gpu': args.gpu, 'model': args.model, 'dtype': args.dtype,
-         'bind_code': args.bind_code})
+         'bind_code': args.bind_code, 'vram_mb': vram})
     p = creds_path(data_dir)
     p.write_text(json.dumps({'server': args.server.rstrip('/'), **resp}, ensure_ascii=False,
                             indent=1), encoding='utf-8')
@@ -218,8 +327,15 @@ def execute_task(args, task: dict, work_root: Path) -> Path:
         env['AI2050_PRECISION'] = args.dtype
     suffix = f" work_unit={research_ref.get('work_unit_id')}" if research_ref else ''
     log(f"exec {task['tm_id']} ({task['name']}) runner with {Path(args.python).name}{suffix}")
-    proc = _spawn([args.python, str(runner), '--out', str(tdir / 'outputs')], cwd=str(tdir), env=env,
-                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+    lock = GpuModelLock(str(args.model_path) if args.model_path else 'smoke', task['task_id'],
+                        wait=float(os.environ.get('AI2050_GPU_LOCK_WAIT', '1800')))
+    lock.acquire()                       # 本机一次只跑一个 runner；换模型时先等显存释放
+    try:
+        proc = _spawn([args.python, str(runner), '--out', str(tdir / 'outputs')], cwd=str(tdir), env=env,
+                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
+    except Exception:
+        lock.release()
+        raise
     try:
         deadline = time.monotonic() + args.run_timeout
         while True:
@@ -242,6 +358,7 @@ def execute_task(args, task: dict, work_root: Path) -> Path:
         raise
     finally:
         RUNNING.discard(proc)
+        lock.release()
     log(f"runner exit={proc.returncode} {out.strip().splitlines()[-1] if out.strip() else ''}")
     if proc.returncode != 0:
         raise RuntimeError(f'runner failed: {err[-500:]}')
@@ -291,7 +408,8 @@ def run_one(args, creds: dict, work_root: Path) -> bool:
                           'tokenizer_sha256': args.tokenizer_sha256,
                           'gpu': args.gpu, 'dtype': args.dtype, 'seed': args.seed,
                           'tm_id': getattr(args, 'tm_id', '') or '',
-                          'job_kind':getattr(args,'job_kind','family_test')},
+                          'job_kind':getattr(args,'job_kind','family_test'),
+                          'vram_free_mb': _vram_free_mb()},
                          token=creds['node_token'], ok_204=True)
     if st == 204 or not task:
         return False
@@ -306,7 +424,8 @@ def run_one(args, creds: dict, work_root: Path) -> bool:
     def hb():
         while not stop_hb.wait(300):
             try:
-                http_json(base + f"/api/tasks/{task['task_id']}/heartbeat", 'PUT', {},
+                http_json(base + f"/api/tasks/{task['task_id']}/heartbeat", 'PUT',
+                          {'vram_free_mb': _vram_free_mb()},
                           token=creds['node_token'])
             except Exception as e:
                 log(f'heartbeat failed: {e}')
@@ -614,8 +733,15 @@ def run_census_shard(server: str, token: str, work: Path, model_dir: str, device
                '--tokens', str(tdir / tokens), '--out', str(tdir / 'outputs'), '--device', device, '--mode', mode]
         if mode == 'real':
             cmd += ['--model', model_dir]
-        proc = _spawn(cmd, cwd=str(tdir), env=process_env(tdir), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                      encoding='utf-8', errors='replace')
+        lock = GpuModelLock(model_dir or f'census:{mode}', lid,
+                            wait=float(os.environ.get('AI2050_GPU_LOCK_WAIT', '1800')))
+        lock.acquire()                   # 本机一次只跑一个 runner；换模型时先等显存释放
+        try:
+            proc = _spawn(cmd, cwd=str(tdir), env=process_env(tdir), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          encoding='utf-8', errors='replace')
+        except Exception:
+            lock.release()
+            raise
         tail = []
         try:
             for line in proc.stdout:
@@ -634,6 +760,7 @@ def run_census_shard(server: str, token: str, work: Path, model_dir: str, device
                 proc.wait()
             proc.stdout.close()
             RUNNING.discard(proc)
+            lock.release()
         if rc != 0:
             raise RuntimeError(f'runner 失败（退出码 {rc}）：' + ' | '.join(tail[-5:]))
         _console('')
@@ -700,6 +827,7 @@ def cmd_participate(args) -> None:
         import platform as _pf
         _, resp = http_json(server + '/api/nodes/register', 'POST', {
             'name': cfg.get('node_name') or _pf.node() or 'node', 'gpu': gpu.get('name', ''), 'model': '', 'dtype': 'bf16',
+            'vram_mb': int((gpu.get('vram_gib') or 0) * 1024),
             'bind_code': cfg.get('bind_code', '')})
         creds = {'server': server, **resp}
         p.write_text(json.dumps(creds, ensure_ascii=False, indent=1), encoding='utf-8')
@@ -783,6 +911,7 @@ def main() -> None:
     rg.add_argument('--gpu', default='')
     rg.add_argument('--model', default='')
     rg.add_argument('--dtype', default='')
+    rg.add_argument('--vram-mb', type=int, default=0, help='显存总量（MB，自报）；0 = 让 nvidia-smi 读一次，读不到就不报')
     rg.add_argument('--bind-code', default=os.environ.get('AI2050_BIND_CODE', ''),
                     help='账号绑定码（客户端 总览/题库「参与测试」生成，30 分钟内有效）：节点归属你的账号')
     rg.set_defaults(fn=cmd_register)

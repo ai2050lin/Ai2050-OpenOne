@@ -146,7 +146,8 @@ class SnapshotWorkerTests(unittest.TestCase):
         self.assertEqual(self.PS.model_skeleton_ep()['models'], [])
         with self.assertRaises(HTTPException):
             self.PS.space_overlay_ep('no-model')
-        doc = json.loads(gzip.decompress((self.tmp / 'datapack' / 'datapack.json.gz').read_bytes()))
+        import datapack as DP
+        doc = json.loads(gzip.decompress((DP.pack_dir(self.tmp) / 'datapack.json.gz').read_bytes()))
         self.assertIn('/api/lang/tree', doc['entries'])                 # 谱图生成后数据包随之重建
         self.assertIn('/api/lang/item/GR.Q', doc['entries'])
         self.assertIn('/api/model/skeleton', doc['entries'])
@@ -166,7 +167,7 @@ class SnapshotWorkerTests(unittest.TestCase):
         self.assertEqual(meta['errors'], [])
         self.assertEqual(self.PS._datapack_meta()['version'], meta['version'])           # 站点配置带版本，客户端据此提示更新
         resp = self.PS.datapack_download()
-        self.assertEqual(Path(resp.path), self.tmp / 'datapack' / 'datapack.json.gz')
+        self.assertEqual(Path(resp.path), DP.pack_dir(self.tmp) / 'datapack.json.gz')
         doc = json.loads(gzip.decompress(Path(resp.path).read_bytes()))
         self.assertEqual(doc['version'], meta['version'])
         for key in ('/api/catalog', '/api/templates', '/api/platform/overview', '/api/platform/snapshot/catalog'):

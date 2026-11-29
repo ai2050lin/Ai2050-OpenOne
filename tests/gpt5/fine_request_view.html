@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>同物名的颜色和形状请求</title>
+<style>body{margin:1.3rem auto;max-width:1050px;padding:0 1rem;background:#101924;color:#e1eafa;font:16px/1.55 system-ui}h1{font-size:1.4rem}label{display:inline-flex;flex-direction:column;margin-right:.8rem;color:#a8c3df}select,input{font:inherit;background:#1b2a39;color:#edf3fc;border:1px solid #436079;border-radius:4px;padding:.3rem}#fig{height:440px}output,pre{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.5rem 0}summary{cursor:pointer}b{color:#9dc9d6}</style>
+<h1>同一物名的颜色和形状请求</h1><label>物名<input type="search" id="search"></label><label>原题<select id="item"></select></label><label>显示<select id="mode"><option value="raw">细色词原值</option><option value="basic">基本色组原值</option><option value="adjusted">校正后的细色词方向</option></select></label><label>词元或词组<select id="term"></select></label>
+<div id="fig"></div><p><b>点选原值</b> <output id="point"></output></p><p id="status"></p><p><b>原题</b> <span id="prompt"></span></p><p><b>原答</b> <span id="answer"></span></p><p><b>同物另一请求</b> <span id="other"></span></p><details><summary>词元、来源与比较</summary><pre id="tokens"></pre><pre id="evidence"></pre></details>
+<script>/*PLOT*/</script><script>
+const db=__DATA__,rows=db.rows,$=id=>document.getElementById(id),item=$('item'),term=$('term'),mode=$('mode'),fig=$('fig'),data=new Map(rows.map(r=>[r.case_id,r]));
+const colourNames=db.words.map(w=>w.word),groups=db.basic,refKey=r=>r.panel==='reference'?'参照问法':r.attribute==='color'?'颜色请求':'形状请求';
+const keys=(r)=>rows.filter(v=>v.id===r.id&&(v.panel==='reference'||r.panel==='reference'&&v.panel==='request'&&v.frame===0||v.panel===r.panel&&v.frame===r.frame)).sort((a,b)=>['参照问法','颜色请求','形状请求'].indexOf(refKey(a))-['参照问法','颜色请求','形状请求'].indexOf(refKey(b)));
+const values=(r,m)=>m==='raw'?r.measured?.fine:m==='basic'?r.basic_groups:r.direction;
+function choose(key){item.replaceChildren();const q=$('search').value.toLowerCase().trim();for(const r of rows){if(!r.noun.toLowerCase().includes(q)&&!r.case_id.includes(q))continue;item.add(new Option(r.noun+' · '+({reference:'参照',request:'主面板',pilot:'发现试跑'})[r.panel]+' '+(r.frame+1)+' · '+refKey(r),r.case_id))}if([...item.options].some(o=>o.value===key))item.value=key}
+function menu(){const labs=mode.value==='basic'?groups:colourNames;const ix=Math.max(0,Math.min(labs.length-1,term.selectedIndex));term.replaceChildren();labs.forEach((n,j)=>term.add(new Option(n,j)));term.selectedIndex=ix}
+let seq=0;async function draw(){
+ const rev=++seq;fig.dataset.ready='';const r=data.get(item.value),m=mode.value,j=Number(term.value);
+ if(!r){Plotly.purge(fig);for(const id of ['point','prompt','answer','other','evidence','status','tokens'])$(id).textContent='无';fig.dataset.ready='empty';return}
+ const set=keys(r),labels=m==='basic'?groups:colourNames,v=values(r,m);
+ $('prompt').textContent=r.prompt;$('answer').textContent=r.output;$('other').textContent=set.find(s=>s.panel===r.panel&&s.attribute!==r.attribute)?.output||'无';
+ $('tokens').textContent=JSON.stringify(r.input_ids);$('status').textContent=(r.eos?'自然结束':'达到原生成上限')+' · '+r.status;
+ $('evidence').textContent=JSON.stringify({run:r.field.run,field:r.field.file,row:r.field.row,readout:r.field.prompt_index,changed:r.request_index??null,first:r.first,generated:r.generated_ids,donor:r.result?.donor??null,own:r.result?.own??null,wrong:r.result?.mismatch??null,additional:r.result?.extra??null});
+ $('point').textContent=JSON.stringify({word:labels[j],id:m==='basic'?null:db.words[j].id,value:v?v[j]:null});
+ if(!v){Plotly.purge(fig);fig.textContent='无 · '+(r.missing||r.status);fig.dataset.ready=[r.case_id,m,j].join('|');return}
+ const traces=set.filter(s=>values(s,m)).map(s=>({type:'scatter3d',mode:'lines+markers',name:refKey(s),x:labels,y:labels.map(()=>refKey(s)),z:values(s,m),customdata:labels.map((l,i)=>[s.case_id,i]),hovertemplate:'%{x} · %{y}<br>%{z}<extra></extra>'}));
+ if(!fig.data)fig.replaceChildren();
+ await Plotly.react(fig,traces,{paper_bgcolor:'#101924',font:{color:'#c8dbea'},margin:{l:0,r:0,t:14,b:0},uirevision:'request-camera',scene:{xaxis:{title:'色词'},yaxis:{title:'题目',categoryorder:'array',categoryarray:['参照问法','颜色请求','形状请求']},zaxis:{title:m==='adjusted'?'单位方向坐标':'logit',range:db.range[m]}}},{responsive:true,displaylogo:false});
+ if(rev!==seq)return;fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>{const [key,k]=e.points[0].customdata;item.value=key;term.value=k;draw()});fig.dataset.ready=[r.case_id,m,j].join('|')
+}
+$('search').oninput=()=>{choose(item.value);draw()};item.onchange=term.onchange=draw;mode.onchange=()=>{menu();draw()};choose(decodeURIComponent(location.hash.slice(1)));menu();draw()
+</script></html>

@@ -42,8 +42,8 @@ def snapshot_dir() -> Path:
 def fingerprint() -> str:
     """决定快照是否过期的数据指纹：结果、审计、模板、节点、普查结果的计数与最新时间。"""
     import distributed_service as D
-    db = D._db()
-    parts = []
+    db = D.public_db()
+    parts = [D.public_cache_scope()]
     for sql in ("SELECT COUNT(*), MAX(uploaded_at) FROM results",
                 "SELECT COUNT(*), MAX(created_at) FROM audits",
                 "SELECT COUNT(*), GROUP_CONCAT(design_sha || status, ',') FROM templates",
@@ -56,22 +56,26 @@ def fingerprint() -> str:
     return hashlib.sha256(json.dumps(parts, default=str).encode('utf-8')).hexdigest()[:20]
 
 
-def write_snapshot(name: str, data, fp: str, seconds: float, error=None) -> None:
+def write_snapshot(name: str, data, fp: str, seconds: float, *, public_scope: str) -> None:
     path = snapshot_dir() / f'{name}.json'
     tmp = path.with_suffix('.tmp')
     tmp.write_text(json.dumps({'name': name, 'computed_at': time.time(), 'seconds': round(seconds, 1), 'fingerprint': fp,
-                               'error': error, 'data': data}, ensure_ascii=False, default=str), encoding='utf-8')
+                               'public_scope': public_scope, 'error': None, 'data': data},
+                              ensure_ascii=False, default=str), encoding='utf-8')
     tmp.replace(path)
 
 
 def stored_fingerprint(name: str):
+    import distributed_service as D
     path = snapshot_dir() / f'{name}.json'
     if not path.is_file():
         return None
     try:
         with path.open(encoding='utf-8') as fh:
             head = json.load(fh)
-        return head.get('fingerprint') if head.get('data') is not None else None
+        if head.get('data') is not None and head.get('public_scope') == D.public_cache_scope():
+            return head.get('fingerprint')
+        return None
     except (OSError, ValueError):
         return None
 
@@ -191,6 +195,7 @@ def build_lang_atlas(fp: str, guard: 'Guard', force: bool = False, log=print):
     import distributed_service as D
     from shared.dist_protocol import pieces as PC
     try:
+        scope = D.public_cache_scope()
         version = lang_atlas_version(fp)
         if (not force and stored_fingerprint('lang_atlas') == version) or guard.skip('lang_atlas'):
             return 'skipped'
@@ -202,9 +207,9 @@ def build_lang_atlas(fp: str, guard: 'Guard', force: bool = False, log=print):
             return json.loads(p.read_text(encoding='utf-8')) if p.is_file() else None
         sel = [s | {'census_key': mk} for mk in sorted({r['model_key'] for r in NS.selectivity_runs()})
                for s in NS.selectivity_summary(mk)]
-        data = PC.collect(D._db(), D._DATA_DIR, census_runs=NS.census_runs(), log=log,
+        data = PC.collect(D.public_db(), D._DATA_DIR, census_runs=NS.census_runs(), log=log,
                           census_config=census_config, selectivity=sel)
-        write_snapshot('lang_atlas', data, version, time.time() - t0)
+        write_snapshot('lang_atlas', data, version, time.time() - t0, public_scope=scope)
         guard.done()
         log(f'[snapshots] lang_atlas {time.time() - t0:.0f}s')
         return 'computed'
@@ -240,7 +245,8 @@ def run_once(force: bool = False, log=print) -> dict:
         t0 = time.time()
         try:
             guard.start(name)
-            write_snapshot(name, builders[name](), fp, time.time() - t0)
+            scope = D.public_cache_scope()
+            write_snapshot(name, builders[name](), fp, time.time() - t0, public_scope=scope)
             out['computed'].append(name)
             log(f'[snapshots] {name} {time.time() - t0:.0f}s')
         except Exception as exc:                       # 失败时保留上一次的文件
@@ -248,13 +254,13 @@ def run_once(force: bool = False, log=print) -> dict:
         guard.done()
     try:                                               # 合并统计落盘（门控开 / 关两种）：网站进程打开实验响应页时直接读文件
         from shared.dist_protocol import pipeline as P
-        for t, corpus in P.templates_v3(D._db()):
+        for t, corpus in P.templates_v3(D.public_db()):
             name = f"agg:{t['tm_id']}"
             if not P.is_v3(corpus) or guard.skip(name):
                 continue
             guard.start(name)
             for gate in (True, False):
-                P.aggregate(D._db(), D._DATA_DIR, t['tm_id'], gate=gate)
+                P.aggregate(D.public_db(), D._DATA_DIR, t['tm_id'], gate=gate)
         guard.done()
     except Exception as exc:
         log(f'[snapshots] agg warm-up: {type(exc).__name__}: {exc}')
@@ -266,7 +272,7 @@ def run_once(force: bool = False, log=print) -> dict:
     else:
         try:
             from shared.dist_protocol import pipeline as P
-            fresh = P.warm_analyses(D._db(), D._DATA_DIR,  # 实验响应页的规律分析：逐个模板 × 模型桶落盘
+            fresh = P.warm_analyses(D.public_db(), D._DATA_DIR,  # 实验响应页的规律分析：逐个模板 × 模型桶落盘
                                     skip=guard.skip, on_start=guard.start)
             guard.done()
             if fresh:

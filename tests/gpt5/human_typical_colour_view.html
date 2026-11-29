@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>人类典型色与原模型答词</title>
+<style>body{max-width:1200px;margin:1rem auto;background:#121b24;color:#dbe7ef;font:16px system-ui}input,select{background:#253646;color:inherit;padding:.4rem}iframe{width:100%;height:72vh;border:0}td,th{padding:.28rem .65rem;text-align:left}p{line-height:1.5}</style>
+<h1>人类典型色与无档案原题</h1><label>物名 <input id="search"></label> <select id="item" aria-label="物名"></select>
+<table><thead><tr><th>人类实验</th><th>典型色</th><th>同意该颜色</th><th>首先提到</th><th>题目所指</th></tr></thead><tbody id="refs"></tbody></table>
+<p id="status"></p><label id="frameLabel">模型原题 <select id="frame"></select></label><p id="question"></p><p id="raw"></p>
+<iframe id="field" title="同题物名位置 B20 原生值"></iframe>
+<script>const d=__DATA__,el=s=>document.getElementById(s),it=el('item'),fr=el('frame'),fig=el('field');
+const sources={tanaka:'Tanaka 与 Presnell',nagai:'Nagai 与 Yokosawa',memory:'Memory Colors'};
+function show(){const r=d.rows[+it.value],c=it.selectedIndex>=0?r.cases[fr.selectedIndex]:null;
+el('frameLabel').hidden=!c;fig.hidden=!c;el('question').textContent=c?c.prompt:'无';el('raw').textContent=c?'实际回答　'+c.output+'　物名处预测　'+(c.forecasts.name_B20||'无')+'　答前预测　'+(c.forecasts.asked_B39||'无'):'无';
+if(c){const link=d.native+'#'+encodeURIComponent(c.case_id);if(fig.getAttribute('src')!==link)fig.setAttribute('src',link)}}
+function draw(){el('refs').replaceChildren();fr.replaceChildren();
+if(it.selectedIndex<0){el('status').textContent='无';show();return}const r=d.rows[+it.value];
+for(const v of r.refs){const tr=document.createElement('tr');for(const val of [sources[v.source],v.label,v.agreement==null?(v.source==='memory'?'至少 8/11':'无'):v.agreement+'%',v.first==null?'无':v.first+'%',v.scope||'物名']){const td=document.createElement('td');td.textContent=val;tr.append(td)}el('refs').append(tr)}
+el('status').textContent='纳入的典型色　'+(r.external||'无')+'　'+(r.reasons.join('、')||'候选，独立家族未核准');
+r.cases.forEach((c,i)=>fr.add(new Option('问法 '+(c.frame+1),i)));show()}
+function filter(hash){const q=el('search').value.trim().toLowerCase();it.replaceChildren();d.rows.forEach((r,i)=>{if(!q||r.noun.includes(q))it.add(new Option(r.noun,i))});
+if(hash){const i=d.rows.findIndex(r=>r.noun===hash);if(i>=0)it.value=String(i)}draw()}
+it.onchange=()=>{history.replaceState(null,'','#'+encodeURIComponent(d.rows[+it.value].noun));draw()};fr.onchange=show;
+el('search').oninput=()=>filter();window.onhashchange=()=>filter(decodeURIComponent(location.hash.slice(1)));
+filter(decodeURIComponent(location.hash.slice(1)));</script></html>

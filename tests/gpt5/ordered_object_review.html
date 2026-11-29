@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>同色异序配对</title>
+<style>body{max-width:980px;margin:2rem auto;font:16px system-ui;color:#193043}select,input{font:inherit}#fig{height:46vh}small{opacity:.65}</style>
+<h1>同色异序配对</h1><label>资料 <select id="kind"><option value="flags">条带</option><option value="birds">羽区</option></select></label> <label>物品 <input id="search" type="search"></label> <select id="item" aria-label="物品名称"></select>
+<p id="ref"></p><label id="slotLabel">对照 <select id="slot"></select></label><p id="info"></p><div id="fig"></div><p id="raw"></p><a id="link">上轮来源原值</a>
+<script>/*PLOTLY*/</script><script id="data" type="application/json">__DATA__</script><script>
+const db=JSON.parse(document.querySelector('#data').textContent),get=k=>document.getElementById(k),opts=(el,vs)=>el.replaceChildren(...vs.map(([v,t])=>new Option(t,v))),fig=get('fig');
+function filter(){const k=get('kind').value,t=get('search').value.trim().toLowerCase();const choices=db[k].map((d,i)=>[i,d]).filter(([i,d])=>[d.id,d.name,d.taxon||''].some(x=>String(x).toLowerCase().includes(t)));opts(get('item'),choices.map(([i,d])=>[i,d.name]));choose()}
+function choose(){const k=get('kind').value,it=db[k][get('item').value];opts(get('slot'),it?(k==='flags'?it.donors.map(c=>[c,db.flags.find(x=>x.id===c).name]):Object.keys(it.pairs).map(v=>[v,v])):[]);render()}
+async function render(){const k=get('kind').value,it=db[k][get('item').value],s=get('slot').value;get('raw').textContent='无';
+ if(!it){Plotly.purge(fig);get('info').textContent='无';get('ref').textContent='无';get('link').hidden=true;fig.dataset.state='empty';return} get('link').hidden=false;
+ let X=[],Y=[],Z=[],C=[],labels=[];let axes;
+ if(k==='flags'){const donor=db.flags.find(x=>x.id===s);get('ref').textContent=it.words.join(' → ');get('info').textContent=donor?donor.name+'　'+donor.words.join(' → '):it.missing||'无';get('link').href='../flag_band_order_v1/物品条带-3D.html#'+it.id;
+ [it,donor].filter(Boolean).forEach((r,n)=>r.samples.forEach(([x,y,...rgba],j)=>{X.push(j+1);Y.push(n);Z.push(rgba[0]);C.push('rgb('+rgba.slice(0,3)+')');labels.push(r.name+' · '+r.words[j]+' · 原图 ('+x+', '+y+') RGBA '+rgba.join(', '))}));axes=['条带位置','物品／对照','原图红通道']}
+ else{const a=it.pairs[s];get('ref').textContent=it.taxon+'　'+s+'　'+(a.seq||[]).join(' → ');get('info').textContent=a.missing.join('；')||'两批照片均通过';let photo=null;['train','test'].forEach((key,i)=>{const m=a.support[key];for(const [j,amount] of [m.hits,m.n-m.hits].entries()){X.push(i);Y.push(j);Z.push(amount);C.push(j?'#ba7046':'#336997');labels.push(key+' · '+(j?'反例':'符合')+' '+amount+' 张 / '+m.n+'　照片 '+(j?m.counterexamples:m.examples).slice(0,3).join(', '))}photo??=m.examples[0]||m.counterexamples[0]});get('link').hidden=!photo;get('link').href='../bird_part_material_v1/鸟种与部位-逐图3D.html#'+photo;axes=['训练／测试','符合／反例','照片数']}
+ await Plotly.react(fig,[{type:'scatter3d',mode:'markers',x:X,y:Y,z:Z,marker:{color:C,size:7},text:labels,hoverinfo:'text'}],{margin:{t:3,b:0,l:0,r:0},scene:{xaxis:{title:axes[0]},yaxis:{title:axes[1]},zaxis:{title:axes[2]}}},{displaylogo:false});fig.removeAllListeners('plotly_click');fig.on('plotly_click',e=>get('raw').textContent=labels[e.points[0].pointNumber]);get('raw').textContent=labels[0]||'无';fig.dataset.state=k+'/'+it.id+'/'+s}
+get('kind').onchange=()=>{get('search').value='';filter()};get('search').oninput=filter;get('item').onchange=choose;get('slot').onchange=render;
+const route=decodeURIComponent(location.hash.slice(1));if(route.startsWith('bird=')){get('kind').value='birds';const hit=db.birds.find(b=>String(b.id)===route.slice(5));get('search').value=hit?.taxon||route}else get('search').value=route||'ci';filter()
+</script></html>

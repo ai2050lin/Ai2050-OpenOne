@@ -2,7 +2,7 @@
 """P0.1 provenance：所有结果 json 必带的溯源五字段（G5-DP01 P0.1 / 审计 B2）。
 
 五字段：git_sha / git_dirty / model_path / model_revision / seed
-外加 tool 与 created_at 两个辅助字段。写入走 write_result()，落 results/<日期>/。
+外加 tool 与 created_at 两个辅助字段。write_result() 支持指定结果目录。
 """
 from __future__ import annotations
 
@@ -58,8 +58,8 @@ def check_provenance(doc: dict) -> list:
     return [f'缺失字段 {k}' for k in missing] + [f'字段 {k} 取值无效' for k in bad]
 
 
-def write_result(name: str, payload, model_path=None, seed=None, tool: str = '') -> Path:
-    """把一份结果带 provenance 落 results/<日期>/，返回路径。文件带内容 sha8。"""
+def write_result(name: str, payload, model_path=None, seed=None, tool: str = '', *, result_dir=None) -> Path:
+    """将带 provenance 的结果写入所选目录的日期子目录，默认沿用历史路径。"""
     doc = {
         'schema': 'result.v1',
         'name': name,
@@ -68,7 +68,8 @@ def write_result(name: str, payload, model_path=None, seed=None, tool: str = '')
     }
     body = json.dumps(doc, ensure_ascii=False, indent=1)
     doc['sha8'] = hashlib.sha256(body.encode('utf-8')).hexdigest()[:8]
-    day = RESULTS / datetime.now().strftime('%Y-%m-%d')
+    root = RESULTS if result_dir is None else Path(result_dir)
+    day = root / datetime.now().strftime('%Y-%m-%d')
     day.mkdir(parents=True, exist_ok=True)
     path = day / f"{datetime.now().strftime('%H%M%S')}_{name}.json"
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + '\n',

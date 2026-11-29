@@ -125,12 +125,14 @@ python deploy/test_archive_client.py submit --run-id source-20261119-01 \
 ## 日常测试入口
 
 ```sh
-python tests/glm5/run_routine_test.py --script tests/glm5/your_test.py \
+python tests/gpt5/run_routine_test.py --script tests/gpt5/your_test.py \
   --questions /题目路径/questions.jsonl --peak-gib 8 \
   --archive-plan /方案路径/plan.json --archive-reason '本轮新增价值' -- 参数
 ```
 
-除前述字段，方案增加 entrypoint_sha256、dataset.questions_file_sha256、execution_args；同时在 acquisition 中加入实际 entrypoint_sha256、questions_file_sha256，在 acquisition.generation.script_args 中记录完整脚本参数，确保真实文件或参数改变也改变采集键。acquisition.environment_sha256 应等于 `shared.dist_protocol.test_archive.digest(deploy.test_archive_client.runtime_identity())`，入口会核对当前 Python/平台/安装依赖版本的指纹，并保存原始运行环境。CLI 的模型快照、tokenizer 与种子如另行指定必须与冻结方案一致。测试脚本将产物写入 AI2050_TEST_WORK_DIR，必须输出 conclusion.json、case_results.jsonl；额外产物和临时缓存以 artifacts.json（research_test_files.v1）列明。入口在启动子进程前查询并登记，在结束后提交完整日志、输出和额外重要产物；归档失败或不完整均保留本地文件、返回非零，不再直接递归删除整个临时目录。该入口拒绝 analysis_only；重新分析应下载并引用已有采集，使用独立分析工具，不能借分析登记启动模型脚本。
+除前述字段，方案增加 entrypoint_sha256、dataset.questions_file_sha256、execution_args；同时在 acquisition 中加入实际 entrypoint_sha256、questions_file_sha256，在 acquisition.generation.script_args 中记录完整脚本参数，确保真实文件或参数改变也改变采集键。acquisition.environment_sha256 应等于 `shared.dist_protocol.test_archive.digest(deploy.test_archive_client.runtime_identity())`，入口会核对当前 Python/平台/安装依赖版本的指纹，并保存原始运行环境。CLI 的模型快照、tokenizer 与种子如另行指定必须与冻结方案一致。正式测试脚本放到 `tests/gpt5/`，临时脚本放到 `tests/gpt5_temp/`。`AI2050_TEST_WORK_DIR` 指向 `tests/gpt5/result/routine-work/` 下的独立运行目录，完整运行日志和输出保存在该目录，复核记录、查重与服务器回执保存在 `tests/gpt5/result/routine/`。脚本必须在运行目录输出 `conclusion.json`、`case_results.jsonl`；额外产物和临时缓存以 artifacts.json（research_test_files.v1）列明。入口在启动子进程前查询并登记，在结束后提交完整日志、输出和额外重要产物；归档失败或不完整均保留本地文件、返回非零，不再直接递归删除整个临时目录。该入口拒绝 analysis_only；重新分析应下载并引用已有采集，使用独立分析工具，不能借分析登记启动模型脚本。
+
+测试结束后将研究日志以追加方式写入 `research/gpt5/docs/AGI_GPT5_MEMO.md` 的文件尾部。标题格式为 `## Phase {序号}: 标题 [yyyy-mm-dd hh:mm]`，采用用户所在时区。
 
 ## 范围说明
 
@@ -145,6 +147,18 @@ python tests/glm5/run_routine_test.py --script tests/glm5/your_test.py \
 公开原场按已公开的快照、运行、题目、读出位置、模型块和测量量登记。私有归档登记现有 `run`、`caseId`、`trace`、`artifact` 和 `source_block`，中心在返回原值前校验上传对象与逐题回执的哈希、快照及读出位置。Phase 3075 的原场沿这个入口读取已有 `native-0000.npz`。其它归档若没有可映射的原场，会提示范围或缺测原因。技术归档状态和科学复核状态分别显示。
 
 客户端回放只需中心地址。实时模式还需安装兼容的本机采集服务，并将 `AI2050_LIVE_MODEL_DIR` 指向实际权重目录。界面会在加载与运行时提交所选快照供本机核验。目前此工作台的原生实时采集适配器覆盖已登记的 Qwen3 快照。
+
+颜色互换的配对回放使用两个 `presentation: color_pair` 私有目录条目。用 `tests/glm5/color_pair_publication.py` 为已采集的一对题生成目录片段，再把两个条目合入中心工作区的 `catalog.json`。两题须来自同一运行、模型快照、材料家族及原生分片，彼此的 `partner` 和 `partnerCaseId` 对应。旧采集没有单题轨迹 ID，服务改用冻结题目 SHA-256、逐题回执、同题输入和分片索引逐项核对。部署后管理员同步中心目录，从逐题记录进入 3D，切换「当前题减对照题」。查询末位提供 Head Z/Q、目标记录注意力质量、MLP G/U/A 和入块残差，两个颜色来源位置提供 K/V 与入块残差。技术归档尚未核验时，中心保留原回放限制。
+
+Phase 3113 的两项运行使用 `presentation: native_study` 私有条目，每项运行只占一条目录记录。`python tests/glm5/phase3113_replay.py` 从已验证的本地回执生成 `tests/glm5/result/phase3113-replay/private-catalog.json`。服务器由管理员手动升级后，把片段中的两个条目合入现有工作区 `catalog.json`，并同步客户端目录。回放接口通过 `case` 选择同一运行中实际采集的原题，含响应的切片必须回传同一个 `caseId`，模型快照、题目哈希、归档文件和读出位置须一致。试验的科学审核状态与未过门原因跟原数据一同显示。长档案的八个 MLP 单元和单个 Head 的采集范围保持原生索引，中立段只显示三层出块残差。
+
+Phase 3115 沿用私有目录接口。`python tests/glm5/phase3115_replay.py <运行目录>` 验证回执、逐题 MSE 和原生切片，并生成 `tests/glm5/result/color_residual_bypass_14b_v1/private-catalog.json`。B26、B32、B36 的残差差各按其真实边界显示。B26 和 B32 条件下预报的 B36 值标记为预测，实际改读的 B36 值保留为原生数值。恢复臂可回查实际保存的输出分差。
+
+Phase 3116 同样以运行级私有目录项提供回放。`python tests/glm5/phase3116_replay.py <运行目录>` 核对原题、回执、逐层残差加和及等幅干预的统计，生成 `tests/glm5/result/color_late_mlp_14b_v1/private-catalog.json`。按题查看 B32–B39 的末位注意力或 MLP 写入差、已采原生单元的 G/U/A 以及恢复与等幅臂实测分差。已知翻转标记为诊断例。梯度分差贡献与原生干预分别显示。
+
+归因复测的配对目录引用 `attribution-confirm.npz` 或实际采得的句式留出梯度分片。查询末位支持在 B29 的 Head 与 B36 的 MLP 上切换「原值」和「成对梯度归因」。归因用原生供体与当前激活之差乘当前分差梯度，按 FP32 传输。候选分数与实测干预分属不同证据，未覆盖的块和来源位置说明缺测。
+
+B36 的原模型干预目录引用 `native-confirm.npz` 或另一已归档的句式分片，用 `--block 36 --unit <原生单元号>` 定位。3D 使用联合置换前后的原生激活差着色，证据面板另显示等幅对照和原生恢复对输出分差的影响。受检句式过门后才以实线显示八单元组的干预到输出关系，该关系对应整个单元组。
 
 ## 统一证据检索与历史回填
 

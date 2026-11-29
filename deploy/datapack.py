@@ -37,13 +37,14 @@ def canonical(path: str) -> str:
     return u.path + ('?' + '&'.join(f'{k}={v}' for k, v in q) if q else '')
 
 
-def pack_dir(data_dir: Path) -> Path:
-    return Path(data_dir) / 'datapack'
+def pack_dir(data_dir: Path, *, scope: str | None = None) -> Path:
+    from deploy.research_library import services
+    return Path(data_dir) / 'datapack' / (scope if scope is not None else services().public_cache_scope())
 
 
-def extra_file(data_dir: Path, extra_id: str) -> Path:
+def extra_file(data_dir: Path, extra_id: str, *, scope: str | None = None) -> Path:
     """附加包文件名：id 里只保留安全字符（tm:TG-GR-Q → tm_TG-GR-Q.json.gz）。"""
-    return pack_dir(data_dir) / 'extra' / (re.sub(r'[^A-Za-z0-9._-]', '_', extra_id) + '.json.gz')
+    return pack_dir(data_dir, scope=scope) / 'extra' / (re.sub(r'[^A-Za-z0-9._-]', '_', extra_id) + '.json.gz')
 
 
 def research_stamp(research_root: Path) -> str:
@@ -132,7 +133,7 @@ def entries_plan() -> List[Tuple[str, Callable[[], Any]]]:
     for s in NS.space_index().get('layers', []):
         plan.append((f"/api/neurons/space?model_key={s['model_key']}&layer={s['layer']}",
                      (lambda m=s['model_key'], l=s['layer']: NS.space(model_key=m, layer=l))))
-    db = D._db()                                       # legacy 模板（单节点摘要，体积小）：结果列表与 cos 矩阵
+    db = D.public_db()                                 # legacy 模板（单节点摘要，体积小）：结果列表与 cos 矩阵
     legacy =[r['tm_id'] for r in db.execute("SELECT DISTINCT tm_id FROM results WHERE kind='real'").fetchall()
               if not P.is_v3(P.template_corpus(db, r['tm_id']))]
     for tm in legacy:
@@ -185,8 +186,8 @@ def build(data_dir: Path, version: str, log=print) -> Dict[str, Any]:
     return meta
 
 
-def read_meta(data_dir: Path) -> Dict[str, Any] | None:
-    p = Path(data_dir) / 'datapack' / 'datapack.meta.json'
+def read_meta(data_dir: Path, *, scope: str | None = None) -> Dict[str, Any] | None:
+    p = pack_dir(data_dir, scope=scope) / 'datapack.meta.json'
     try:
         return json.loads(p.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -195,17 +196,17 @@ def read_meta(data_dir: Path) -> Dict[str, Any] | None:
 
 # ---------------- 附加包 ----------------
 
-def read_extras(data_dir: Path) -> Dict[str, Any]:
-    p = pack_dir(data_dir) / 'extras.json'
+def read_extras(data_dir: Path, *, scope: str | None = None) -> Dict[str, Any]:
+    p = pack_dir(data_dir, scope=scope) / 'extras.json'
     try:
         return json.loads(p.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
 
 
-def _write_extras(data_dir: Path, extras: Dict[str, Any]) -> None:
+def _write_extras(data_dir: Path, extras: Dict[str, Any], *, scope: str | None = None) -> None:
     content = json.dumps(extras, ensure_ascii=False).encode('utf-8')
-    p = check_write(pack_dir(data_dir) / 'extras.json', operation='附加包索引')
+    p = check_write(pack_dir(data_dir, scope=scope) / 'extras.json', operation='附加包索引')
     tmp = check_write(p.with_suffix('.tmp'), len(content), operation='附加包索引暂存')
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_bytes(content)
@@ -222,7 +223,7 @@ class RawFile:
 def _template_inputs(tm_id: str):
     import distributed_service as D
     from shared.dist_protocol import pipeline as P
-    db = D._db()
+    db = D.public_db()
     aggs = {gate: P.aggregate(db, D._DATA_DIR, tm_id, gate=gate) for gate in (True, False)}
     buckets = sorted({b['bucket'] for a in aggs.values() for b in a['buckets'] if b.get('agg')})
     analyses = {(b, gate): P.analysis_cached_path(db, D._DATA_DIR, tm_id, b, gate) for b in buckets for gate in (True, False)}
@@ -371,7 +372,7 @@ def extras_plan() -> List[Dict[str, Any]]:
     from server import neuron_census_service as NS
     from shared.dist_protocol import pipeline as P
     out = [{'id':'research-library','kind':'research-library','label':'持续研究库 · 已公开产物与图谱'}]
-    for t, corpus in P.templates_v3(D._db()):
+    for t, corpus in P.templates_v3(D.public_db()):
         if P.is_v3(corpus):
             out.append({'id': f"tm:{t['tm_id']}", 'kind': 'template', 'tm_id': t['tm_id'],
                         'label': f"实验响应 · {t['tm_id']}"})
@@ -387,12 +388,14 @@ def build_extras(data_dir: Path, cards_version: str, force: bool = False, log=pr
                  guard=None) -> Dict[str, Any]:
     """按需重建附加包：模式族包的版本由 template_version 按该模式族的数据计算，单元卡包用 cards_version
     （研究文件与普查版本）；同版本的包跳过。guard（可选，后台子进程的崩溃记录）：skip(name) / start(name)。"""
-    check_write(pack_dir(data_dir), operation='离线附加包')
-    extras = read_extras(data_dir)
+    from deploy.research_library import services
+    scope = services().public_cache_scope()
+    check_write(pack_dir(data_dir, scope=scope), operation='离线附加包')
+    extras = read_extras(data_dir, scope=scope)
     plan = extras_plan()
     keep = {e['id'] for e in plan}
     for gone in [k for k in extras if k not in keep]:
-        extra_file(data_dir, gone).unlink(missing_ok=True)
+        extra_file(data_dir, gone, scope=scope).unlink(missing_ok=True)
         extras.pop(gone, None)
     built = []
     for e in plan:
@@ -416,7 +419,7 @@ def build_extras(data_dir: Path, cards_version: str, force: bool = False, log=pr
             log(f"[datapack] {e['id']} 版本计算失败：{type(exc).__name__}: {exc}")
             continue
         old = extras.get(e['id'])
-        if not force and old and old.get('version') == version and extra_file(data_dir, e['id']).is_file():
+        if not force and old and old.get('version') == version and extra_file(data_dir, e['id'], scope=scope).is_file():
             continue
         name = f"extra:{e['id']}"
         if guard and guard.skip(name):
@@ -439,22 +442,22 @@ def build_extras(data_dir: Path, cards_version: str, force: bool = False, log=pr
             continue
         created = time.time()
         head = {'schema': EXTRA_SCHEMA, 'id': e['id'], 'version': version, 'created_at': created, 'notes': notes}
-        size, raw = _write_extra_gz(extra_file(data_dir, e['id']), head, entries)
+        size, raw = _write_extra_gz(extra_file(data_dir, e['id'], scope=scope), head, entries)
         extras[e['id']] = {**e, 'version': version, 'created_at': created, 'n_entries': len(entries),
                            'bytes': size, 'raw_bytes': raw, 'notes': notes[:20]}
-        _write_extras(data_dir, extras)
+        _write_extras(data_dir, extras, scope=scope)
         built.append(e['id'])
         log(f"[datapack] 附加包 {e['id']}：{len(entries)} 条，{size / 2**20:.1f} MB")
-    _write_extras(data_dir, extras)
+    _write_extras(data_dir, extras, scope=scope)
     if guard:
         guard.done()
     return {'built': built, 'n': len(extras)}
 
 
-def extras_meta(data_dir: Path) -> List[Dict[str, Any]]:
+def extras_meta(data_dir: Path, *, scope: str | None = None) -> List[Dict[str, Any]]:
     """站点配置里的附加包清单（客户端据此显示下载按钮与大小）。"""
     keys = ('id', 'kind', 'label', 'tm_id', 'model_key', 'version', 'created_at', 'bytes', 'raw_bytes', 'n_entries')
-    return [{k: v.get(k) for k in keys if v.get(k) is not None} for v in read_extras(data_dir).values()]
+    return [{k: v.get(k) for k in keys if v.get(k) is not None} for v in read_extras(data_dir, scope=scope).values()]
 
 
 def pack_hint(path: str) -> Optional[str]:

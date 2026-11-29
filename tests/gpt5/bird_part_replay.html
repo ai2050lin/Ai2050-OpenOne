@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>鸟种与部位 · 逐图标注</title>
+<style>*{box-sizing:border-box}body{background:#101925;color:#e7edf5;font:15px system-ui;margin:0 auto;max-width:1300px;padding:22px}h1{font-weight:580;font-size:23px}label{display:inline-flex;flex-direction:column;gap:5px;color:#96adc2;margin:4px}input,select{background:#172638;color:white;border:1px solid #415c76;border-radius:4px;padding:8px}#fig{height:60vh;min-height:360px}output,p{line-height:1.6}output{display:block;border-left:2px solid #4b9aaf;padding:8px 14px}small{color:#a7b8c9}</style>
+<h1>鸟种与部位 · 照片颜色标注</h1><label>名称或学名<input id="find" list="terms"><datalist id="terms"></datalist></label><label>鸟种<select id="bird"></select></label><label>照片 ID<input id="photo" type="number" min="1" max="11788"></label><label>同鸟种的照片<select id="images"></select></label>
+<p id="ref"></p><div id="fig"></div><output id="value"></output><p><small>点选一个标注查看颜色、部位可见性与把握度。正值表示标了该颜色，负值表示未标该颜色。模型原值　无（本轮核验外部资料）。</small></p>
+<script>/*PLOT*/</script><script>
+const D=__DATA__,raw=Uint8Array.from(atob(D.R),c=>c.charCodeAt(0)),e=id=>document.getElementById(id),ch=['','看不见','猜测','较有把握','确定'],parts=['背','腹','胸','头顶','前额','后颈','喉'];
+const names={black:'黑',white:'白',grey:'灰',red:'红',green:'绿',blue:'蓝',purple:'紫',yellow:'黄',brown:'棕',orange:'橙',pink:'粉',olive:'橄榄',rufous:'赤褐',buff:'浅黄褐',iridescent:'虹彩'};
+for(const b of D.B){e('bird').add(new Option(b.name,b.id));for(const n of [b.name,b.taxon].filter(Boolean)){const o=document.createElement('option');o.value=n;e('terms').append(o)}}
+e('find').onchange=()=>{const q=e('find').value.trim().toLowerCase(),b=D.B.find(b=>[b.name,b.taxon].some(n=>n&&n.toLowerCase()===q));if(b)select(D.I.findIndex(v=>v&&v[0]===b.id))};
+function show(i,k){let a=D.A[k],j=D.P.indexOf(a[1]),v=raw[i*D.A.length+k],yes=v>4; e('value').textContent='照片 '+i+' · '+parts[j]+' · '+names[a[2]]+'（'+a[2]+'） · 属性 '+a[0]+' · 原始存在值 '+Number(yes)+' · 把握度 '+((v-1)%4+1)+'（'+ch[(v-1)%4+1]+'） · 部位'+(D.I[i][3]&(1<<j)?'可见':'不可见');e('value').dataset.code=v}
+async function select(i){if(!D.I[i])return;let d=D.I[i];e('photo').value=i;e('bird').value=d[0];e('images').replaceChildren();
+ for(let t=1;t<D.I.length;t++)if(D.I[t][0]===d[0])e('images').add(new Option(t+(D.I[t][2]?' · 训练':' · 留出'),t));e('images').value=i;
+ e('ref').textContent=D.B[d[0]-1].name+' · '+(D.B[d[0]-1].taxon||'学名无匹配')+' · '+(d[2]?'训练照片':'留出照片')+' · '+d[1]+(D.audit[String(d[0])]?' · 复核排除（名称线索或已有题）':'');
+ const zz=[],xx=[],yy=[],tips=[],ix=[]; for(let k=0;k<D.A.length;k++){let [id,p,c]=D.A[k],j=D.P.indexOf(p),v=raw[i*D.A.length+k];xx.push(parts[j]);yy.push(names[c]||c);zz.push(v>4?v-4:-v);ix.push(k);tips.push(parts[j]+' · '+(names[c]||c)+' · '+(d[3]&(1<<j)?'可见':'不可见'))}
+ await Plotly.react('fig',[{type:'scatter3d',mode:'markers',x:xx,y:yy,z:zz,customdata:ix,text:tips,hovertemplate:'%{text}<br>带符号把握度 %{z}<extra></extra>',marker:{size:5,color:zz,cmin:-4,cmax:4,colorscale:'RdBu',reversescale:true}}],{margin:{l:0,r:0,b:0,t:0},paper_bgcolor:'#101925',font:{color:'#cad5e0'},scene:{xaxis:{title:'部位'},yaxis:{title:'原标注色'},zaxis:{title:'带符号把握度',range:[-4.3,4.3]},uirevision:'locked'}},{responsive:true,displaylogo:false});
+ e('fig').removeAllListeners('plotly_click');e('fig').on('plotly_click',v=>show(i,v.points[0].customdata));show(i,0);e('fig').dataset.photo=i;history.replaceState(null,'','#'+i)}
+e('bird').onchange=()=>select(D.I.findIndex(v=>v&&v[0]===Number(e('bird').value)));e('images').onchange=()=>select(+e('images').value);e('photo').onchange=()=>select(+e('photo').value);select(+location.hash.slice(1)||1);
+</script></html>

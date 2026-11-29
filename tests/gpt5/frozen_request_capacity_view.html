@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>问色预测器的新物名材料</title>
+<style>
+body { margin: 1.5rem auto; max-width: 1050px; padding: 0 1rem; background: #121b24; color: #dbe7ef; font: 16px system-ui; }
+input, select { padding: .45rem; background: #253646; color: inherit; border: 1px solid #45586c; border-radius: 5px; }
+#figure { height: 49vh; }
+#raw, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre { max-height: 21rem; overflow: auto; }
+</style>
+<h1>问色预测器的新物名材料</h1>
+<p id="gate"></p>
+<label>查物名 <input id="search" type="search"></label>
+<select id="items" aria-label="物名"></select>
+<p id="status"></p>
+<p id="native"></p>
+<div id="figure" aria-label="词元位置、请求臂和原始词元编号的三维视图"></div>
+<p id="raw">无</p>
+<details id="detail">
+  <summary>原题、分词与人类参照</summary>
+  <pre id="source"></pre>
+</details>
+<script>/*PLOT*/</script>
+<script>
+const data = __DATA__;
+const el = id => document.getElementById(id);
+const items = el('items');
+const figure = el('figure');
+el('gate').textContent = data.gate;
+let revision = 0;
+function choose(id) {
+  return data.items.findIndex(row => row.id === id);
+}
+function populate(selected) {
+  const query = el('search').value.trim().toLowerCase();
+  items.replaceChildren();
+  for (const [index, row] of data.items.entries()) {
+    if (row.name.toLowerCase().includes(query) || row.id.toLowerCase().includes(query)) {
+      items.add(new Option(row.name, index));
+    }
+  }
+  if (selected >= 0) items.value = String(selected);
+  draw();
+}
+async function draw() {
+  const current = ++revision;
+  figure.dataset.ready = '';
+  const row = items.selectedIndex >= 0 ? data.items[Number(items.value)] : null;
+  el('status').textContent = row?.status || '无';
+  el('native').textContent = row?.missing || '无';
+  el('source').textContent = row ? JSON.stringify(row.source, null, 2) : '';
+  el('detail').hidden = !row;
+  el('raw').textContent = '无';
+  if (!row?.points.length) {
+    Plotly.purge(figure);
+    figure.textContent = row ? '无 · 该物名未生成拟用题面的分词' : '无';
+    figure.dataset.ready = row?.id || 'empty';
+    return;
+  }
+  if (!figure.data) figure.replaceChildren();
+  const points = row.points;
+  await Plotly.react(figure, [{
+    type: 'scatter3d', mode: 'markers',
+    x: points.map(point => point.position),
+    y: points.map(point => point.arm === 'word' ? 0 : 1),
+    z: points.map(point => point.id),
+    text: points.map(point => point.arm + ' · ' + point.position + ' · ' + point.id),
+    hovertemplate: '%{text}<extra></extra>',
+    marker: {size: 4, color: points.map(point => point.arm === 'word' ? '#52b3d1' : '#f4b67e')}
+  }], {
+    paper_bgcolor: '#121b24', font: {color:'#dbe7ef'},
+    scene: {
+      xaxis: {title:'提示词位置', range:[0, 63]},
+      yaxis: {title:'请求', tickvals:[0, 1], ticktext:['关联词','问色']},
+      zaxis: {title:'词元 ID', range:[0, 151935]}
+    },
+    margin: {l:0, r:0, t:0, b:0}, uirevision: 'tokenizer'
+  }, {displaylogo:false,responsive:true});
+  if (current !== revision) return;
+  figure.removeAllListeners('plotly_click');
+  figure.on('plotly_click', event => {
+    el('raw').textContent = JSON.stringify(points[event.points[0].pointNumber]);
+  });
+  figure.dataset.ready = row.id;
+}
+el('search').addEventListener('input', () => populate(-1));
+items.addEventListener('change', () => {
+  history.replaceState(null, '', '#'+encodeURIComponent(data.items[Number(items.value)].id));
+  draw();
+});
+window.addEventListener('hashchange', () => {
+  el('search').value = '';
+  populate(choose(decodeURIComponent(location.hash.slice(1))));
+});
+populate(choose(decodeURIComponent(location.hash.slice(1))));
+</script>
+</html>

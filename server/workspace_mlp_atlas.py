@@ -95,16 +95,16 @@ def activation_matrix(service, identity, documents):
     return array
 
 
-def include_routes(router, lookup_model):
+def include_routes(router, lookup_model, *, catalog_source=archive_catalog, block_source=archive_block):
     @router.get('/models/{snapshot}/mlp-atlas')
     def catalog(snapshot: str):
         lookup_model(snapshot)
-        return archive_catalog(snapshot)
+        return catalog_source(snapshot)
 
     @router.get('/models/{snapshot}/mlp-atlas/{block}')
     def layer(snapshot: str, block: int, run: str, revision: str, metric: Literal['mean', 'std', 'min', 'max']='std'):
         lookup_model(snapshot)
-        service, identity = archive_block(snapshot, block, run, revision)
+        service, identity = block_source(snapshot, block, run, revision)
         profile = profile_for(service, identity)
         values = profile['fields']['A'][metric]
         if len(values) != identity['width'] or not np.isfinite(values).all():
@@ -114,7 +114,7 @@ def include_routes(router, lookup_model):
     @router.get('/models/{snapshot}/mlp-atlas/{block}/units/{unit}')
     def unit_profile(snapshot: str, block: int, unit: int, run: str, revision: str):
         lookup_model(snapshot)
-        service, identity = archive_block(snapshot, block, run, revision, unit)
+        service, identity = block_source(snapshot, block, run, revision, unit)
         profile = profile_for(service, identity)
         documents = read_archive(service, run, 'documents.json')
         cues = read_archive(service, run, f'B{block}-cues.json')['units']
@@ -143,7 +143,7 @@ def include_routes(router, lookup_model):
     @router.get('/models/{snapshot}/mlp-atlas/{block}/field')
     def native_field(snapshot: str, block: int, run: str, revision: str, sample: int = Query(ge=0)):
         lookup_model(snapshot)
-        service, identity = archive_block(snapshot, block, run, revision)
+        service, identity = block_source(snapshot, block, run, revision)
         documents = read_archive(service, run, 'documents.json')
         if sample >= len(documents['docs']) * len(documents['positions']):
             raise HTTPException(422, '归档读出位置越界。')

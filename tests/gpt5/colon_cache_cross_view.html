@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>冒号缓存与可见词</title>
+<style>body{background:#101823;color:#d7e3ed;max-width:1200px;margin:20px auto;font:15px system-ui}label{display:inline-block;margin:5px 12px 5px 0}input,select{background:#1a2a38;color:#e1edf6;padding:5px;border:1px solid #496173}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#192431;padding:9px}#fig{height:52vh}small{color:#a3b7c6}</style>
+<h1>冒号缓存与可见词</h1>
+<label>物名 <input id="search" type="search"></label><label>原题 <select id="item"></select></label>
+<pre id="prompt"></pre><details><summary>输入 token ID 与自然冒号</summary><pre id="prefix"></pre></details>
+<label>冒号缓存 <select id="arm"><option value="native">正常</option><option value="noun">阻断物名</option><option value="rotated">等幅旋转</option></select></label><label>可见第二词 <select id="word"></select></label>
+<div id="status"></div><details><summary>该条件的自然续文</summary><pre id="answer"></pre></details>
+<label>视图 <select id="mode"><option value="cells">各条件的第三词分布变化</option><option value="raw">第三词完整词表原值</option></select></label>
+<span id="controls"><label>词表 ID <input id="token" type="number" min="0" value="1532"></label><label>本题词表分片 <input id="file" type="file" accept=".npz"></label></span><small id="msg"></small>
+<div id="fig"></div><pre id="point">无</pre><script>/*PLOT*/</script><script>/*ZIP*/</script><script>
+const db=__DATA__,arms=['native','noun','rotated'],el=id=>document.getElementById(id),row=()=>db.rows.find(r=>r.case_id===el('item').value);
+let loaded=null,version=0;const fs=new DataView(new ArrayBuffer(4));
+function bf(u){fs.setUint32(0,u*65536,true);return fs.getFloat32(0,true)}
+async function upload(){const r=row(),f=el('file').files[0];if(!r||!f)return;loaded=null;if(f.name!==r.fields){await draw();el('msg').textContent='请选择 '+r.fields;return}
+ const b=await f.arrayBuffer(),h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');if(h!==db.hashes[f.name]){await draw();el('msg').textContent='分片摘要不符';return}
+ const v=fflate.unzipSync(new Uint8Array(b),{filter:z=>z.name==='data.npy'})['data.npy'],dv=new DataView(v.buffer,v.byteOffset,v.byteLength);
+ loaded={dv,off:v[6]===1?10+dv.getUint16(8,true):12+dv.getUint32(8,true),file:f.name};await draw()}
+function clearFig(f,t,k){Plotly.purge(f);f.replaceChildren();f.textContent=t;f.dataset.ready=k}
+async function draw(){
+ const run=++version,r=row(),f=el('fig'),a=el('arm').value,w=Number(el('word').value),mode=el('mode').value;el('point').textContent='无';el('msg').textContent='';el('controls').hidden=mode!=='raw';
+ if(!r){for(const k of ['prompt','prefix','status','answer'])el(k).textContent='无';clearFig(f,'无','empty');return}
+ el('prompt').textContent=r.prompt;el('prefix').textContent=JSON.stringify([...r.input_ids,r.first]);
+ const c=r.cells?.find(o=>o.cache===a&&o.word===w);
+ if(!c){el('status').textContent=(r.missing||[]).join(' ')||'没有采集此条件';el('answer').textContent='无';clearFig(f,'无',r.case_id+'|missing');return}
+ const diag=r.ids[arms.indexOf(a)]===w;
+ el('status').textContent=(diag?'原生对角':'诊断性交叉')+' · '+r.split+' · 冒号 ID 25 · 第三词 '+JSON.stringify(c.winner)+'（ID '+c.top[0]+'，logit '+c.top[1]+'） · 次选 '+JSON.stringify(c.runner)+'（ID '+c.top[2]+'，logit '+c.top[3]+'） · KL '+(c.kl??'无');
+ el('answer').textContent=diag?r.parent_raw[a]:'无（此交叉只采第三步）';
+ const x=[],y=[],z=[],customdata=[];let axes,key;const colors=[];
+ if(mode==='cells'){
+  axes=['缓存（正常／阻断／旋转）','可见词序号','KL（nat）'];const words=[...new Set(r.ids)];
+  for(const v of r.cells){if(v.kl===null)continue;x.push(arms.indexOf(v.cache));y.push(words.indexOf(v.word));z.push(v.kl);colors.push(v.cache===a&&v.word===w?'#ffb457':'#64c5c3');customdata.push([v.cache,v.word,v.kl,v.top[0],v.top[1]])}
+  key=[r.case_id,mode,a,w].join('|')
+ }else{
+  el('msg').textContent=r.fields;if(loaded?.file!==r.fields){clearFig(f,'请选择该题分片 '+r.fields,[r.case_id,'needs-file'].join('|'));return}
+  const t=Math.min(Math.max(Number(el('token').value)||0,0),db.vocab-1),start=Math.floor(t/1024)*1024;
+  const base=r.cells.find(v=>v.cache==='native'&&v.word===r.ids[0]).at;
+  const word=(i,j)=>loaded.dv.getUint16(loaded.off+2*(i*db.vocab+j),true);
+  axes=['词表 ID 的列','词表 ID 的行','原始 logit'];
+  for(let i=start;i<Math.min(start+1024,db.vocab);i++){const bits=word(c.at,i)^(base===c.at?0:word(base,i)),v=bf(bits);x.push(i%32);y.push(Math.floor((i-start)/32));z.push(v);colors.push(i===t?'#ffb457':'#64c5c3');customdata.push([i,v,bits,a,w])}
+  key=[r.case_id,mode,a,w,t,r.fields].join('|')
+ }
+ f.dataset.ready='';if(!f.data)f.replaceChildren();await Plotly.react(f,[{type:'scatter3d',mode:'markers',x,y,z,customdata,marker:{size:mode==='cells'?7:2.8,color:colors},hovertemplate:'%{customdata}<extra></extra>'}],{margin:{l:0,r:0,t:0,b:0},paper_bgcolor:'#101823',font:{color:'#aec5d3'},scene:{xaxis:{title:axes[0]},yaxis:{title:axes[1]},zaxis:{title:axes[2]}},uirevision:mode},{responsive:true,displaylogo:false});
+ if(run!==version)return;f.removeAllListeners('plotly_click');f.on('plotly_click',e=>el('point').textContent=JSON.stringify(e.points[0].customdata));f.dataset.ready=key}
+function update(){const r=row(),prior=Number(el('word').value);el('word').replaceChildren();if(r?.ids){const words=[...new Set(r.ids)];for(const w of words)el('word').add(new Option(JSON.stringify(r.words[r.ids.indexOf(w)])+' · '+w,w));if(words.includes(prior))el('word').value=String(prior)}draw()}
+function filter(){const q=el('search').value.toLowerCase().trim(),prev=el('item').value||decodeURIComponent(location.hash.slice(1));const rr=db.rows.filter(r=>[r.sense,r.noun,r.case_id].some(t=>t.toLowerCase().includes(q)));el('item').replaceChildren(...rr.map(r=>new Option(r.noun+' · '+r.case_id,r.case_id)));if(rr.some(r=>r.case_id===prev))el('item').value=prev;update()}
+el('search').oninput=filter;el('item').onchange=update;for(const k of ['arm','word','mode','token'])el(k).onchange=draw;el('file').onchange=upload;filter();
+</script></html>

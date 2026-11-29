@@ -66,11 +66,21 @@ def observation_refs(visibility):
         for row in doc['rows']:
             case = row.get('caseId') or doc.get('caseId') or row.get('doc')
             if case and row['blocks']:
+                coverage = entry.get('nativeCoverage', [])
+                if entry.get('presentation') == 'color_pair':
+                    model = workspace.lookup_model(doc['snapshot'])
+                    captured = {measure for measures in row['blocks'].values() for measure in measures}
+                    coverage = [
+                        {'module': module, 'firstBlock': 0, 'lastBlock': model['n_layers']-1,
+                         'firstIndex': 0, 'lastIndex': model[dimension]-1}
+                        for module, dimension, field in (('attn','n_heads','head_z'), ('mlp','d_ff','mlp_activation'))
+                        if field in captured
+                    ]
                 refs[doc['run'],doc['snapshot'],case].append({
                     'archive':entry['id'],'row':row['key'],'position':row['position'],'token_id':row['tokenId'],
                     'generation_step':doc.get('generationStep'),'blocks':row['blocks'],
                     'trace':doc.get('trace'),
-                    'location':entry['location'],'coverage':entry.get('nativeCoverage',[]),
+                    'location':entry['location'],'coverage':coverage,
                     'presentation':entry.get('presentation'),'text':row.get('text') or doc.get('text'),
                 })
     return refs
@@ -79,7 +89,8 @@ def observation_refs(visibility):
 def attach_readouts(row, refs, *, trace=None, require_trace=False):
     points = refs.get((row['run_id'],row['snapshot'],row['case_id']),[])
     if require_trace:
-        points = [item for item in points if trace and item['trace']==trace]
+        points = [item for item in points if (trace and item['trace']==trace)
+                  or (not trace and item['presentation']=='color_pair')]
     if points:
         row['readouts'] = [{k:v for k,v in item.items() if k!='text'} for item in points]
         row['coverage'].append('native')
@@ -240,8 +251,9 @@ def private_rows(omissions, public_cases):
             row = {**basis,'id':f'{identity}:{checksum}:{case}:{arm}:{trace}', 'source':'case','case_id':case,'arm':arm,
                    'family':raw.get('family_id') or raw.get('family'),'input':as_text(raw.get('input') or
                        raw.get('prompt') or raw.get('question') or raw.get('text') or questions.get(case),12_000),
-                   'output':as_text(raw.get('output') or raw.get('actual_output') or (top.get('text') if isinstance(top,dict) else top)),
-                   'correct':raw.get('correct'),'counter':as_text(raw.get('counterexample') or raw.get('error')),
+                   'output':as_text(raw.get('output') or raw.get('actual_output') or raw.get('actual') or (top.get('text') if isinstance(top,dict) else top)),
+                   'correct':raw.get('correct',raw.get('correct_first_token')),
+                   'counter':as_text(raw.get('counterexample') or raw.get('error')),
                    'coverage':[*basis['coverage'],'case'],'case_sha256':checksum,
                    'note':'该题的逐题文件可读，中心尚无绑定的原生切片。'}
             origin = public_cases.get((raw.get('source_run'),snapshot,case))
@@ -333,6 +345,8 @@ def search(q='', source='', coverage='', snapshot='', family='', target='', posi
             continue
         if target and not target_matches(row,target,points):
             continue
+        if target and points:
+            points = [item for item in points if target_matches(row,target,[item])]
         score = relevance(row,query) if query else 1
         if score:
             relevant.append((score,row,points))

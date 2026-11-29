@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>蛋壳底色与物种</title>
+<style>body{font:16px system-ui;background:#131b25;color:#f1f5f8;max-width:1100px;margin:24px auto;padding:0 14px}label{display:inline-block;margin:0 12px 12px 0}input,select{font:inherit;background:#202e40;color:inherit;border:1px solid #789;padding:4px;max-width:96vw}canvas{width:100%;height:auto;background:#192330;border-radius:8px;touch-action:none}p{line-height:1.5}output{font-variant-numeric:tabular-nums}small{opacity:.75}h1,h2{font-weight:570}#notes{white-space:pre-line}</style>
+<h1>蛋壳底色与物种</h1><label>学名、通行名或光谱编号 <input id="query" type="search"></label><select id="item" aria-label="物种或光谱"></select>
+<h2 id="title"></h2><p id="notes"></p>
+<canvas id="plot" width="980" height="400" aria-label="标本种均光谱的三维颜色坐标，拖动旋转，点选光谱"></canvas>
+<p><small>每点是一条种均谱。三轴为以 D50 换算的 L*、a*、b*（400–700 nm）。拖动旋转；点或下拉框均可定位。亮环表示当前选择。</small></p>
+<p><label>波长 <select id="wave"></select> nm</label> 种均反射率（%） <output id="value"></output></p>
+<p id="model"></p><script>
+const rows=/*DATA*/,waves=/*WAVES*/,get=id=>document.getElementById(id),combo=get('item'),wave=get('wave'),canvas=get('plot'),ctx=canvas.getContext('2d');
+let yaw=.50,pitch=.22,points=[],drag=null;
+for(const w of waves)wave.add(new Option(w,w));wave.value=500;
+function project(x,y,z){let u=x*Math.cos(yaw)+z*Math.sin(yaw),v=-x*Math.sin(yaw)+z*Math.cos(yaw);return [490+u*3.2,205-(y*Math.cos(pitch)-v*Math.sin(pitch))*3.2,v*Math.cos(pitch)+y*Math.sin(pitch)]}
+function draw(){ctx.clearRect(0,0,980,400);let o=project(0,0,0);
+for(let [name,x,y,z] of [['a*',42,0,0],['L*',0,49,0],['b*',0,0,52]]){let p=project(x,y,z);ctx.strokeStyle='#607786';ctx.beginPath();ctx.moveTo(...o.slice(0,2));ctx.lineTo(...p.slice(0,2));ctx.stroke();ctx.fillStyle='#d9e3ea';ctx.fillText(name,p[0]+5,p[1])}
+points=rows.flatMap((r,i)=>{if(!r.lab400_700)return [];let [L,a,b]=r.lab400_700;return [{i,p:project(a,L-50,b)}]}).sort((a,b)=>a.p[2]-b.p[2]);let sel=combo.value;
+for(const {i,p} of points){ctx.beginPath();ctx.arc(p[0],p[1],2.8,0,Math.PI*2);ctx.fillStyle=rows[i].source_key_verified?'#febd67':'#85b5cf';ctx.fill()}
+let active=points.find(v=>String(v.i)===sel);if(active){let p=active.p;ctx.beginPath();ctx.arc(p[0],p[1],8,0,2*Math.PI);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1}}
+function display(){let r=combo.value===''?null:rows[Number(combo.value)];get('title').textContent=r?(r.english?r.english+' · '+r.name:r.name):'无';
+get('notes').textContent=r?['科 '+(r.family||'无'),'书表色 '+(r.book||'无')+'　种均谱 '+(r.source_id||'无')+'　鸟视觉峰段 '+({long:'长波',medium:'中波'}[r.peak]||'无'),...r.flags].join('\n'):'无';
+wave.disabled=!r?.spectrum;get('value').textContent=r?.spectrum?String(r.spectrum[waves.indexOf(Number(wave.value))]):'无';
+get('model').textContent=r?'Qwen 原答、token 与神经元原值：无。'+r.model.reason:'无';draw()}
+function filter(){let q=get('query').value.trim().toLowerCase();combo.replaceChildren();rows.forEach((r,i)=>{if(!q||[r.name,r.english,r.source_id].some(s=>s&&s.toLowerCase()===q))combo.add(new Option(r.english?r.english+' · '+r.name:r.name,String(i)))});display()}
+function select(i){get('query').value='';filter();combo.value=String(i);display()}
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[2])*.008;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-drag[3])*.008));drag[2]=e.clientX;drag[3]=e.clientY;draw()};
+canvas.onpointerup=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4){let rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.left)*980/rect.width,y=(e.clientY-rect.top)*400/rect.height;
+let d=points.map(v=>[Math.hypot(v.p[0]-x,v.p[1]-y),v.i]).sort((a,b)=>a[0]-b[0]);if(d.length&&d[0][0]<10)select(d[0][1])}drag=null};
+get('query').oninput=filter;combo.onchange=display;wave.onchange=display;filter();
+let target=decodeURIComponent(location.hash.slice(1))||'Fulmarus glacialis';let i=rows.findIndex(r=>r.case_id===target);if(i>=0)select(i);
+</script></html>
