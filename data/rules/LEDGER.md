@@ -4,7 +4,7 @@
 
 > 由 `python tools/rules_export_md.py` 从 `data/rules/ledger.json` 生成，不要手改。
 
-## 已证实（28）
+## 已证实（33）
 
 ### R-ATT-01 注意力头对答案的贡献集中在晚期层、在"答案位"读出；问题位与选项位几乎没有显著头。
 
@@ -103,6 +103,34 @@
 - 证据：Q9-A ｜ `tests/gpt5/pat_q9a.py` ｜ `results/2026-11-01/191456_pat_q9a_qwen.json`
 - 证据：Q9-A ｜ `tests/gpt5/pat_q9a.py` ｜ `results/2026-11-01/192208_pat_q9a_glm.json`
 
+### R-MET-41 当读出探针在基线已 1.000 时，"翻转率"按构造恒为 0（没有可翻转的样本），会把强干预误报成零效应；反之在低基线格上翻转率又被天花板放大。
+
+- 领域：measurement ｜ 置信：high ｜ 已测 1 次 ｜ 不要重测
+- 判据：预注册的干预判据不得只用 argmax 翻转率。必须并列报告：①探针决策边际的连续位移 Δmargin（沿目标类的 logit 差）②下一 token 分布的 KL（与基线，逐样本）③top-1 变化率。三者与同族随机方向对照比。翻转率仅在基线 acc ≤ 0.95 的格上作主判。
+- 关键数字：q9b_probe_base=1.000 (disc & conf, l=35)，q9b_flip_at_alpha1=0.022 (MLP +s) / 0.006 (MLP -s)，q9b_kl_at_alpha1=0.095 vs null p95 0.003，q9b_dmargin_alpha4=+20.11 / -19.93，q9b_flip_at_alpha2=0.333（acc 1.000->0.667）
+- 为什么：Q9-A 已记录"顶格 1.0 不比效应大小"，但只写成了散文告警，没有落成判据；Q9-B 第一版就踩了这个坑，说明告警必须升级为禁令。
+- 复查：判据纪律；任何顶格读出（语域/语言/风格类探针常见）直接适用
+- 证据：Q9-B ｜ `tests/gpt5/pat_q9b.py` ｜ `tests/gpt5/result/pat_q9b_qwen_patch.json`
+
+### R-MET-42 残差流是加性信道：把同一方向加到 attention 输出或 MLP 输出，下游读到的几乎是同一件事。因此 patch 效应的组件差异只反映"注入点离读出多近/该点增益多大"，不反映该组件在日常前向中分担多少写入。用 patch 大小判读写分离必然误判。
+
+- 领域：measurement ｜ 置信：high ｜ 已测 1 次 ｜ 不要重测
+- 判据：组件级因果声明必须两条腿：①patch（充分性：加方向能否推动读出）②ablation（必要性：删投影是否损伤读出），并给随机方向零分布。只做 patch 时结论只能写成"该注入点可推动读出"，不得写成"该组件负责写入"。patch 与 ablation 结论不一致时，以 ablation 为必要性判据、patch 为可及性判据，分开命名。
+- 关键数字：q9b_patch_mlp_alpha1_dmargin=+5.69，q9b_patch_attn_alpha1_dmargin=+6.20，q9b_patch_mlp_kl=0.095，q9b_patch_attn_kl=0.129，q9b_ablate_mlp_dmargin=-0.92，q9b_ablate_attn_dmargin=-0.61，q9b_ablate_both_acc=0.989 (base 1.000)
+- 为什么：Q9-A 的"中段 MLP 主写"是写入份额（raw share），Q9-B 的 patch 实验把它误读成"MLP 是唯一可写入点"。根因是没意识到加性残差流让 patch 与组件身份解耦。
+- 复查：组件归因纪律；后续 SAE 挂载点结论必须同时给 patch 与 ablation
+- 证据：Q9-B ｜ `tests/gpt5/pat_q9b.py` ｜ `tests/gpt5/result/pat_q9b_qwen_patch.json`
+
+### R-MET-43 在角色、标签、颜色与记录位置全部配平的状态面板上，Qwen3-14B 的失效句是否改答备选主要由色名决定：备选是「绿」时多数改答，备选不是「绿」时多数不改，现行是「绿」时几乎不改。
+
+- 领域：measurement ｜ 置信：medium ｜ 已测 1 次 ｜ 不要重测
+- 判据：按「备选是否为绿」分两组比较失效句改答备选的比例，双侧精确检验 p<0.05；并核对键、角色、位置与颜色在面板内各自配平。
+- 关键数字：抽屉卡={'to_green': '31/35', 'to_non_green': '9/36', 'fisher_p': '<1e-6', 'current_is_green': '1/36', 'green_share_of_single_answers': {'生效': 0.63, '失效': 0.73}}，登记簿={'to_green': '27/40', 'to_non_green': '15/41', 'fisher_p': 0.0076, 'current_is_green': '11/46', 'green_share_of_single_answers': {'生效': 0.41, '失效': 0.52}}，design_share_per_colour=0.3333，balance=现行/备选/作废 × 三键 各 288 题；三记录位置 × 三角色 各 288 题
+- 为什么：旧面板里绿色和现行绑在一起，「恒选现行」的高分无法区分角色规则与色名先验。配平后看到的是：模型在答案位置有稳定的色名次序（绿高于蓝高于黄），所谓换答多数是「绿赢了」。后续设计必须先控制答案词的先验，再谈角色寻址。
+- 复查：同一面板不重测。换色词表、换成非颜色的答案词或换模型之后口径已变，须另开规则。
+- 证据：3649 ｜ `tests/gpt5/balanced_status_run.py` ｜ `tests/gpt5/result/routine-work/run-ss287sjf/case_results.jsonl`
+- 证据：3653 ｜ `tests/glm5/verify_status_panel_independent.py` ｜ `tests/glm5/result/verify_status_panel_independent_20261130.json`
+
 ### R-MTH-03 分布剖面（E1）可以独立作为「规律」；干预实验（E2）单独只能作为「线索」。
 
 - 领域：实验方法 ｜ 置信：high ｜ 已测 1 次 ｜ 不要重测
@@ -130,6 +158,15 @@
 - 复查：版本相关的坑：transformers 升级后必须重验，而不是默认仍成立
 - 证据：Q9-A ｜ `tests/gpt5/pat_q9a.py` ｜ `results/2026-11-01/191456_pat_q9a_qwen.json`
 - 证据：Q9-A ｜ `tests/gpt5/pat_q9a.py` ｜ `results/2026-11-01/192208_pat_q9a_glm.json`
+
+### R-MTH-33 把字母 token 追加到 prompt 之后再取末位 logit，读的是"字母之后的下一个 token"，不是字母本身；该错误会让任何多选题评测塌到随机水平，且看起来像"模型不会做题"。
+
+- 领域：实验方法 ｜ 置信：high ｜ 已测 1 次 ｜ 不要重测
+- 判据：多选题评分：在 prompt 结束位置（如"答案："之后）取 next-token logits，比较候选字母 token（含带空格变体，取较大者）的 logit。追加候选后再读末位属实现错误。上线前用小样本（n≈30）对已知可答题做一次 sanity check：准确率应显著高于 1/选项数，否则先查评分位置。
+- 关键数字：q9b_wrong_position_acc=0.327 (144/440) / 0.333 (20/60)，q9b_correct_position_acc=0.693 (305/440)，q9b_gap=+0.366 绝对准确率
+- 为什么：W6 能力保持门第一版在 440 题上得 0.327，接近随机，若直接采信会得出"模型能力不足"的错误结论，并让能力门失去灵敏度（编辑与基线都贴地板，McNemar 无检验力）。
+- 复查：评测实现纪律，所有 MC 基准（C-Eval/MMLU/M3Exam/本地池）通用
+- 证据：Q9-B ｜ `tests/gpt5/pat_q9b.py` ｜ `tests/gpt5/result/pat_q9b_qwen_patch.json`
 
 ### R-MET-05 分组消融的效应近似可加（各组 KL 之和 ≈ 整层 KL）。
 
@@ -278,7 +315,19 @@
 - 证据：H20 ｜ `tools/mech_prefix_scan.py` ｜ `tempdata/prefix_scan_L34.json`
 - 证据：H21 ｜ `tools/mech_head_tokens.py` ｜ `tempdata/head_tokens_L34.json`
 
-## 已否证（93）
+### R-MLP-27 同一物种在 B28、B38 的早层 G/U 投影差，经岭回归可以预测 B39/U5605 在未见属、未见句式下的原生活动变化。
+
+- 领域：MLP 单元 ｜ 置信：high ｜ 已测 1 次 ｜ 不要重测
+- 判据：C 对每个对照至少降低 20% MAE，三项配对误差差值的单侧同时下界均高于零，稳健倒序精确率与召回率各至少 50%。
+- 关键数字：n_genera=96，n_items=192，mae={'A_共同仿射': 0.03604, 'B_共同位移': 0.04667, 'C_同属早层差': 0.01094, 'D_等长错属': 0.05839}，mae_reduction_vs_A_B_D=['69.65%', '76.56%', '81.27%']，spearman_C=0.9623，reversal_precision=229/229，reversal_recall=229/292，robust_reversal_rate={'point': '292/3235 = 9.03%', 'ci95_one_sided': '[5.22%, 13.72%]'}
+- 为什么：同属变化携带统一校正与等长错属都给不出的预测信息，可作为两图谱之间的一条条件化预测边；但倒序率只有 9.03%，排序总体稳定，不能据此说句式改变会重排属的次序。
+- 复查：限于本快照、两种原句式、末输入位与这一个单元；预测时已知博物馆句式的 B39 起点。只是对应关系，未建立因果边。
+- 证据：3600 ｜ `tests/gpt5/run_c022_genus_rank_validation.py` ｜ `tests/gpt5/result/c022_goodfire_paired_frame_rank_audit_v1/prospective/execution/score/conclusion.json`
+- 证据：3600 ｜ `-` ｜ `-`
+- 证据：3600 ｜ `-` ｜ `-`
+- 证据：3600 ｜ `-` ｜ `-`
+
+## 已否证（97）
 
 ### R-ATT-25 句间关系（顺承/转折/因果）在模型内部若被编码，必然依附于显式连接词这类表面标记。
 
@@ -772,6 +821,16 @@
 - 复查：一切 JSON 账本（rules/ledger/atlas）都适用；幂等 upsert 不等于可安全覆盖
 - 证据：Q8-D3 ｜ `tools/rules_ingest_q8d3e.py` ｜ `data/rules/ledger.json.bak_q9a`
 
+### R-MTH-34 在原生 BF16 残差上按名义倍数写入预设范数，就能得到与目标匹配的实际剂量。
+
+- 领域：实验方法 ｜ 置信：high ｜ 已测 2 次 ｜ 不要重测
+- 判据：实际剂量误差不超过 5%，正交绝对余弦不超过 0.10，两类联合通过率至少 90%；12 属中完全匹配至少 10 属。
+- 关键数字：名义法={'n_genera': 12, 'pre_rounding_dose_median': 0.34811, 'actual_B28_median': 0.32906, 'actual_B38_median': 0.23166, 'mismatch_range': '27.8%–36.5%', 'mismatch_median': '30.7%', 'over_5pct': '12/12', 'fully_matched': '0/12', 'gate': '>=10/12'}，实测反求法={'balanced_sham_restore': '32/32', 'orthogonal_max_rel_error': '4.332%', 'same_layer_max_rel_error': '4.871%', 'old_start_over_tolerance': '19/19', 'solution_range': '0.09375–0.375 倍'}
+- 为什么：在两个不同的残差背景上预设同一个浮点范数，经 BF16 舍入后的实际位移可以差三成。对照组实际剂量不匹配时，因果比较无效，且这种失败在日志里不报错。
+- 复查：两条线各撞一次。凡在 BF16 上做等剂量对照，一律用实测剂量反馈求解，不设名义步长。
+- 证据：3602 ｜ `tests/gpt5/run_c022_native_intervention.py calibration` ｜ `tests/gpt5/result/c022_genus_layer_contribution_v1/native-execution/calibration/conclusion.json`
+- 证据：3629 ｜ `tests/gpt5/b39_role_dose_solver.py` ｜ `tests/gpt5/result/b39_u16269_roles_v1/registered-execution-dose-v2/calibration/conclusion.json`
+
 ### R-MET-01 KL 散度可以作为 MLP 单元「重要性 / 必要性」的度量。
 
 - 领域：指标与对照 ｜ 置信：high ｜ 已测 2 次 ｜ 不要重测
@@ -1039,6 +1098,16 @@
 - 复查：流程条款，与模型无关
 - 证据：Q8-A ｜ `tools/pat_q8a.py` ｜ `results/2026-11-01/091106_pat_q8a.json`
 
+### R-MET-44 旧面板学到的角色先后关系能在配平的新面板上预测哪些题对会换答。
+
+- 领域：指标与对照 ｜ 置信：medium ｜ 已测 1 次 ｜ 不要重测
+- 判据：换答平衡准确率超过最强基线，且家族配对自助 95% 区间不含零。两种正文都要满足。
+- 关键数字：登记簿={'balanced_accuracy': 0.4562, 'best_baseline': 0.5, 'hit': '25/63', 'miss': 38, 'false_alarm': 31, 'exact_rows': '189/432', 'joint_exact': '49/216', 'gain_ci95': '[-0.1175, 0.0328]'}，抽屉卡={'balanced_accuracy': 0.4477, 'best_baseline': 0.5, 'hit': '10/27', 'miss': 17, 'false_alarm': 38, 'exact_rows': '119/432', 'joint_exact': '34/216', 'gain_ci95': '[-0.1702, 0.0701]'}
+- 为什么：角色顺序预测器在旧面板上学到的很可能是「绿色等于现行」的伴随关系。它在配平面板上的逐题色名命中（189）与恒选现行（190）相同，在抽屉卡上还不如恒选现行（119 对 126）。
+- 复查：区间含零：只能说没有证明优于基线，不能断言劣于基线。同口径不再重测。
+- 证据：3649 ｜ `tests/gpt5/balanced_status_run.py` ｜ `tests/gpt5/result/routine-work/run-ss287sjf/conclusion.json`
+- 证据：3653 ｜ `tests/glm5/verify_status_panel_independent.py` ｜ `tests/glm5/result/verify_status_panel_independent_20261130.json`
+
 ### R-MLP-04 高杠杆 MLP 单元是成对正反编码（差分对）：删掉它们时，破坏正确计算与修复错误计算同时发生，净效应接近零。
 
 - 领域：MLP 单元 ｜ 置信：high ｜ 已测 2 次 ｜ 不要重测
@@ -1157,6 +1226,24 @@
 - 证据：H12 ｜ `tools/mech_carrier.py` ｜ `tempdata/carrier_L34.json`
 - 证据：H15 ｜ `tools/mech_core_split.py` ｜ `tempdata/core_split_L34.json`
 
+### R-MLP-26 第 39 块 U16269 的实测激活变化 ΔA 加入前缀特征后，能改善对状态失效题首 token「备选减绿」分差变化的预测。
+
+- 领域：MLP 单元 ｜ 置信：high ｜ 已测 1 次 ｜ 不要重测
+- 判据：两种正文相对前缀 MAE 至少改善 10%，配对改善的 95% 区间下界大于零，且胜过等维的换家族对照。三项都没达到即否证。
+- 关键数字：S3_交接={'n_pairs': 96, 'mae_prefix': 5.041, 'mae_add_unit': 5.024, 'mae_swapped_family_unit': 4.973, 'unit_gain': '+0.33%', 'ci95': '[-0.048, 0.082]'}，S4_核对={'n_pairs': 96, 'mae_prefix': 7.081, 'mae_add_unit': 7.105, 'mae_swapped_family_unit': 7.108, 'unit_gain': '-0.35%', 'ci95': '[-0.069, 0.017]'}，failures_with_backup_not_exceeding_green=154/157，ridge_alpha=1
+- 为什么：读得出不等于用得上：单元在两种状态下确有响应，但它携带的信息已被前缀里可见的状态、颜色、长度、位置与角色先后关系覆盖。继续给这一个单元加题不能改变结论。
+- 复查：限定于线性对照、末输入位、这一个单元。其他单元、非线性交互、早层或其他位置未测，口径变了可以另开新规则。
+- 证据：3646 ｜ `tests/gpt5/b39_status_boundary_diagnostic.py` ｜ `tests/gpt5/result/status_boundary_failure_v1/conclusion.json`
+
+### R-MLP-P2794-H2 在有参考来源的等长原子序数任务中，移除发现集直接 logit 贡献最高的 32 个候选 MLP 单元会使留出材料的完整整数准确率下降至少 20 个百分点。
+
+- 领域：MLP 单元 ｜ 置信： ｜ 已测 1 次 ｜ 不要重测
+- 判据：完整整数正确率至少下降 20 个百分点，比随机组多下降至少 10 个百分点，且实体簇置信区间下界大于 0。
+- 关键数字：原模型=128/128，候选组 α=0.25、0.5、1=各 128/128，随机对照=128/128
+- 为什么：本次排除的是该操作在这组材料上达到预注册损伤幅度的预测。较小效应和其他输入条件仍需独立验证。
+- 复查：同一快照、语料和 H2 判据直接引用。若检验小效应、改变随机匹配容差或换独立实体，应冻结新设计。
+- 证据：P2794-ATOMIC-ARBITRATION-v4 ｜ `tests/glm5/phase2794_analyze.py` ｜ `tests/glm5/result/phase2794_arbitration_v4/analysis.json`
+
 ## 未决（1）
 
 ### R-MTH-01 在输出处投影掉组平均写方向（dir 干预）可以定位该组的功能，且效应可被匹配对照分辨。
@@ -1186,27 +1273,3 @@
 - 为什么：这一条不依赖「删除」这个操作本身（H5 已见删除会让输出变模板化），是对 H6 的独立复核。
 - 复查：排队中。H6 完成后跑
 - 证据：H7 ｜ `tools/mech_ampl.py` ｜ `tempdata/ampl_L34.json`
-
-### R-MET-41 顶格探针下禁止用 argmax 翻转率作干预判据
-
-- **状态**：confirmed（high）
-- **命题**：当读出探针在基线已 1.000 时，"翻转率"按构造恒为 0（没有可翻转的样本），会把强干预误报成零效应；反之在低基线格上翻转率又被天花板放大。
-- **判据**：预注册的干预判据不得只用 argmax 翻转率。必须并列报告：①探针决策边际的连续位移 Δmargin（沿目标类的 logit 差）②下一 token 分布的 KL（与基线，逐样本）③top-1 变化率。三者与同族随机方向对照比。翻转率仅在基线 acc ≤ 0.95 的格上作主判。
-- **实测**：q9b_probe_base=1.000 (disc & conf, l=35)；q9b_flip_at_alpha1=0.022 (MLP +s) / 0.006 (MLP -s)；q9b_kl_at_alpha1=0.095 vs null p95 0.003；q9b_dmargin_alpha4=+20.11 / -19.93；q9b_flip_at_alpha2=0.333（acc 1.000->0.667）
-- **为什么**：Q9-A 已记录"顶格 1.0 不比效应大小"，但只写成了散文告警，没有落成判据；Q9-B 第一版就踩了这个坑，说明告警必须升级为禁令。
-
-### R-MET-42 组件归因须并列 patch 与 ablation，patch 等强不能推出分担相等
-
-- **状态**：confirmed（high）
-- **命题**：残差流是加性信道：把同一方向加到 attention 输出或 MLP 输出，下游读到的几乎是同一件事。因此 patch 效应的组件差异只反映"注入点离读出多近/该点增益多大"，不反映该组件在日常前向中分担多少写入。用 patch 大小判读写分离必然误判。
-- **判据**：组件级因果声明必须两条腿：①patch（充分性：加方向能否推动读出）②ablation（必要性：删投影是否损伤读出），并给随机方向零分布。只做 patch 时结论只能写成"该注入点可推动读出"，不得写成"该组件负责写入"。patch 与 ablation 结论不一致时，以 ablation 为必要性判据、patch 为可及性判据，分开命名。
-- **实测**：q9b_patch_mlp_alpha1_dmargin=+5.69；q9b_patch_attn_alpha1_dmargin=+6.20；q9b_patch_mlp_kl=0.095；q9b_patch_attn_kl=0.129；q9b_ablate_mlp_dmargin=-0.92；q9b_ablate_attn_dmargin=-0.61；q9b_ablate_both_acc=0.989 (base 1.000)
-- **为什么**：Q9-A 的"中段 MLP 主写"是写入份额（raw share），Q9-B 的 patch 实验把它误读成"MLP 是唯一可写入点"。根因是没意识到加性残差流让 patch 与组件身份解耦。
-
-### R-MTH-33 多选题强制选择必须在 prompt 末位读候选字母 logit
-
-- **状态**：confirmed（high）
-- **命题**：把字母 token 追加到 prompt 之后再取末位 logit，读的是"字母之后的下一个 token"，不是字母本身；该错误会让任何多选题评测塌到随机水平，且看起来像"模型不会做题"。
-- **判据**：多选题评分：在 prompt 结束位置（如"答案："之后）取 next-token logits，比较候选字母 token（含带空格变体，取较大者）的 logit。追加候选后再读末位属实现错误。上线前用小样本（n≈30）对已知可答题做一次 sanity check：准确率应显著高于 1/选项数，否则先查评分位置。
-- **实测**：q9b_wrong_position_acc=0.327 (144/440) / 0.333 (20/60)；q9b_correct_position_acc=0.693 (305/440)；q9b_gap=+0.366 绝对准确率
-- **为什么**：W6 能力保持门第一版在 440 题上得 0.327，接近随机，若直接采信会得出"模型能力不足"的错误结论，并让能力门失去灵敏度（编辑与基线都贴地板，McNemar 无检验力）。

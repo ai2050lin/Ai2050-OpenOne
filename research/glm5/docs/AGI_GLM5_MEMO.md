@@ -409,3 +409,14 @@ Vite 构建、7 项前端单测及 14 项 Chromium 验收通过。浏览器检�
 
 <a id="phase-32161-颜色研究总览从档案选色到无档案物体记忆-2026-11-27-0812"></a> [研究记录已迁至 GPT5 Phase 3317.1](../../gpt5/docs/AGI_GPT5_MEMO.md#record-3317.1)
 
+<a id="phase-3599-audit"></a> [研究记录已迁至 GPT5 Phase 3650](../../gpt5/docs/AGI_GPT5_MEMO.md#record-3650)<a id="phase-3649-audit"></a> [研究记录已迁至 GPT5 Phase 3651](../../gpt5/docs/AGI_GPT5_MEMO.md#record-3651)
+
+
+## Phase 3652: 集群公开与管理状态、Git 和配平面板结论复核 [2026-11-30 07:49]
+
+（索引）正文在 `research/glm5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3653: 集群改进落实：统一编号、14B 规则入账、配平面板独立复算与色名先验量化 [2026-11-30 08:12]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
