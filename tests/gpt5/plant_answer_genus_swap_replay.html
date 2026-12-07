@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>花果选色 · 同科对照</title>
+<style>body{max-width:1040px;margin:2rem auto;font:16px system-ui;color:#20364a;padding:0 1rem}#plot{height:58vh}select{font:inherit;margin:.4rem}output{white-space:pre-line}</style>
+<h1>同一道题，换入另一个属的答前读数</h1><label>原题 <select id="case"></select></label><label>对照 <select id="control"><option value="family_length">同科且物名等长</option><option value="family">同科</option></select></label><label>供体 <select id="donor"></select></label><div id="plot"></div><output id="info"></output>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),rows=d.rows;
+rows.forEach(r=>el('case').add(new Option(r.genus+' · '+(r.mode==='common'?'俗名':'学名')+' '+(r.frame+1))));
+function current(){return rows[el('case').selectedIndex]}
+function refresh(){const r=current(),s=r.comparisons[el('control').value];el('donor').replaceChildren();
+ for(const v of s.donors||[])el('donor').add(new Option(v.genus));if(!s.donors)el('donor').add(new Option('无'));draw()}
+function draw(){const r=current(),s=r.comparisons[el('control').value],donor=s.donors?.[el('donor').selectedIndex];
+ const scores=[r.native,r.own],labels=['原模型','本属预测'];if(donor){scores.push(donor.prediction);labels.push('换属预测')}
+ const tr=scores.map((v,j)=>({type:'scatter3d',mode:'lines+markers',name:labels[j],x:d.colors.map((_,i)=>i),y:v.map(()=>j),z:v,customdata:d.colors,hovertemplate:'%{customdata} · %{z:.5f}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',tr,{uirevision:'swap',margin:{l:0,r:0,b:0,t:0},scene:{xaxis:{title:'色词',tickvals:d.colors.map((_,i)=>i),ticktext:d.colors},yaxis:{tickvals:labels.map((_,i)=>i),ticktext:labels},zaxis:{title:'果减花 · 中心化 logit'}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.ids.join('　/　')+'\n花答 '+r.output[0]+'，资料 '+r.references[0].join('/')+'；果答 '+r.output[1]+'，资料 '+r.references[1].join('/')+'\n本属平均误差 '+r.own_mae.toFixed(4)+(donor?'，换入 '+donor.genus+' 后 '+donor.mae.toFixed(4):'，可匹配供体为零。');}
+el('case').onchange=el('control').onchange=refresh;el('donor').onchange=draw;refresh();
+</script></html>

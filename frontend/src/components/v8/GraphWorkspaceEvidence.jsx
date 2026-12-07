@@ -68,11 +68,12 @@ export function ArchivedHeadCase({runId,caseId,model,fullscreen}) {
   if(!sample) return <p role="status">该运行与样本编号没有对应的 Head 归档。 <a href={databaseHref(runId)}>查看测试记录</a></p>;
   const returnQuery = new URLSearchParams({lens:'spatial',view:'graph',gview:'structure',mdl:model||headRun.model,
     snapshot:headRun.snapshot,sblock:String(headRun.readout.layer+1),smodule:'attn',sindex:String(headRun.readout.head),
-    observeMode:'archive',observeTab:'plugin',observePlugin:'heads',headCase:sample.id});
+    observeMode:'archive',observeTab:'plugin',observePlugin:'heads',observeArchive:'head',run:headRun.id,headCase:sample.id});
   if(fullscreen)returnQuery.set('observeFullscreen','1');
   const nativeQuery=new URLSearchParams(returnQuery);
-  for(const [key,value] of Object.entries({observeFullscreen:'1',observeField:'1',observeArchive:'head',run:headRun.id}))nativeQuery.set(key,value);
+  nativeQuery.set('observeFullscreen','1');nativeQuery.set('observeField','1');
   const liveQuery=new URLSearchParams(returnQuery);
+  liveQuery.delete('observeArchive');liveQuery.delete('run');
   liveQuery.set('observeMode','live'); liveQuery.set('observeTab','run'); liveQuery.set('liveCase',sample.id);
   const prompt = archivedHeadPrompt(data,sample.id);
   return <section className="head-record" aria-label="历史测试原题">

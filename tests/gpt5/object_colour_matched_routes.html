@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同类异色物对</title>
+<style>body{max-width:1150px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}#plot{height:52vh}label{display:inline-block;margin:.2rem .7rem .3rem 0}pre{white-space:pre-wrap}</style>
+<h1>同类等长异色物对</h1><label>材料 <select id="panel"></select></label><label>物对 <select id="q"></select></label><label>部件 <select id="block"><option value="head">B26/H36</option><option value="b36">B36 MLP</option><option value="b39">B39 MLP</option></select></label><label id="fl">分量 <select id="field"><option value="2">A 乘积</option><option value="0">G 门</option><option value="1">U 值</option></select></label>
+<div id="plot"></div><label>原生编号 <select id="unit"></select></label><p id="value"></p><p id="summary"></p><details><summary>原题与实际首 token</summary><pre id="source"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),pn={human_parent:'人类参照 · 直接上位类',human_broad:'人类参照 · 大类',photo_parent:'照片 · 直接上位类',photo_broad:'照片 · 大类',two_sources_parent:'双来源 · 直接上位类',two_sources_broad:'双来源 · 大类'};
+for(const k of d.panels)el('panel').add(new Option(pn[k]+'（'+d.pairs.filter(p=>p.panel===k).length+'）',k));
+function material(){const q=el('q');q.replaceChildren();d.pairs.forEach((p,i)=>{if(p.panel===el('panel').value)q.add(new Option(p.nouns.join(' / '),i));});draw();}
+function current(){if(!el('q').options.length)return null;const p=d.pairs[+el('q').value],b=el('block').value,f=+el('field').value;
+ const cases=p.ids.flat().map(k=>d.raw[k]),z=cases.map(r=>b==='head'?r.native[b]:r.native[b].map(x=>x[f]));
+ const labels=cases.map((_,i)=>p.nouns[Math.floor(i/2)]+' · 问法 '+(i%2+1));return {p,b,cases,z,labels};}
+function info(){const cur=current();if(!cur)return;const {p,b,cases,z,labels}=cur,j=+el('unit').value;
+ el('value').textContent=z.map((v,i)=>labels[i]+' '+v[j]).join(' · ');
+ el('summary').textContent='参照色 '+p.refs.join(' / ')+'。两式实际色词分差对比 '+p.frames.map(x=>x.score_contrast.toFixed(3)).join(' / ')+'。所选部件直接投影差 '+p.frames.map(x=>x.direct[b].toFixed(3)).join(' / ');
+ el('source').textContent=cases.map(r=>r.id+'\n'+r.prompt+'\n首 token '+r.top+' '+JSON.stringify(r.word)+' · 答前位置 '+r.answer_position).join('\n\n');}
+function draw(){const cur=current();el('unit').replaceChildren();el('fl').hidden=el('block').value==='head';
+ if(!cur){Plotly.purge('plot');for(const id of ['value','summary','source'])el(id).textContent='无';return;}
+ const {b,z,labels}=cur,ids=b==='head'?Array.from({length:128},(_,i)=>i):d.units[b];
+ ids.forEach((k,i)=>el('unit').add(new Option(k,i)));
+ Plotly.react('plot',z.map((v,i)=>({type:'scatter3d',mode:'markers',x:ids,y:v.map(()=>i),z:v,text:ids,name:labels[i],hovertemplate:'编号 %{text} · %{z}<extra>'+labels[i]+'</extra>'})),
+ {margin:{t:10,r:0,b:0,l:0},scene:{xaxis:{title:'原生编号'},yaxis:{tickvals:[0,1,2,3],ticktext:labels},zaxis:{title:'原生数值'}}},{responsive:true,displaylogo:false});info();}
+el('panel').onchange=material;el('q').onchange=el('block').onchange=el('field').onchange=draw;el('unit').onchange=info;
+if(d.pairs.length)el('panel').value=d.pairs[0].panel;material();</script></html>

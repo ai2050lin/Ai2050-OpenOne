@@ -420,3 +420,438 @@ Vite 构建、7 项前端单测及 14 项 Chromium 验收通过。浏览器检�
 ## Phase 3653: 集群改进落实：统一编号、14B 规则入账、配平面板独立复算与色名先验量化 [2026-11-30 08:12]
 
 （索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3654: Phase 3653 验收复核：真实换色、账本回执与补传恢复缺口 [2026-11-30 08:53]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3655: 无提示物体颜色的原生梯度神经元组 [2026-11-30 09:00]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3656: Goodfire 公开神经元极标签与二维图谱的本地导入核验 [2026-11-30 10:21]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3657: Qwen3-14B 全神经元极标签、深度卡与机制留出对标研究设计 [2026-11-30 11:20]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3658: Qwen3-14B 早段正负极语境校准的来源准入与正式查重 [2026-11-30 15:30]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3659: Qwen3-14B 固定 B39 校准单元的首次双极发现语境复用与逐极核验 [2026-11-30 19:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3660: 正式数据中心上传盘点、Goodfire 依赖与分级清理方案 [2026-11-30 21:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3661: 中心的外部语言材料、行为结果和非单元级计算档案盘点 [2026-11-30 21:42]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3662: 非神经元与非 Goodfire 数据按内容计量及共享依赖核算 [2026-11-30 21:53]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3663: 正式中心数据目录、存储和归档接口覆盖核对 [2026-11-30 22:25]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3664: 数据中心重建方案评估与原生及 Goodfire 容量下界 [2026-11-30 22:33]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3665: 中心清理与原生档案恢复脚本、容量门和 35B 发布验证 [2026-11-30 22:57]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3666: 中心 ext4 扩容读回与 14B 归档容量缺口 [2026-11-30 23:14]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3667: 单盘中心清理和 Goodfire 双模型交付包 [2026-11-30 23:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3668: Qwen3-14B 40 层固定校准极的原生档案复用 [2026-11-30 23:43]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3669: 上传后中心磁盘读回与 Goodfire 上线顺序核对 [2026-12-01 00:27]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3670: 单盘中心旧测试原地回收与共享数据保护 [2026-12-01 00:43]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3671: 单文件 Goodfire 清理部署入口与中断续跑验收 [2026-12-01 01:00]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3672: Goodfire 单文件部署兼容正式中心 CRLF 入口 [2026-12-01 01:15]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3673: Goodfire 原地回收兼容旧归档空对象 [2026-12-01 01:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3674: Goodfire 全层神经元极的语义布局与 apple 检索原理 [2026-12-01 01:52]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3675: Goodfire L0/E5/N104 对应的路由专家、单元激活与权重位置 [2026-12-01 03:28]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3676: 中心重启日志核对与旧测试回收确认 [2026-12-01 04:37]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3677: 单盘清理后的根分区与中心数据占用盘点 [2026-12-01 05:06]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3678: 根分区物理占用与 35B 暂存目录核对 [2026-12-01 05:14]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3679: 回收重复上传与中断解包的服务器暂存 [2026-12-01 05:20]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3680: 重复上传清理后的根盘剩余占用核对 [2026-12-01 05:24]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3681: 35B 正式图谱和同源三维工作台上线 [2026-12-01 05:56]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3682: 模型分析同层多部件三维显示 [2026-12-01 07:42]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3683: 14B 与 35B 泛化递归跨层分析可行性核对 [2026-12-01 08:04]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3684: 14B 与 35B 跨层分析工作台及手动更新包 [2026-12-01 08:17]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3685: 模型分析回放入口与原生归档绑定修复 [2026-12-01 08:45]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3686: Goodfire 原生 MLP 神经元的稀疏性、语境复用与解释预测力（文献解读） [2026-12-01 09:59]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3687: Qwen3-14B 颜色神经元固定组与 Goodfire 共归因复核 [2026-12-01 10:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3688: 同词 green 的回忆、抄写和形状原场复用与全层归因预算 [2026-12-01 10:36]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3689: 同词绿色的原生逐层梯度过门、真实行为未过与十一色材料覆盖 [2026-12-01 10:49]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3690: 白色同词四臂发现题单及绿色去旧家族的容量复核 [2026-12-01 10:53]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3691: 白色同词发现题的词义重绑、近家族和 48 项容量复核 [2026-12-01 11:03]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3692: 白色四臂发现题单修订与照片词义精确补位 [2026-12-01 11:14]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3693: 绿色开放照片按物义和新家族筛查的材料容量 [2026-12-01 11:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3694: 同词白色回忆与档案选源四臂行为校准通过 [2026-12-01 20:58]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3695: 白色同首词全层归因预查与高置信首词数值门失败 [2026-12-01 21:21]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3696: 白色首词归因的 FP32 舍入误差与 B39 高精度方向复算 [2026-12-01 21:26]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3697: 白色同题稳定首词归因 v2 技术门通过 [2026-12-01 21:36]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3698: Goodfire 跨层神经元社区的发现与局部因果检验（文献解读） [2026-12-02 00:04]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3699: 固定神经元读写、条件化功能不变量与颜色回忆的连接检验 [2026-12-02 00:27]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3701: 白色 384 道全层原场与正式中心逐件读回完成 [2026-12-02 02:03]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3700: Qwen3-14B 颜色神经元社区的跨层发现、六色复核与原模型干预 [2026-12-02 02:06]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3702: 白色候选群的家族与句式交叉失败诊断及匹配缺口 [2026-12-02 02:19]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3703: 白色原题与档案题的颜色竞争窗口及独立材料缺口 [2026-12-02 02:28]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3704: ColorConceptBench 公开配色候补与白灰形状资料的边界 [2026-12-02 02:49]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3705: 白色回忆物名直达 B39/H35 改变门值，固定组分差与救援未过 [2026-12-02 02:51]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3707: 白灰来源竞争的配对行为、单元读出分解与实物设计真值 [2026-12-02 03:13]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3708: 从白灰配对题到神经元干预：测试原理与证据边界 [2026-12-02 03:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3710: Qwen3-14B 英文颜色词输入嵌入的词频长度匹配检验 [2026-12-02 03:52]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3711: 无提示物名到十一色选择的八头预测、原模型阻断与末层颜色组恢复 [2026-12-02 04:39]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3712: 中英文颜色词组内优势的全层演化 [2026-12-02 04:50]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3713: B0 注意力与 MLP 共同改变双语色词几何及局部干预定位 [2026-12-02 05:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3714: 同一植物的花果选色、上游读出与十一色原生共归因复核 [2026-12-02 05:38]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3715: 花果单词替换的 Qwen3-14B 全层预测起点与跨属验证 [2026-12-02 06:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3718: B0 H34 对 U14531 的双语新色词耦合及原生双向恢复 [2026-12-02 07:38]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3762: 颜色编码机制系统复盘、Goodfire 归因与社区方法对表及破解路线评估 [2026-12-02 22:41]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3763: A 步：答前位置逐层必要性与 MLP 稀疏性判定 [2026-12-03 01:13]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3764: B 步预注册方案：答前位置强单元的社区与因果检验 [2026-12-03 01:52]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3765: 原理分析：上下文无穷多变下 MLP 单元功能的稳定性与破解方案 [2026-12-03 03:00]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3766: 颜色线B步正式结果：PARTIAL-CAUSAL [2026-12-03 03:53]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3767: 颜色线B2参数级定位：TECH-FAIL（正对照），B34系数携色为线索 [2026-12-03 08:01]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3768: 颜色线B3单层系数确认：TECH-FAIL（正对照·供体），量具零方差与符号缺陷 [2026-12-04 22:19]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3769: 颜色线B4全新材料确认轮：判据修正后SINGLE-LAYER-CONFIRMED，头线p方向缺陷第三例 [2026-12-05 03:14]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3770: 颜色线B5头线确认轮：R-MET-50双侧p修正后HEAD-WRITER-CONFIRMED，两次TECH-FAIL（锚误设/sham噪声）落账 [2026-12-05 05:52]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3771: 颜色线C1物名通路定位：切断-恢复定位S*={B28,B29,B32}，NOUN-SPECIFIC+LOCALIZED [2026-12-05 07:08]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3772: 颜色线C2写入者分解：物名位置MLP/注意力累计切断 [2026-12-05 09:02]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3773: 颜色线C3写入层分解：B0-B3单层切断/恢复+嵌入钉死 [2026-12-05 09:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3774: 颜色线C4供体溯源：层0源掩码+40头普查 [2026-12-05 10:23]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3775: 颜色线E3-R：GLM4-9B读出窗跨模型移植 [2026-12-05 11:24]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3776: 颜色线E3-W：GLM4-9B写入窗跨模型移植 [2026-12-05 18:34]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3777: 颜色线E3-E：GLM4-9B颜色方向定向改写（控得住检验） [2026-12-05 19:02]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3778: 颜色线E3-C：GLM4-9B系数层逐单元归因提名与交换确认（收官第三边） [2026-12-05 19:59]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3779: 颜色线E3-C2：GLM4-9B剂量放大单元交换（top-256集合+k倍位移+读出窗层，R-MET-49再检验） [2026-12-05 20:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3780: 颜色线CAP：GLM4-9B容量标度——in-context指针写入的容量曲线与共享方向表复用 [2026-12-05 22:00]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3781: W1 重量尺寸幅度轴E1：GLM4-9B残差流幅度单调性与held-out极性预测 [2026-12-05 23:05]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3782: W2 重量尺寸幅度方向注入E2：GLM4-9B残差流注入剂量响应与符号对称翻转 [2026-12-06 02:51]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3783: W2b 重量轴L24注入峰正对照：完整判据T1/T2/T3校准sweep线索并为W3定靶 [2026-12-06 04:54]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3784: W3 幅度轴跨模型Qwen3-4B E3：表征扫描+换算深度注入冲跨模型迁移 [2026-12-06 06:35]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3786: C5 键值交换：KEY-STATIC × EMB-DIRECT，键=嵌入行形态否定（E-12） [2026-12-07 01:01]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3787: W5 属性跨域注入：INTRA-FAIL，颜色腿基线崩坏阻断跨域（E-13） [2026-12-07 01:01]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3788: C6 双通路竞争：CTX-SATURATED × CONFOUND-WRITE，基线退化混杂（E-14）；KV 阻断层特异性实证 [2026-12-07 04:31]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。

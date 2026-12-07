@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>物体选色与首词格式</title>
+<style>body{max-width:1180px;margin:1.5rem auto;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .8rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.6}</style>
+<h1>无档案选色 · 首词和部件原值</h1><label>原题 <select id="q"></select></label><label>部件 <select id="g"></select></label><label>数值 <select id="k"><option value="scores">十一色分数</option><option value="gua36">B36 原值</option><option value="gua39">B39 原值</option></select></label>
+<pre id="info"></pre><div id="plot"></div><details><summary>逐项原值</summary><pre id="values"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),groups={head:'B26/H36 物名来源',b36:'B36 八个单元',b39:'B39 四个单元',learned8:'B39 归因八单元',static8:'B39 参数八单元'},kind={reference:'参照色',other_hue:'其他色',punctuation:'标点',other:'其他'},names=['原模型','阻断','等幅对照','原值恢复'];
+d.cases.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+r.split,i)));d.groups.forEach(k=>el('g').add(new Option(groups[k],k)));
+el('q').value=String(d.cases.findIndex(r=>r.tests.b36));el('g').value='b36';
+function draw(){const r=d.cases[+el('q').value],g=el('g').value,k=el('k').value,keys=['native',g,g+'_ctrl','physical'].filter(s=>r.outputs[s]),o=keys.map(s=>r.outputs[s]),labels=k==='scores'?d.colors:d.units[k.slice(3)].map(x=>'U'+x);
+const series=k==='scores'?o.map(x=>x.scores):[0,1,2].map(j=>d.fields[r.case_id][k].map(x=>x[j])),yn=k==='scores'?(keys.length===1?['原模型']:names):['门 G','值 U','门控乘积 A'];
+const traces=series.map((v,i)=>({type:'scatter3d',mode:'markers+lines',name:yn[i],x:v.map((_,j)=>j),y:v.map(()=>i),z:v,text:labels,hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'}));
+Plotly.react('plot',traces,{uirevision:k,paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:k==='scores'?'基本色':'原生单元',tickvals:labels.map((_,i)=>i),ticktext:labels},yaxis:{title:k==='scores'?'条件':'原模型测量',tickvals:yn.map((_,i)=>i),ticktext:yn},zaxis:{title:'原值'}},margin:{l:0,r:0,b:0,t:10}},{responsive:true,displaylogo:false});
+el('info').textContent=d.prompts[r.case_id]+'\n参照色 '+r.expected+'　'+(r.strong?'强参照':'未进入强参照物表')+'\n'+o.map((v,i)=>(keys.length===1?'原模型':names[i])+'　'+JSON.stringify(v.word)+' #'+v.id+' · '+kind[v.kind]).join('　')+'\n'+(r.tests[g]?'剂量 '+r.tests[g].dose.join(' / ')+'　原生比较准入 '+(r.tests[g].eligible?'通过':'未通过'):'干预与等幅对照　无 · 此题仅采集自然前向');
+el('values').textContent=traces.map(t=>t.name+'　'+t.z.map((v,i)=>labels[i]+' = '+v).join('，')).join('\n');}
+for(const id of ['q','g','k'])el(id).onchange=draw;draw();
+</script></html>

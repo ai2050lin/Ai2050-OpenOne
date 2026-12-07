@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同答白色时的来源与偏好</title>
+<style>body{max-width:1150px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.3rem}#plot{height:55vh}#original{white-space:pre-wrap}</style>
+<h1>同答白色时的来源与偏好</h1>
+<label>物体与句式 <select id="q"></select></label>
+<label>观察 <select id="mode"><option value="source">来源读数</option><option value="forecast">预测最终偏好差</option></select></label>
+<label>位置 <select id="site"><option value="name">物名末位</option><option value="attribute">属性词</option><option value="answer">答词前</option></select></label>
+<div id="plot"></div><p id="info"></p><details><summary>原题和真实回答</summary><pre id="original"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+const arms=['回忆','抄白','问形状','抄灰'],methods=['mean','lexical','source','shape','foil'];
+const names=['训练均值','词形和位置','回忆与抄白','同物问形状对照','档案颜色对照','真实分差变化'];
+d.rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 句式 '+(r.frame+1),i)));
+function draw(){
+  const r=d.rows[Number(el('q').value)],s=el('site').value,mode=el('mode').value;
+  const preds=d.boundaries.map(k=>r.layers[k+'/'+s]),lines=mode==='source'?arms:names;
+  const traces=lines.map((label,i)=>({name:label,type:'scatter3d',mode:'lines+markers',x:d.boundaries,y:d.boundaries.map(()=>i),
+    z:preds.map(v=>mode==='source'?v.source_scores[i]:i===5?r.target:v.predictions[methods[i]]),hovertemplate:'残差边界 %{x} · %{z:.6f}<extra>%{fullData.name}</extra>'}));
+  Plotly.react('plot',traces,{uirevision:mode,margin:{t:0,r:0,l:0,b:0},scene:{xaxis:{title:'残差边界 hs[k]'},
+    yaxis:{tickvals:lines.map((_,i)=>i),ticktext:lines},zaxis:{title:mode==='source'?'来源方向投影':'最终白灰分差之差'}}},{responsive:true,displaylogo:false});
+  const j=d.sites.indexOf(s);
+  el('info').textContent='位置 '+r.positions[j]+'　token ID '+r.token_ids[j]+'　'+(r.cue_visible[j]?'来源用词已出现':'来源用词尚未出现')+
+    '　真实回忆减抄白偏好差 '+r.target.toFixed(5);
+  el('original').textContent=r.prompts.map((v,i)=>arms[i]+'　'+r.ids[i]+'\n'+v+'\n实际回答 '+r.answers[i]).join('\n\n');
+}
+for(const id of ['q','site','mode'])el(id).onchange=draw;draw();
+</script></html>

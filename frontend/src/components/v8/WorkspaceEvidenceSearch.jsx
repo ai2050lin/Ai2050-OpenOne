@@ -72,6 +72,18 @@ function EvidenceDetail({item,target,onOpenArchive,onRecord,onReuse}) {
       {answer?'收起输出与反例':'查看模型输出与反例'}</button>
       {answer&&<p>实际输出 <code>{item.output}</code>{typeof item.correct==='boolean'&&(item.correct?' · 判对':' · 判错')}</p>}</>}
     {item.prompt&&<details><summary>原始模型输入</summary><pre className="tr-evidence-text">{item.prompt}</pre></details>}
+    {answer&&item.unit_observation&&<details><summary>同题单元实测 · {item.unit_observation.target}</summary>
+      <p>最后输入位置 {item.unit_observation.position} · token ID {item.unit_observation.token_id}</p>
+      <dl>{[['G','门投影 G'],['H','门激活 H'],['U','上投影 U'],['A','门控乘积 A']].map(([k,label])=>
+        <div key={k}><dt>{label}</dt><dd>{item.unit_observation.values[k]}</dd></div>)}</dl>
+    </details>}
+    {answer&&item.comparisons?.length>0&&<details><summary>同题预测与实测分差</summary>
+      <p>实测备选减绿分差 {item.actual_backup_margin?.toFixed(3)}</p>
+      <table className="v6-table"><thead><tr><th>留出条件</th><th>方法</th><th>预测颜色</th><th>预测分差</th></tr></thead>
+        <tbody>{item.comparisons.map(r=><tr key={r.split+':'+r.method}>
+          <td>{{frame:'正文',frame_and_order:'正文与行序'}[r.split]||r.split}</td>
+          <td>{{mean:'训练均值',position:'状态与位置',token_ngram:'词元 n-gram',relational:'角色与行序关系'}[r.method]||r.method}</td>
+          <td>{r.predicted_color}</td><td>{r.predicted_backup_margin?.toFixed(3)}</td></tr>)}</tbody></table></details>}
     <dl>{[['目标',item.objective],['原理',item.principle],['结果',item.result],['反例与限制',answer?item.counter:null],
       ['行为门',item.gate],['相对前轮新增验证',item.novelty],['回放覆盖',item.note]].filter(([,value])=>value)
       .map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -92,13 +104,17 @@ function EvidenceDetail({item,target,onOpenArchive,onRecord,onReuse}) {
       <ul>{item.proofs.map(proof=><li key={`${proof.path}:${proof.sha256}`}>{proof.path}<br/><code>{proof.sha256}</code></li>)}</ul></details>}
     {item.field_notes?.length>0&&<details><summary>原生文件留存状态</summary><ul>{item.field_notes.map((note,index)=><li key={index}>
       {{uploaded:'文件已上传',retired_not_archived:'已退役',historically_missing:'历史缺件'}[note]||note}</li>)}</ul></details>}
-    {item.run_id&&<p className="v8-note">运行 <code>{item.run_id}</code>{item.review==='unreviewed'&&' · 科学复核待登记'}</p>}
+    {item.material_sha256&&<p className="v8-note">该题所在的冻结材料 SHA-256 <code>{item.material_sha256}</code></p>}
+    {item.case_sha256&&<p className="v8-note">逐题产物 SHA-256 <code>{item.case_sha256}</code></p>}
+    {item.run_id&&<p className="v8-note">运行 <code>{item.run_id}</code>
+      {item.review==='unreviewed'?' · 科学复核待登记':item.source==='case'&&!item.coverage.includes('reviewed')?' · 此题尚未关联科学复核结论':''}</p>}
     {item.snapshot&&<p className="v8-note">快照 <code>{item.snapshot}</code></p>}
   </article>;
 }
 
-export default function WorkspaceEvidenceSearch({query,onQuery,admin,workspaceSearch,onRecord,onOpenArchive,onReuse}) {
-  const [filters,setFilters] = useState(()=>({snapshot:workspaceSearch?.snapshot||'',target:workspaceSearch?.target||''}));
+export default function WorkspaceEvidenceSearch({query,onQuery,admin,workspaceSearch,nativeCounter,onLeaveExample,onRecord,onOpenArchive,onReuse}) {
+  const [filters,setFilters] = useState(()=>nativeCounter&&!workspaceSearch ? {source:'case',coverage:'native',counter:'true'}
+    : {snapshot:workspaceSearch?.snapshot||'',target:workspaceSearch?.target||''});
   const [page,setPage] = useState(0);
   const [selected,setSelected] = useState('');
   const [path,setPath] = useState('');
@@ -115,8 +131,9 @@ export default function WorkspaceEvidenceSearch({query,onQuery,admin,workspaceSe
   },[nextPath]);
   const result = useEvidence(path,admin);
   const data = path===nextPath&&result.data?.schema==='workspace_evidence_search.v1'?result.data:null;
-  const item = data?.items.find(row=>row.id===selected);
-  const change = (key,value) => {setFilters(old=>({...old,[key]:value}));setPage(0);setSelected('');};
+  const item = data?.items.find(row=>row.id===selected) || (!selected && nativeCounter && filters.counter==='true'
+    && filters.coverage==='native' && filters.source==='case' && data?.items.length===1 ? data.items[0] : null);
+  const change = (key,value) => {onLeaveExample?.();setFilters(old=>({...old,[key]:value}));setPage(0);setSelected('');};
   const update = value => {onQuery(value);setPage(0);setSelected('');};
   return <div className="tr-unified" aria-label="统一证据检索">
     <div className="tr-controls">

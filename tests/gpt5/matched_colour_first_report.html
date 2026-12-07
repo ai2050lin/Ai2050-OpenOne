@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>物体颜色 · 同题回放</title>
+<style>
+body{margin:1.5rem auto;max-width:1200px;padding:0 1rem;background:#101723;color:#e0e7ef;font:16px system-ui}
+h1{font-size:1.5rem} select{max-width:100%;padding:.35rem;background:#1c2a3b;color:inherit}
+pre{white-space:pre-wrap;line-height:1.5}#plot{height:58vh;min-height:320px}#note{color:#afbed1}
+</style><h1>物体颜色 · 同题回放</h1>
+<label>原题 <select id="q"></select></label> <label>读出 <select id="mode"><option value="sequence">自然输出 token</option><option value="layers">错色首步的逐层投影</option></select></label>
+<pre id="source"></pre><div id="plot"></div><pre id="value"></pre><p id="note"></p>
+<script>/*LIB*/</script><script type="text/plain" id="license">__LICENSE__</script><script>
+const rows=__DATA__, el=id=>document.getElementById(id);
+for(const [i,r] of rows.entries())el('q').add(new Option(r.noun+' · 句式 '+(r.frame+1)+' · '+r.reference,i));
+function paint(){
+ const r=rows[+el('q').value], isLayer=el('mode').value==='layers';
+ el('source').textContent=r.prompt+'\n人类典型色 '+r.reference+'　实际首词 '+JSON.stringify(r.word)+'　token '+r.first;
+ const axis={title:{text:''},color:'#c8d8e8'},scene={xaxis:{...axis,title:{text:isLayer?'残差边界 hs':'生成步'}},yaxis:{...axis,title:{text:isLayer?'词的身份':'句式'}},zaxis:{...axis,title:{text:isLayer?'投影 logit':'token ID'}}};
+ const layout={paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene,margin:{l:0,r:0,t:15,b:0}};
+ let traces=[];
+ if(isLayer&&r.layer){
+   for(const [j,label] of [[0,r.reference],[1,r.word.trim()]]){
+    const zs=r.layer.values.map(v=>v[j]);traces.push({type:'scatter3d',mode:'lines+markers',name:label,x:zs.map((_,i)=>i),y:zs.map(()=>j),z:zs,marker:{size:3},hovertemplate:'hs%{x}　logit %{z}<extra>'+label+'</extra>'});
+   }
+ }
+ if(!isLayer)traces=[{type:'scatter3d',mode:'markers',name:r.noun,x:r.ids.map((_,i)=>i+1),y:r.ids.map(()=>r.frame+1),z:r.ids,text:r.pieces.map(w=>JSON.stringify(w)),hovertemplate:'生成步 %{x}　token %{z}　%{text}<extra></extra>'}];
+ Plotly.react(el('plot'),traces,layout,{responsive:true,displaylogo:false});
+ el('value').textContent=isLayer?(r.layer?r.layer.values.map((v,i)=>'hs'+i+'　'+v.join(' / ')).join('　'):'无'):
+   r.pieces.map((s,i)=>(i+1)+'　'+JSON.stringify(s)+'　'+r.ids[i]).join('\n');
+ el('note').textContent=isLayer?(r.layer?'同一答前位置，两条线分别使用人类参照色和实际错色的输出权重。中间层的投影仅供观察。':(r.wrong_first?'缺测。技术核验或采集未完成。':'本轮只对首词直接报错颜色的原题采集逐层投影。')):
+   ('已观察 '+r.ids.length+' 个 token。'+(r.ended?'已观察到结束。':(r.capped?'达到本次 16 token 窗口。':'后续未收录。'))+' 数据来源 '+r.source);
+}
+el('q').onchange=el('mode').onchange=paint;paint();
+</script></html>

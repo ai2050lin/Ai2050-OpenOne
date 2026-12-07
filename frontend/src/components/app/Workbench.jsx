@@ -211,7 +211,7 @@ function WorkbenchContent() {
           {!modelWorkbench && !(lens==='process'&&station==='plan') && (context.run || context.trace || context.context_trace || (context.snapshot && (lens !== 'route' || !['overview','lang'].includes(rtab)))) && <div className="wb-research-context wb-pro" aria-label="当前研究上下文"><span>研究：{context.run||'未绑定实验'}</span>{context.snapshot&&<span title={context.snapshot}>来源快照 {context.snapshot.slice(0,16)} · 页面内核验</span>}{(context.trace||context.context_trace)&&view!=='live'&&<button type="button" className="v6-linkbtn" onClick={()=>set({lens:'spatial',view:'live'})}>回到来源样本</button>}</div>}
           <main className="wb-main" aria-label={lensLabel}>
             <div className="wb-content">
-            {!modelWorkbench&&<MainlineStatus/>}
+            {!modelWorkbench&&!(lens==='route'&&(rtab==='overview'||rtab==='neuron'))&&<MainlineStatus/>}
             {lens==='config'&&<PageHead visible title={CFG_SECTIONS.find(s=>s.id===csec)?.label || (csec==='platform'?'平台信息':'高级工具')} />}
             {lens==='process'&&stationGroup==='execution'&&station!=='execution'&&<button className="fw-tbtn" type="button" onClick={()=>go('execution')}>返回实验与队列</button>}
             <Suspense fallback={<Empty>加载中…</Empty>}>

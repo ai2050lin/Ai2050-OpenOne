@@ -14,9 +14,9 @@
    本脚本：把 vite 交给一个守护进程托管
      · 幂等：健康就复用，不重复拉起
      · 回收：端口被本项目僵死 vite 占着 → 清掉重建；是别人的进程 → 如实报错不擅自杀
-     · 就绪门：等到 HTTP 200 且页面含 id="root" 才打印地址（浏览器不会再撞空端口）
+     · 就绪门：检查应用入口，开发模式还检查 Vite 客户端模块
      · 自愈：vite 异常退出按 600ms→1.2s→2.4s→4.8s→8s 退避重启，1 分钟内超过 5 次才放弃
-     · 可观测：全部输出带时间戳落到 .run/devserver.log
+     · 可观测：全部输出带时间戳落到 .run/devserver-<port>.log
      · 脱管：检测到 VSCode 终端时，守护进程 detach 出去，窗口 reload / 终端被关都不影响服务
 
    用法：
@@ -25,10 +25,10 @@
      node scripts/dev_server.mjs --detach        强制脱管
      node scripts/dev_server.mjs --status        查状态
      node scripts/dev_server.mjs --stop          停止并等端口真正释放
-     node scripts/dev_server.mjs --port 5174     换端口（仅显式指定时）
+     node scripts/dev_server.mjs --port 15174    换端口（仅显式指定时）
      node scripts/dev_server.mjs --mode preview  托管 vite preview
 
-   登录态文件：.run/devserver.json   日志：.run/devserver.log（.gitignore 已覆盖 *.log）
+   进程状态、日志按端口分开。旧端口 5173 保留原状态及日志路径。
    纪律：不伪造成功。端口被无关进程占用时给出明确原因与备选端口，绝不静默换端口
         （静默换端口会让书签/快捷键指向一个没人监听的地址，是更坏的体验）。
 */
@@ -43,9 +43,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(HERE);
 const FRONTEND = path.join(REPO, 'frontend');
 const RUN_DIR = path.join(REPO, '.run');
-const STATE_FILE = path.join(RUN_DIR, 'devserver.json');
-const LOG_FILE = path.join(RUN_DIR, 'devserver.log');
+const SUPERVISOR_SCRIPT = fileURLToPath(import.meta.url);
 const VITE_BIN = path.join(FRONTEND, 'node_modules', 'vite', 'bin', 'vite.js');
+const HOST = '127.0.0.1';
 
 const argv = process.argv.slice(2);
 const has = (n) => argv.includes('--' + n);
@@ -54,7 +54,11 @@ const opt = (n, d) => {
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d;
 };
 
-const PORT = Number(opt('port', process.env.AI2050_PORT || 5173));
+const DEFAULT_PORT = 15173;
+const PORT = Number(opt('port', process.env.AI2050_PORT || DEFAULT_PORT));
+const runName = PORT === 5173 ? 'devserver' : `devserver-${PORT}`;
+const STATE_FILE = path.join(RUN_DIR, `${runName}.json`);
+const LOG_FILE = path.join(RUN_DIR, `${runName}.log`);
 const MODE = opt('mode', 'preview') === 'preview' && has('mode') ? 'preview' : 'dev';
 const MAX_RESTART = Number(opt('max-restart', 5));
 const RESTART_WINDOW_MS = 60_000;
@@ -111,21 +115,37 @@ function alive(pid) {
   try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-/* ── 健康探针：HTTP 200 且确实是本应用的页面 ──────────────── */
-function probe(port = PORT, timeout = 1500) {
+/* ── 健康探针：Electron 与探针访问同一地址 ────────────────── */
+function readResponse(port, requestPath, timeout, bodyLimit = 8192) {
   return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/', timeout }, (res) => {
+    const req = http.get({ host: HOST, port, path: requestPath, timeout }, (res) => {
       let body = '';
       res.setEncoding('utf8');
-      res.on('data', (c) => { if (body.length < 8192) body += c; });
+      res.on('data', (c) => { body += c.slice(0, Math.max(0, bodyLimit - body.length)); });
       res.on('end', () => {
-        const ours = res.statusCode === 200 && body.includes('id="root"');
-        resolve({ ok: ours, status: res.statusCode });
+        resolve({ status: res.statusCode, type: res.headers['content-type'] || '', body });
       });
+      res.on('error', (e) => resolve({ status: 0, reason: e.code || e.message }));
     });
-    req.on('timeout', () => { req.destroy(); resolve({ ok: false, status: 0, reason: 'timeout' }); });
-    req.on('error', (e) => resolve({ ok: false, status: 0, reason: e.code || e.message }));
+    req.on('timeout', () => { req.destroy(); resolve({ status: 0, reason: 'timeout' }); });
+    req.on('error', (e) => resolve({ status: 0, reason: e.code || e.message }));
   });
+}
+
+async function probe(port = PORT, timeout = 1500, mode = MODE) {
+  const page = await readResponse(port, '/', timeout);
+  if (page.status !== 200) return { ok: false, reason: page.reason || `/ HTTP ${page.status}` };
+  if (!page.body.includes('id="root"') || !page.body.includes('<title>AI2050 ·')) {
+    return { ok: false, reason: '页面与 AI2050 前端入口不符' };
+  }
+  if (mode === 'preview') {
+    const ok = !page.body.includes('/@vite/client');
+    return { ok, reason: ok ? undefined : '当前端口运行的是 Vite 开发模式' };
+  }
+  const client = await readResponse(port, '/@vite/client', timeout, 128 * 1024);
+  const ok = client.status === 200 && /javascript/i.test(client.type) && client.body.includes('createHotContext');
+  const reason = client.status === 200 ? '模块内容不匹配' : client.reason || `HTTP ${client.status}`;
+  return { ok, reason: ok ? undefined : `Vite 开发模块校验失败（${reason}）` };
 }
 
 /* ── 端口占用者 ───────────────────────────────────────────── */
@@ -133,8 +153,11 @@ function listenerPid(port = PORT) {
   try {
     if (process.platform === 'win32') {
       const r = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', windowsHide: true });
-      const m = new RegExp(`^\\s*TCP\\s+\\S*:${port}\\s+\\S+\\s+LISTENING\\s+(\\d+)`, 'mi').exec(r.stdout || '');
-      return m ? Number(m[1]) : null;
+      const pattern = new RegExp(`^\\s*TCP\\s+(\\S+):${port}\\s+\\S+\\s+LISTENING\\s+(\\d+)`, 'gmi');
+      const listeners = [...(r.stdout || '').matchAll(pattern)];
+      const listener = listeners.find((m) => m[1] === HOST) ??
+                       listeners.find((m) => m[1] === '0.0.0.0' || m[1] === '[::]');
+      return listener ? Number(listener[2]) : null;
     }
     const r = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { encoding: 'utf8' });
     const pid = Number((r.stdout || '').trim().split(/\s+/)[0]);
@@ -177,15 +200,24 @@ async function waitPortFree(port = PORT, timeout = 12_000) {
   return listenerPid(port) === null;
 }
 
-function looksLikeOurVite(info) {
+function runsScript(info, script) {
   const cmd = String(info.cmd || '').replace(/\//g, '\\').toLowerCase();
-  const root = FRONTEND.replace(/\//g, '\\').toLowerCase();
-  return cmd.includes(root) && cmd.includes('vite');
+  const scriptPath = script.replace(/\//g, '\\').toLowerCase();
+  return /^node(?:\.exe)?$/i.test(path.basename(info.name)) &&
+    (cmd.includes(`"${scriptPath}"`) || cmd.split(/\s+/).includes(scriptPath));
+}
+
+function looksLikeOurVite(info) {
+  return runsScript(info, VITE_BIN);
+}
+
+function ownsSupervisor(st) {
+  return Number(st?.port) === PORT && alive(st.supervisorPid) && runsScript(procInfo(st.supervisorPid), SUPERVISOR_SCRIPT);
 }
 
 /* 保持 vite 原始行格式：VSCode launch.json 的 serverReadyAction 靠这条正则开浏览器 */
 function printUrl() {
-  console.log(`  Local:   http://localhost:${PORT}/`);
+  console.log(`  Local:   http://${HOST}:${PORT}/`);
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -222,12 +254,12 @@ async function supervise() {
   /* 就绪播报：只在真正 HTTP 200 时打印一次（重启后再报） */
   const announceLoop = async () => {
     while (!stopping) {
-      if (await probe(PORT, 900)) {
+      if ((await probe(PORT, 900)).ok) {
         if (!announced) {
           announced = true;
           say(`就绪（${((Date.now() - T0) / 1000).toFixed(1)}s）`);
           printUrl();
-          logLine('就绪：HTTP 200');
+          logLine(`就绪：AI2050 ${MODE}`);
         }
       } else {
         announced = false;
@@ -240,7 +272,7 @@ async function supervise() {
   for (;;) {
     const args = [VITE_BIN];
     if (MODE === 'preview') args.push('preview');
-    args.push('--port', String(PORT), '--strictPort');
+    args.push('--host', HOST, '--port', String(PORT), '--strictPort');
 
     fs.writeSync(fd, `\n[${stamp()}] ── 启动 vite (${args.slice(1).join(' ')}) ──\n`);
     child = spawn(process.execPath, args, {
@@ -290,7 +322,7 @@ async function supervise() {
 async function waitReady(supPid, timeout = READY_TIMEOUT_MS) {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
-    if (await probe(PORT, 900)) return true;
+    if ((await probe(PORT, 900)).ok) return true;
     if (supPid && !alive(supPid)) return false;
     await sleep(350);
   }
@@ -310,9 +342,26 @@ async function ensure() {
     return 0;
   }
 
+  /* 回环端口可能被另一服务覆盖，即使本项目的守护进程仍然存活。 */
+  const occupant = listenerPid(PORT);
+  if (occupant) {
+    const info = procInfo(occupant);
+    if (!looksLikeOurVite(info)) {
+      say(`端口 ${PORT} 已被其它进程占用：${info.name}（PID ${occupant}），${first.reason}`);
+      const alternate = PORT === DEFAULT_PORT ? DEFAULT_PORT + 1 : DEFAULT_PORT;
+      say(`可显式指定空闲端口，例如 node scripts/dev_server.mjs --port ${alternate}`);
+      logLine(`ensure: 端口被外部进程占用 pid=${occupant} name=${info.name}`);
+      return 1;
+    }
+  }
+
   /* 已有守护进程在跑但尚未就绪 → 等它，不要重复拉起 */
   const st = readState();
-  if (st && alive(st.supervisorPid) && Number(st.port) === PORT) {
+  if (ownsSupervisor(st)) {
+    if (st.mode !== MODE) {
+      say(`端口 ${PORT} 已由本项目的 ${st.mode} 模式使用，请指定另一个端口`);
+      return 1;
+    }
     say(`守护进程已在启动中（PID ${st.supervisorPid}），等待就绪…`);
     if (await waitReady(st.supervisorPid)) { printUrl(); return 0; }
     say('等待超时，日志尾部：');
@@ -320,24 +369,13 @@ async function ensure() {
     return 1;
   }
 
-  /* 端口被占：区分「我们自己的僵死 vite」与「别人的进程」 */
-  const occupant = listenerPid(PORT);
+  /* 本项目的 vite 仍然占用端口，但没有守护进程恢复它。 */
   if (occupant) {
-    const info = procInfo(occupant);
-    if (looksLikeOurVite(info)) {
-      say(`端口 ${PORT} 被本项目僵死的 vite 占着（PID ${occupant}），回收后重建`);
-      logLine(`ensure: 回收僵死 vite pid=${occupant}`);
-      killTree(occupant);
-      if (!(await waitPortFree(PORT))) {
-        say(`僵死进程未能释放端口，请手动结束 PID ${occupant}`);
-        return 1;
-      }
-    } else {
-      say(`端口 ${PORT} 已被其它进程占用：${info.name}（PID ${occupant}）`);
-      if (info.cmd) say(`  命令行：${info.cmd.slice(0, 160)}`);
-      say('它不属于本项目，我不会擅自结束它。请关闭它，或显式换端口：');
-      say(`  node scripts/dev_server.mjs --port 5174`);
-      logLine(`ensure: 端口被外部进程占用 pid=${occupant} name=${info.name}`);
+    say(`端口 ${PORT} 被本项目僵死的 vite 占着（PID ${occupant}），回收后重建`);
+    logLine(`ensure: 回收僵死 vite pid=${occupant}`);
+    killTree(occupant);
+    if (!(await waitPortFree(PORT))) {
+      say(`僵死进程未能释放端口，请手动结束 PID ${occupant}`);
       return 1;
     }
   }
@@ -349,7 +387,7 @@ async function ensure() {
   if (!WANT_DETACH) return supervise();
 
   /* 脱管：守护进程独立于本终端，VSCode reload/关终端都不影响 */
-  const sup = spawn(process.execPath, [fileURLToPath(import.meta.url), '--supervise',
+  const sup = spawn(process.execPath, [SUPERVISOR_SCRIPT, '--supervise',
     '--port', String(PORT), '--mode', MODE, '--detach'], {
     cwd: REPO, detached: true, stdio: 'ignore', windowsHide: true,
     env: { ...process.env, AI2050_DEVSERVER: '1' },
@@ -361,9 +399,9 @@ async function ensure() {
     /* 就绪后再确认一次：脱管进程若被外部策略回收，这里要如实报失败，
        而不是打印一个已经没人监听的地址。 */
     await sleep(1200);
-    if (!(await probe(PORT, 1200)) || !alive(sup.pid)) {
+    if (!(await probe(PORT, 1200)).ok || !alive(sup.pid)) {
       say('刚就绪又掉线了：守护进程已被终止（可能是环境限制了后台进程）');
-      say(`请改用前台守护：node scripts/dev_server.mjs --foreground`);
+      say(`请改用前台守护：node scripts/dev_server.mjs --foreground --port ${PORT}`);
       console.error(logTail(12));
       return 1;
     }
@@ -377,10 +415,11 @@ async function ensure() {
 
 /* ══════════════════════════════════════════════════════════════ */
 async function status() {
-  const r = await probe();
   const st = readState() || {};
+  const mode = !has('mode') && st.mode === 'preview' ? 'preview' : MODE;
+  const r = await probe(PORT, 1500, mode);
   const pid = listenerPid(PORT);
-  say(`端口 ${PORT}：${r.ok ? 'HTTP 200 · 正常' : '不可用'}`);
+  say(`端口 ${PORT}：${r.ok ? `AI2050 ${mode} · 就绪` : `不可用（${r.reason}）`}`);
   say(`守护进程：${alive(st.supervisorPid) ? `PID ${st.supervisorPid}（存活${st.detached ? '，已脱管' : ''}）` : '未运行'}`);
   say(`vite 进程：${st.vitePid ? `PID ${st.vitePid}` : '无'}`);
   if (pid && pid !== st.vitePid) say(`端口占用者：${procInfo(pid).name}（PID ${pid}）`);
@@ -392,8 +431,18 @@ async function status() {
 
 async function stop() {
   const st = readState() || {};
-  const targets = [...new Set([st.supervisorPid, st.vitePid, listenerPid(PORT)].filter(Boolean))];
-  if (!targets.length) { say('没有记录到运行中的服务'); clearState(); return 0; }
+  const listener = listenerPid(PORT);
+  const targets = new Set();
+  if (ownsSupervisor(st)) targets.add(st.supervisorPid);
+  for (const pid of [st.vitePid, listener]) {
+    if (alive(pid) && looksLikeOurVite(procInfo(pid))) targets.add(pid);
+  }
+  if (!targets.size) {
+    if (listener) { say(`端口 ${PORT} 由其他进程使用（PID ${listener}）`); return 1; }
+    say('没有记录到运行中的服务');
+    clearState();
+    return 0;
+  }
   for (const p of targets) {
     if (alive(p)) { say(`结束 PID ${p} 及其子进程`); killTree(p); }
   }

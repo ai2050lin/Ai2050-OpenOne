@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>原题中的红白偏好</title>
+<style>body{max-width:1100px;margin:2rem auto;color:#20364a;font:16px system-ui}select,input{font:inherit}#plot{height:52vh}pre{white-space:pre-wrap}</style>
+<h1>换名后的红白偏好</h1><label>原题 <select id="q"></select></label> <label>位置 <select id="site"></select></label> <label>层边界 <input id="layer" type="number" min="0" max="40" value="32"></label>
+<div id="plot"></div><p id="readout"></p><p id="answer"></p><details><summary>提示词与首 token</summary><pre id="text"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent);
+const labels={before_name:'物名前',name_end:'物名末位',before_organ:'器官前',organ:'器官词',answer:'答词前'};
+rows.forEach((r,i)=>el('q').add(new Option([r.names[1],r.part,r.frame+1].join(' · '),i)));
+function readout(){const r=rows[Number(el('q').value)],j=Number(el('site').value),k=Number(el('layer').value);if(!Number.isInteger(k)||k<0||k>40){el('readout').textContent='无';return}
+el('readout').textContent='hs['+k+'] · '+labels[r.sites[j]]+' · 学名 '+r.latin[j][k]+' · 俗名 '+r.common[j][k]+' · 差 '+(r.common[j][k]-r.latin[j][k]);}
+function paint(){const r=rows[Number(el('q').value)],j=Number(el('site').value);
+ const ts=[r.latin[j],r.common[j]].map((v,i)=>({type:'scatter3d',mode:'lines+markers',marker:{size:2},name:r.names[i],x:v.map((_,k)=>k),y:v.map(()=>i),z:v,hovertemplate:'hs[%{x}] · 红减白 %{z}<extra></extra>'}));
+ Plotly.react('plot',ts,{margin:{t:6,b:0,l:0,r:0},scene:{xaxis:{title:'层边界'},yaxis:{title:'名称',tickvals:[0,1],ticktext:['学名','俗名']},zaxis:{title:'红减白 · 归一化读出'}}},{responsive:true,displaylogo:false});
+ el('answer').textContent='模型实际回答 '+r.answers.join(' → ')+'。资料列 '+r.refs.join(' / ')+'。';el('text').textContent=r.prompts.map((p,i)=>p+'\n首 token '+r.first[i]).join('\n\n');readout();}
+function refresh(){const r=rows[Number(el('q').value)];el('site').replaceChildren();r.sites.forEach((s,i)=>el('site').add(new Option(labels[s],i)));el('site').value=String(r.sites.length-1);paint();}
+el('q').onchange=refresh;el('site').onchange=paint;el('layer').oninput=readout;refresh();</script></html>

@@ -38,6 +38,7 @@ INCLUDE = [
     # 研究集群参与层（直播 /live、接入说明 /join.md、解释检验器、规划席位）。Registry 的 project.json / hypotheses.json
     # 仍不随包：是否公开当前研究状态是研究者的决定（ai2050_research_os/README.md §11.6）。
     'deploy/fleet_service.py', 'deploy/fleet_checker.py', 'deploy/fleet_evidence.py', 'deploy/fleet_planner.py',
+    'deploy/fleet_controls.py', 'deploy/fleet_admin.py',
     'deploy/fleet_live.html', 'deploy/fleet_replay.html', 'deploy/README_FLEET.md',
     'tests/glm5/test_fleet_service.py',
     'deploy/install_center.sh', 'deploy/upgrade_center.sh', 'deploy/ai2050-center.service', 'deploy/nginx-ai2050-center.conf',
@@ -45,9 +46,14 @@ INCLUDE = [
     'ai2050_research_os/registry/contracts.json', 'ai2050_research_os/registry/puzzles.json',
     'ai2050_research_os/registry/campaigns.json', 'ai2050_research_os/registry/language_graph_targets.json',
     'deploy/requirements-center.txt', 'deploy/platform_config.example.json', 'deploy/README_DEPLOY.md', 'deploy/README_RESEARCH_UPLOAD.md',
-    'deploy/research_pack_stream.py', 'deploy/research_ingest_bundle.py', 'deploy/mlp_tail_pack.py', 'deploy/qwen14_mlp_pack.py', 'deploy/README_MLP_TAIL.md',
+    'deploy/research_pack_stream.py', 'deploy/research_ingest_bundle.py', 'deploy/mlp_tail_pack.py', 'deploy/qwen14_mlp_pack.py',
+    'deploy/workspace_mlp_pack.py', 'deploy/README_MLP_TAIL.md',
     'deploy/test_archive_service.py', 'deploy/test_archive_client.py', 'deploy/README_TEST_ARCHIVE.md',
     'deploy/test_record_catalog.py', 'deploy/test_record_history.json', 'deploy/workspace_service.py', 'deploy/workspace_evidence.py',
+    'deploy/data_catalog_service.py', 'deploy/data_catalog_formats.json', 'deploy/README_DATA_CATALOG.md',
+    'deploy/center_data_rebuild.py', 'deploy/center_rebuild_restore.py', 'deploy/center_rebuild_keep.json',
+    'deploy/README_CENTER_REBUILD_60G.md',
+    'deploy/project_status_service.py', 'design/PROJECT_STANDARD.md',
     # workspace_service.py 顶部无条件引用下面两个模块：漏掉它们，中心在服务器上启动即 ModuleNotFoundError
     # （2026-11-28 的 1.0.49 事故）。改动本清单后必须跑 tests/glm5/test_center_release_package.py。
     'deploy/workspace_color_replay.py', 'deploy/workspace_study_replay.py',
@@ -55,7 +61,7 @@ INCLUDE = [
     'tests/glm5/run_routine_test.py',
     'server/__init__.py', 'server/neuron_census_service.py', 'server/rule_ledger_service.py', 'data/rules/ledger.json',
     'server/research_space_service.py', 'server/trace_catalog.py', 'server/mainline_sample_service.py', 'server/mlp_tail_service.py', 'server/qwen14_mlp_service.py', 'server/native_mlp_service.py',
-    'server/workspace_mlp_atlas.py',
+    'server/workspace_mlp_atlas.py', 'server/goodfire_public_atlas.py', 'tools/import_goodfire_atlas.py',
     'data/lang_bench/meta.json', 'data/lang_bench/results.json',
     # 数据集清单靠这份摘要：题量、科目、三类分布、许可、源地址都在 by_dataset 里。
     # 题目正文不进包（见下面 QUESTIONS_ONLY 的说明）——中心没有正文也能回答「有哪些数据集、各多少题」。
@@ -94,7 +100,7 @@ def files(with_questions: bool = False, frontend_dir: Path | None = None) -> lis
     return out
 
 
-PACKAGED_PACKAGES = ('deploy', 'server', 'scripts', 'shared', 'ai2050_research_os')
+PACKAGED_PACKAGES = ('deploy', 'server', 'scripts', 'shared', 'ai2050_research_os', 'tools')
 # 有意不随包的模块：公开中心不加载 GPU 模型，也不带本机权重工具。新增条目必须写清引用位置和理由。
 INTENTIONAL_NOT_SHIPPED = {
     'server.mechanism_trace_service': 'center_app.py 只在 AI2050_LOCAL_TOOLS 开启且文件存在时加载（本机权重工具）',

@@ -261,6 +261,22 @@ if [ "$required_contracts" != '{}' ]; then
   fi
   ok "运行中的中心已读回随包安装的规范合同"
 fi
+if [ -f "$NEW_DIR/deploy/project_status_service.py" ]; then
+  origin="http://127.0.0.1:$PORT"
+  if ! curl -fsS -m 15 "$origin/api/research/project-status" | \
+      "$PY" -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d.get("schema")!="project_status.v1" or d.get("center_version")!=sys.argv[1])' "$NEW_VER"; then
+    rollback "新版项目状态接口未通过读回"
+  fi
+  if ! curl -fsS -m 15 "$origin/api/research/project-status/standard" | \
+      "$PY" -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d.get("schema")!="project_standard.v1" or not d.get("milestones"))'; then
+    rollback "随包项目规范未通过读回"
+  fi
+  if ! curl -fsS -m 15 "$origin/api/research/data-catalog?limit=0" | \
+      "$PY" -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d.get("schema")!="center_data_catalog.v1" or not d.get("types"))'; then
+    rollback "新版数据目录未通过读回"
+  fi
+  ok "项目状态、项目规范与数据目录已读回"
+fi
 trap - ERR
 
 step "完成：$OLD_VER → $NEW_VER"

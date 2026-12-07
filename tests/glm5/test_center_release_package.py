@@ -143,6 +143,7 @@ class CenterReleasePackageTest(unittest.TestCase):
         env = {
             'AI2050_DIST_DIR': str(STAGING / '_data'),
             'AI2050_SNAPSHOT_DISABLE': '1',          # 快照后台线程与本次无关
+            'AI2050_GOODFIRE_DATA_DIR': str(STAGING / '_goodfire'),
         }
         cleared = ('AI2050_PLATFORM_CONFIG', 'AI2050_LOCAL_TOOLS', 'AI2050_DIST_ADMIN_TOKEN', 'AI2050_NATIVE_DIR',
                    'AI2050_FLEET_DB', 'AI2050_FLEET_DIST_DB', 'AI2050_FLEET_EXTERNAL_PARTICIPATION',
@@ -165,6 +166,10 @@ class CenterReleasePackageTest(unittest.TestCase):
                 health = client.get('/api/health')
                 self.assertEqual(health.status_code, 200, health.text)
                 self.assertEqual(health.json().get('version'), want, health.text)
+                goodfire = client.get('/api/goodfire-atlas/status')
+                self.assertEqual(goodfire.status_code, 200, goodfire.text)
+                self.assertEqual(goodfire.json()['schema'], 'goodfire_public_atlas.v1')
+                self.assertIs(goodfire.json()['available'], False)
                 for path in ('/live', '/join.md', '/api/fleet/state', '/api/fleet/events', '/api/platform/config',
                              '/api/research/workspace/catalog'):     # 1.0.49 事故模块的读接口：空数据目录也要能答
                     got = client.get(path)

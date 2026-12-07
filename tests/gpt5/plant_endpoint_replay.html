@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>花果原题 · 真实选色</title>
+<style>body{max-width:1120px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.35rem}#plot{height:55vh}output{white-space:pre-line}</style>
+<h1>同株两种表达的实际选色</h1><label>变化 <select id="axis"><option value="name">只换物名</option><option value="frame">只换句式</option></select></label>
+<label>回答 <select id="filter"><option value="all">全部</option><option value="same">花果均相同</option><option value="changed">有变化</option></select></label>
+<label>原题 <select id="pair"></select></label><label>读数 <select id="part"><option value="delta">果减花</option><option value="flower">花</option><option value="fruit">果</option></select></label>
+<div id="plot"></div><output id="info"></output><script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+function fill(){const list=el('pair');list.replaceChildren();d.edges.forEach((r,i)=>{if(r.axis!==el('axis').value)return;
+ if(el('filter').value==='same'&&!r.unchanged||el('filter').value==='changed'&&r.unchanged)return;
+ list.add(new Option(r.genus+' · '+r.ids[0][0].split('/').slice(1,3).join('/')+' → '+r.ids[1][0].split('/').slice(1,3).join('/'),i));});draw()}
+function draw(){if(!el('pair').options.length){Plotly.purge('plot');el('info').textContent='无';return}
+ const r=d.edges[Number(el('pair').value)],m=el('part').value,vs=m==='delta'?r.native:r.centre_scores.map(s=>s[m==='flower'?0:1]);
+ const tr=vs.map((z,i)=>({type:'scatter3d',mode:'lines+markers',name:r.ids[i][0].split('/').slice(1,3).join('/'),x:d.colors.map((_,k)=>k),y:z.map(()=>i),z,customdata:d.colors,hovertemplate:'%{customdata} · %{z:.5f}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',tr,{uirevision:'native',margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{title:'色词',tickvals:d.colors.map((_,i)=>i),ticktext:d.colors},yaxis:{tickvals:[0,1],ticktext:tr.map(t=>t.name)},zaxis:{title:'中心化 logit',range:[-d.limit,d.limit]}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.ids.map((ids,i)=>ids.join(' / ')+'　花答 '+JSON.stringify(r.outputs[i][0])+'，果答 '+JSON.stringify(r.outputs[i][1])).join('\n')+'\n资料　花 '+r.refs[0].join('/')+'，果 '+r.refs[1].join('/')+'　｜　果减花分数的平均绝对差 '+r.delta_mae.toFixed(4);}
+el('axis').onchange=el('filter').onchange=fill;el('pair').onchange=el('part').onchange=draw;fill();
+</script></html>

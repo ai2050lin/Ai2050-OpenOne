@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38 · 八个单元对换序的响应</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit}#plot{height:57vh}pre{white-space:pre-wrap}</style>
+<h1>B38 · 八个单元对换序的响应</h1><label>物体与句式 <select id="q"></select></label>
+<div id="plot"></div><p id="info"></p><details><summary>原题和逐单元数据</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent);
+rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 句式 '+(r.frame+1),i)));
+function draw(){
+ const r=rows[Number(el('q').value)];
+ Plotly.react('plot',[{type:'scatter3d',mode:'markers+text',x:r.gate_term,y:r.up_term,z:r.per_unit,text:r.units.map(u=>'U'+u),
+ textposition:'top center',customdata:r.rounding,hovertemplate:'%{text}<br>G 项 %{x}<br>U 项 %{y}<br>实际写入差 %{z}<br>舍入余量 %{customdata}<extra></extra>'}],
+ {scene:{xaxis:{title:'G 项'},yaxis:{title:'U 项'},zaxis:{title:'对坐标 629 的实际写入差'}},margin:{l:0,r:0,t:15,b:0}},{responsive:true,displaylogo:false});
+ el('info').textContent='白减灰分差变化：实测 '+r.actual_margin_change.toFixed(3)+'，八单元预测 '+r.margin_prediction.toFixed(3)+'。坐标 629 的写入差：全层 '+r.native_full_write.toFixed(3)+'，八单元 '+r.eight_write.toFixed(3)+'。';
+ el('prompts').textContent=r.prompts.join('\n\n')+'\n\n'+JSON.stringify({units:r.units,G:r.gate_term,U:r.up_term,rounding:r.rounding,write:r.per_unit},null,2);
+}
+el('q').onchange=draw;draw();</script></html>

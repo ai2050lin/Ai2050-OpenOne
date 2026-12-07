@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同株换名 · 果色分差</title>
+<style>body{max-width:1120px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.35rem}#plot{height:55vh}output{white-space:pre-line}</style>
+<h1>同株换名后的果色分差</h1>
+<label>属组 <select id="cohort"><option value="fit">第一组</option><option value="held">第二组</option></select></label>
+<label>原题 <select id="pair"></select></label>
+<label>层 <select id="block"><option>B24</option><option>B31</option></select></label>
+<div id="plot"></div><output id="info"></output>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id), d=JSON.parse(el('data').textContent);
+const sites=['before_name','name','fruit','answer'], labels=['物名前','物名末位','果词','答词前','最终首步'];
+function fill(){el('pair').replaceChildren();d.rows.forEach((r,i)=>{if(r.cohort===el('cohort').value)el('pair').add(new Option(r.taxon+' · 句式 '+(r.frame+1),i))});draw()}
+function draw(){const r=d.rows[Number(el('pair').value)],b=el('block').value;
+ const keys=sites.map(s=>b+'/'+s).concat('native');
+ const traces=[r.alias,r.taxon].map((name,i)=>({type:'scatter3d',mode:'lines+markers',name,x:[0,1,2,3,4],y:[i,i,i,i,i],z:keys.map(k=>r.readouts[k]?.[i]??null),connectgaps:false,customdata:sites.concat('native').map((s,j)=>[labels[j],r.positions[i][s]??null,r.token_ids[i][s]??null]),hovertemplate:'%{customdata[0]} · token 位置 %{customdata[1]} · ID %{customdata[2]}<br>资料内外分差 %{z:.5f}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',traces,{uirevision:'fixed',margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{tickvals:[0,1,2,3,4],ticktext:labels},yaxis:{tickvals:[0,1],ticktext:['俗名','学名']},zaxis:{title:'资料内最高分 − 资料外最高分',range:[-d.limit,d.limit]}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.ids.map((id,i)=>id+'　实际答 '+r.answers[i]).join('\n')+'\n资料列色　'+r.references.join(' / ')+(r.missing.length?'\n果词位置　无（本组未采集该 token）。':'');}
+el('cohort').onchange=fill;el('pair').onchange=el('block').onchange=draw;fill();
+</script></html>

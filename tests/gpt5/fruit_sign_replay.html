@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>果色分差的四格复算</title>
+<style>body{max-width:1120px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.35rem}#plot{height:55vh}output{white-space:pre-line}</style>
+<h1>哪些晚层更新改变了果色读数</h1><label>属组 <select id="cohort"><option value="fit">第一组</option><option value="held">第二组</option></select></label>
+<label>原题 <select id="pair"></select></label><label>名称 <select id="arm"><option value="0">俗名</option><option value="1">学名</option></select></label>
+<div id="plot"></div><output id="info"></output>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),labels=['更新前','只换投影','只换归一化分母','更新后'];
+function fill(){const sel=el('pair');sel.replaceChildren();d.rows.forEach((r,i)=>{if(r.cohort===el('cohort').value)sel.add(new Option(r.taxon+' · 句式 '+(r.frame+1),i))});draw()}
+function draw(){const r=d.rows[Number(el('pair').value)],a=Number(el('arm').value),events=r.arms[a];
+ const traces=labels.map((name,i)=>({type:'scatter3d',mode:'lines+markers',name,x:events.map(e=>e.block),y:events.map(()=>i),z:events.map(e=>e.margin[i]),
+   customdata:events.map(e=>[e.colour[i],e.top_token[i]]),hovertemplate:'B%{x} · 分差 %{z:.5f}<br>首选色组 %{customdata[0]} · 首选候选 token %{customdata[1]}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',traces,{uirevision:'signs',margin:{t:0,b:0,l:0,r:0},scene:{xaxis:{title:'完成更新的块'},yaxis:{tickvals:[0,1,2,3],ticktext:labels},zaxis:{title:'资料内外最高色组分差',range:[-d.limit,d.limit]}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.ids[a]+'　答词前 token 位置 '+r.position[a]+'，ID '+r.token[a]+'\n实际答 '+r.answers[a]+'　资料列色 '+r.references.join(' / ');}
+el('cohort').onchange=fill;el('arm').onchange=el('pair').onchange=draw;fill();
+</script></html>

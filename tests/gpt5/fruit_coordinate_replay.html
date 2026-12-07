@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>果色更新的残差坐标</title>
+<style>body{max-width:1120px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.35rem}#plot{height:55vh}output{white-space:pre-line}</style>
+<h1>残差坐标能还原多少果色更新</h1>
+<label>原题 <select id="q"></select></label><label>层 <select id="b"><option>B34</option><option>B37</option><option>B38</option></select></label>
+<label>坐标数 <select id="k"><option>32</option><option>128</option></select></label>
+<div id="plot"></div><output id="info"></output><details><summary>残差坐标编号</summary><p id="coord"></p></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),types=['before','subset','after'],labels=['更新前','仅使用选中坐标的更新','完整原场'];
+d.rows.forEach((r,i)=>el('q').add(new Option(r.display+' · 句式 '+(r.frame+1),i)));
+function draw(){const r=d.rows[Number(el('q').value)],key=el('b').value+'/'+el('k').value,v=r.blocks[key],x=d.colors.map((_,j)=>j);
+ const traces=types.map((t,i)=>({type:'scatter3d',mode:'lines+markers',name:labels[i],x,y:x.map(()=>i),z:v[t],customdata:d.colors,hovertemplate:'%{customdata} · %{z:.5f}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',traces,{uirevision:'coords',margin:{t:0,r:0,l:0,b:0},scene:{xaxis:{tickvals:x,ticktext:d.colors},yaxis:{tickvals:[0,1,2],ticktext:labels},zaxis:{title:'中心化色组分数',range:[-d.limit,d.limit]}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.id+'　答词前 token 位置 '+r.position+'，ID '+r.token+'\n逐色平均绝对误差 '+v.mae.toFixed(4)+'　匹配随机组中位误差 '+v.matched_median.toFixed(4);el('coord').textContent=d.coordinates[key].join('，');}
+el('q').onchange=el('b').onchange=el('k').onchange=draw;draw();
+</script></html>

@@ -236,7 +236,11 @@ class Planner:
             if t['kind'] == 'redteam' and not contract.get('target_claim'):
                 A.log(f'丢弃缺少 target_claim 的红队任务：{t["title"]}')
                 continue
-            out.append({'kind': t['kind'], 'title': t['title'][:200], 'spec': t.get('spec') or {}, 'contract': contract})
+            card = {'kind': t['kind'], 'title': t['title'][:200], 'spec': t.get('spec') or {}, 'contract': contract}
+            for key in ('phase', 'depends_on'):
+                if key in t:
+                    card[key] = t[key]
+            out.append(card)
         return out
 
     def submit(self, tasks: List[Dict[str, Any]], open_titles: set) -> int:

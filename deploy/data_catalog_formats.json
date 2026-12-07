@@ -1,0 +1,202 @@
+{
+  "types": {
+    "workspace": {"title":"模型与工作台归档","access":"public","formats":["workspace_catalog.v1","workspace_observation.v1","workspace_observation_block.v1"],"links":["/api/research/workspace/catalog"]},
+    "goodfire_mlp": {"title":"Goodfire MLP 原生档案","access":"public","formats":["workspace_mlp_atlas.v1","workspace_mlp_layer.v1","workspace_mlp_unit.v1","workspace_mlp_field.v1","workspace_mlp_display_manifest.v1","native_mlp_manifest.v1","qwen14_mlp_manifest.v1","qwen14_mlp_manifest.v2"],"links":["/api/research/workspace/models/{snapshot}/mlp-atlas","/api/research/native-mlp?model=qwen14","/api/research/qwen14-mlp"]},
+    "goodfire_records": {"title":"Goodfire 测试记录","access":"public","formats":["research_test_records.v1"],"links":["/api/research/workspace/resources/goodfire-records"]},
+    "research": {"title":"研究产物与图谱","access":"public","formats":["research_library.v1","research_graph.v1","research_catalog.v1","research_space_index.v1"],"links":["/api/research-library/overview","/api/research-library/artifacts","/api/research-library/graph","/api/research-library/catalog","/api/traces/research-space?object_limit=1"]},
+    "distributed": {"title":"分布式模板与结果","access":"public","formats":["dist_protocol.v3"],"links":["/api/distributed/summary","/api/templates","/api/results"]},
+    "census": {"title":"神经元普查与选择性","access":"public","formats":["neurons_index.v1","neurons.v1","mlp_census.v1","census_job.v1"],"links":["/api/neurons/index","/api/census/jobs"]},
+    "language": {"title":"语言结构与图谱","access":"public","formats":["lang_map.v1","lang_tree_status.v1"],"links":["/api/lang/map","/api/lang/tree","/api/lang/item/{item_id}"]},
+    "benchmark": {"title":"基准题库索引","access":"public","formats":["lang_atlas_datasets.v2"],"links":["/api/lang/atlas/datasets","/api/lang/bench/overview"]},
+    "datapacks": {"title":"客户端主包与附加包","access":"public","formats":["datapack.v1","datapack_extra.v1","datapack_extra_stream.v1"],"links":["/api/platform/config","/api/platform/datapack","/api/platform/datapack/extra/{extra_id}"]},
+    "test_archive": {"title":"私有实验归档","access":"admin","formats":["research_test_archive_api.v1"],"links":["/api/test-archive/capabilities","/api/test-archive/runs","/api/test-archive/history"]},
+    "admin_storage": {"title":"管理库存与上传记录","access":"admin","formats":["data_admin.v1"],"links":["/api/admin/data/overview","/api/admin/data/uploads"]}
+  },
+  "formats": {
+    "project_standard.v1": {
+      "title":"项目目标与阶段验收", "encoding":"JSON", "reference":"design/PROJECT_STANDARD.md",
+      "fields":{"revision":"规范修订号","question":"总研究问题","outcome":"可验收的产物","scope":"语言维度","primary_models":"主要研究模型","milestones":"阶段和验收条件"},
+      "rules":["阶段定义不等于阶段已完成。每个实验的冻结判据仍由其工作包确定。"]
+    },
+    "project_status.v1": {
+      "title":"项目进度与服务状态", "encoding":"JSON", "reference":"design/PROJECT_STANDARD.md",
+      "fields":{"checked_at":"这次状态查询的时间","center_version":"中心程序版本","standard_revision":"配套规范修订","sources":"mainline、execution、nodes、evidence、rules、goodfire、packs、language，每个来源带 state、source 和 value"},
+      "rules":["各来源独立状态。缺失来源无数值；真正的零保留。", "工作量计数、库存计数与机制证据独立。", "来源快照日期与本次服务查询时间分开。"]
+    },
+    "project_execution.v1": {
+      "title":"关联研究工作单元的授权状态", "encoding":"JSON", "reference":"design/PROJECT_STANDARD.md",
+      "fields":{"scope":"linked_work_units","total":"已登记工作单元","queued":"待领取","running":"有效租约","completed":"执行完成","failed":"执行失败","uploaded":"有结果回执","awaiting_audit":"已有结果且未审计","runnable_contracts":"可运行协议数","invalid_runnable_contracts":"无法核对来源的可运行协议数"},
+      "rules":["沿用管理员权限。只返回聚合计数，不进入公共缓存。执行结果不自动升级科学证据。"]
+    },
+    "center_data_catalog.v1": {
+      "title":"中心数据目录", "encoding":"application/json, UTF-8", "reference":"deploy/README_DATA_CATALOG.md",
+      "fields":{"observed_at":"ISO 8601 UTC 时间","scope":"public","types":"数据分区。type、title、access、links、format_ids、state、counts、items；公开成功分区带 has_more_items","formats_url":"格式注册表入口"},
+      "rules":["counts 仅在相同分区和口径下比较；null 表示未知或受限。","items 是限量预览，完整列表使用 links 的原接口。","数据格式与发布、审计和科学证据状态分别记录。"]
+    },
+    "workspace_catalog.v1": {
+      "title":"工作台公开目录", "encoding":"JSON", "reference":"deploy/workspace_service.py",
+      "fields":{"models":"模型快照、模型名、结构维度与 capabilities","archives":"公开归档的 id、snapshot、run 和 revision","resources":"资源 id、kind、visibility","revision":"公开目录内容版本"},
+      "rules":["模型身份使用完整 model_snapshot。结构模型可读不表示服务器有模型权重或完整激活。","workspace_publication.v1 是登记档，撤回项通过源注册表过滤。"]
+    },
+    "workspace_observation.v1": {
+      "title":"工作台实测归档", "encoding":"JSON；原场由对应归档引用", "reference":"deploy/workspace_service.py",
+      "fields":{"id":"归档 ID","snapshot":"完整模型快照","run":"源运行","coverage":"已发布范围","revision":"归档版本","block":"workspace_observation_block.v1 回应中的原生块索引"},
+      "rules":["归档详情和块读出使用同一版本。native_observation_archive.v1 或 mechanism_trace.v1 按实际来源保留。","样本、层和读出未覆盖时返回缺测，样本归档不推出全层普查。"]
+    },
+    "workspace_observation_block.v1": {
+      "title":"工作台观察的单块读数", "encoding":"JSON", "reference":"deploy/workspace_service.py",
+      "fields":{"kind":"real","id":"归档 ID","snapshot":"模型快照","run":"运行 ID","row":"归档读出键","block":"零基模型块","position":"token 位置","tokenId":"原 tokenizer 的 token ID","fields":"该读出实际拥有的测量量"},
+      "rules":["fields 的集合由归档和读出共同决定。缺少某块或读出时返回 404。"]
+    },
+    "workspace_mlp_atlas.v1": {
+      "title":"Goodfire 3D 读取协议", "encoding":"JSON", "reference":"server/workspace_mlp_atlas.py",
+      "fields":{"snapshot":"完整模型快照 SHA-256","runs":"run、revision、blocks、width；较新中心附 package_format，精简包附 source_revision","workspace_mlp_layer.v1":"用 run、revision、block、metric 读取 width 个数值；metric 为 mean、std、min、max","workspace_mlp_unit.v1":"单元 identity、source_run、G/V/A 四项统计、候选语境、留出两端响应和符号区比例","workspace_mlp_field.v1":"指定 sample 下全部 width 个单元的 A 激活，附 document、position、token_id"},
+      "rules":["block、unit、sample 从零开始。界面第 N 层对应 B(N−1)。","请求必须绑定同一运行与清单版本；过期版本返回 409，非法坐标返回 422。","档案统计与因果证据分别记录。"]
+    },
+    "workspace_mlp_layer.v1": {
+      "title":"Goodfire 整块单元统计", "encoding":"JSON", "reference":"server/workspace_mlp_atlas.py",
+      "fields":{"snapshot":"模型快照","block":"零基块","run":"运行","revision":"清单哈希","width":"原生单元数","metric":"mean、std、min 或 max","values":"按原生单元索引的有限数值数组"},
+      "rules":["values 长度等于 width。该值是归档语料统计，在同一运行和层下使用。"]
+    },
+    "workspace_mlp_unit.v1": {
+      "title":"Goodfire 单元报告", "encoding":"JSON", "reference":"server/workspace_mlp_atlas.py",
+      "fields":{"snapshot":"模型快照","block":"零基块","run":"归档运行","revision":"清单哈希","width":"原生单元数","unit":"零基单元","source_run":"计算此 profile 的源运行","stats":"A/G/V 各自的 mean、std、min、max","candidate":"候选语境、命中检查及语义确认状态","poles":"留出集两端的 pole、sample、document、position、token_id、value、text","document_count":"原始文档数","readouts_per_document":"每篇文档的固定读出数","sign_regime_fractions":"单元符号区统计"},
+      "rules":["每个极端样本都核对留出划分。用同一 run、revision 和 pole.sample 查询其整层 A。"]
+    },
+    "workspace_mlp_field.v1": {
+      "title":"Goodfire 固定位置整块激活", "encoding":"JSON", "reference":"server/workspace_mlp_atlas.py",
+      "fields":{"snapshot":"模型快照","block":"零基块","run":"运行","revision":"清单哈希","width":"原生单元数","sample":"展开后的固定位置索引","document":"文档 ID","position":"原 token 位置","token_id":"原 tokenizer ID","values":"该位置的原生宽度 A 激活"},
+      "rules":["按文档与槽位解码 sample，值由原 BF16 位型无损读取。values 长度等于 width。"]
+    },
+    "workspace_mlp_display_manifest.v1": {
+      "title":"Goodfire 3D 精简档案清单", "encoding":"tar.gz + 外层 SHA-256；manifest.json 使用 UTF-8", "reference":"deploy/workspace_mlp_pack.py",
+      "fields":{"schema":"workspace_mlp_display_manifest.v1","kind":"real","run_id":"既有完整科研档案的运行 ID","model_snapshot":"原模型快照 SHA-256","source_revision":"原完整清单文件的 SHA-256","blocks":"有序无重复的零基块索引","width":"每块原生 MLP 宽度，当前 Qwen3-14B 为 17408","files":"path、bytes、sha256；每项是包内普通文件"},
+      "members":{"documents.json":"文档、划分、分词 ID 及固定读出位置","tokenizer.json":"原 tokenizer","QWEN-LICENSE.txt":"许可","WEIGHT-NOTICE.txt":"来源说明","B{block}-A.npy":"[document, readout, unit]，<u2 存 BF16 位型","B{block}-profile.json":"G/V/A 逐单元统计、留出极端样本编号、符号区比例","B{block}-cues.json":"按 unit 升序排列的候选语境"},
+      "rules":["manifest.json 是首个普通成员；每个清单条目均验证长度和 SHA-256。","run_id 决定允许的块范围。文件集合须与 blocks 精确一致；禁止额外成员、链接和 source_run。","A = SiLU(G) × V。sample = document_index × readouts_per_document + readout_slot。"],
+      "json_schema": {
+        "$schema":"https://json-schema.org/draft/2020-12/schema",
+        "type":"object",
+        "required":["schema","kind","run_id","model_snapshot","source_revision","blocks","width","files"],
+        "properties":{
+          "schema":{"const":"workspace_mlp_display_manifest.v1"}, "kind":{"const":"real"}, "width":{"const":17408},
+          "model_snapshot":{"const":"1e970d119494affd09689ec3dd25aa30587dfcbb16d873b40fb917016fe2a2ce"},
+          "source_revision":{"$ref":"#/$defs/sha256"},
+          "run_id":{"enum":["QWEN14-GOODFIRE-B18-B28-20261113-v2","QWEN14-GOODFIRE-B28-B39-20261113-v2"]},
+          "blocks":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"integer","minimum":18,"maximum":39}},
+          "files":{"type":"array","minItems":7,"items":{"type":"object","required":["path","bytes","sha256"],
+            "properties":{"path":{"type":"string","pattern":"^(documents\\.json|tokenizer\\.json|QWEN-LICENSE\\.txt|WEIGHT-NOTICE\\.txt|B[0-9]+-(A\\.npy|profile\\.json|cues\\.json))$"},
+              "bytes":{"type":"integer","minimum":1,"maximum":4294967296},"sha256":{"$ref":"#/$defs/sha256"}},
+            "not":{"required":["source_run"]}}}
+        },
+        "allOf":[{"if":{"properties":{"run_id":{"const":"QWEN14-GOODFIRE-B18-B28-20261113-v2"}}},
+          "then":{"properties":{"blocks":{"items":{"maximum":28}}}},"else":{"properties":{"blocks":{"items":{"minimum":28}}}}}],
+        "$defs":{"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64}}
+      }
+    },
+    "native_mlp_manifest.v1": {
+      "title":"Goodfire 中段完整科研档案", "encoding":"tar.gz；JSON、NPY、NPZ", "reference":"deploy/native_mlp_pack.py",
+      "fields":{"run_id":"4B 或 14B 中段运行","state":"complete","kind":"real","model_snapshot":"完整模型快照","blocks":"B18–B28","width":"原生中间空间宽度","hidden_size":"残差空间宽度","files":"path、bytes、sha256"},
+      "rules":["整包自包含。必需成员含 G/V/A、输入、W-gate/W-up/W-down、profile/cues/readout、regimes/prediction、相邻块预测、运行报告和检验产物。","按模型匹配宽度和隐藏维度。完整清单和校验以导入器为准。"]
+    },
+    "qwen14_mlp_manifest.v1": {
+      "title":"Qwen3-14B B28–B35 基础科研档案", "encoding":"tar.gz；JSON、NPY、NPZ", "reference":"deploy/qwen14_mlp_pack.py",
+      "fields":{"run_id":"QWEN14-MLP-B28-B35-20261109-v1","state":"complete","kind":"real","model_snapshot":"14B 完整快照","blocks":"B28–B35","width":"17408","files":"path、bytes、sha256"},
+      "rules":["含逐块 G/V/A、输入、权重行列、profile/cues/prediction/readout、documents、tokenizer、报告、许可及 prefix-extrema。"]
+    },
+    "qwen14_mlp_manifest.v2": {
+      "title":"Qwen3-14B B28–B39 扩展科研档案", "encoding":"tar.gz；JSON、NPY、NPZ", "reference":"deploy/qwen14_mlp_pack.py",
+      "fields":{"run_id":"QWEN14-GOODFIRE-B28-B39-20261113-v2","state":"complete","kind":"real","model_snapshot":"14B 完整快照","blocks":"B28–B39","width":"17408","files":"path、bytes、sha256；可选 source_run 与 source_path 指向唯一支持的 v1 基础档案"},
+      "rules":["扩展档案增加符号区、标准化预测、能力与自然材料的干预结果。","引用的基础文件在导入时验证长度与 SHA-256 后硬链接复用。该依赖只适用于完整扩展档案。"]
+    },
+    "research_test_records.v1": {
+      "title":"Goodfire 测试记录目录", "encoding":"JSON", "reference":"deploy/test_record_catalog.py",
+      "fields":{"groups":"记录组及展示名称","records":"包含 id、phase、title、status、model、objective、principle、result、counter、runs；可附证据链接及 publication 字段"},
+      "rules":["补充注解依据 id 和 phase_sha256 同时匹配。记录存在说明可回查该条说明；整层数据是否可读另查 Goodfire 档案目录。"]
+    },
+    "research_library.v1": {
+      "title":"研究库摘要与产物索引", "encoding":"JSON", "reference":"deploy/research_library.py",
+      "fields":{"artifacts":"当前公开产物数","graph_revisions":"feature 和 edge 修订数","models":"按模型分组的产物数","recent":"最近产物索引，含 sha、model、kind、created、bytes","sync":"同步状态"},
+      "rules":["按 sha 回查已发布产物体。特征和边修订数与唯一对象数分别报告。"]
+    },
+    "research_graph.v1": {
+      "title":"研究图谱声明", "encoding":"JSON", "reference":"deploy/research_library.py",
+      "fields":{"kind":"real","model_snapshot":"完整快照 SHA-256","feature_cards":"id、layer、boundary、index、method、run_id、evidence、counterexamples","graph_edges":"显式端点、关系和证据"},
+      "rules":["index.space 区分 residual、mlp、attention、dictionary、parameter。证据引用真实归档，反例和适用边界可回查。"]
+    },
+    "research_catalog.v1": {
+      "title":"研究登记目录", "encoding":"JSON", "reference":"shared/dist_protocol/research_registry.py",
+      "fields":{"datasets":"已登记数据集身份和版本信息","claims":"已登记研究命题","aliases":"名称别名","versions":"版本记录计数","reviews":"复审记录"},
+      "rules":["登记目录和基准数据集索引独立。评审记录与研究事实分开。"]
+    },
+    "research_space_index.v1": {
+      "title":"3D 研究空间索引", "encoding":"JSON", "reference":"server/research_space_service.py",
+      "fields":{"studies":"run_id、study_key、model_snapshot、stages 与观察定位","objects":"id、type、model_snapshot、sha、body","artifacts":"公开产物索引","models":"结构索引","counts":"研究、对象或产物各自的计数","objects_page":"对象分页","mainline_revision":"主线修订"},
+      "rules":["可按对象、模型、运行、数据集过滤；同一原生身份按公开修订解析。对象数不是机制数。"]
+    },
+    "dist_protocol.v3": {
+      "title":"分布式模板与分片协议", "encoding":"JSON、NPZ、shard 上传包", "reference":"design/platform_spec_v1.md",
+      "fields":{"template_grammar.v1":"句式、填充、因子、切分、读出及预注册","summary.json":"协议、设计、分片身份、模型、计数、层及真实或夹具状态","suffstats.npz":"suffstats.v1/v2 的充分统计与层网格","behavior.json":"冻结行为门及分格结果","canary.json":"金丝雀读出及阈值结果"},
+      "rules":["分片、合并、审计和独立复算为独立状态。冻结 design_sha 与模型快照必须一致；上传结果数不等于合格分片数。"]
+    },
+    "mlp_census.v1": {
+      "title":"自然语料 MLP 流式普查", "encoding":"JSON 清单、按层统计数组", "reference":"shared/dist_protocol/census.py",
+      "fields":{"model_key":"模型索引","corpus_fp":"语料指纹","n_tokens_counted":"计入 token 数","n_layers":"层数","d_ff":"单元数","k":"正负极值保留数","layers":"每层直方计数、矩、极值和 token 地址"},
+      "rules":["A 的计数、和及二阶矩可加性合并。保留符号区和样本定位。普查统计与 Goodfire 留出语境档案分开。"]
+    },
+    "neurons_index.v1": {
+      "title":"神经元数据索引", "encoding":"JSON", "reference":"server/neuron_census_service.py",
+      "fields":{"census":"已索引的模型、普查运行、token 数、层与单元规模","selectivity":"模板选择性报告的模型、模板、因子、高低水平与判据"},
+      "rules":["两项分别计数。可用的原始样本和因果效应需要对应的归档接口。"]
+    },
+    "neurons.v1": {
+      "title":"模板选择性研究报告", "encoding":"JSON", "reference":"server/neuron_census_service.py",
+      "fields":{"model_key":"模型键","tm_id":"模板 ID","version":"模板版本","factor":"目标因子","hi":"对照高水平","lo":"对照低水平","tags":"分块、读出及裁切后记录的原生单元统计","criteria":"报告判据"},
+      "rules":["候选排序及留出效应依报告的标签、读出和切分读取。索引返回四舍五入或摘要时，精确数值以报告为准。"]
+    },
+    "census_job.v1": {
+      "title":"普查任务与分片", "encoding":"JSON 任务；census_shard.v1 回执及分层数组", "reference":"shared/dist_protocol/census_job.py",
+      "fields":{"job_id":"作业身份","model":"模型仓库、版本与快照","corpus_fp":"语料指纹","slices":"输入切片","shards":"切片 × 层组","replica_rate":"复算抽检率"},
+      "rules":["活动作业列表 census_jobs.v1 与可读取的既有普查结果相互独立。"]
+    },
+    "lang_map.v1": {
+      "title":"语言结构词表与分类", "encoding":"JSON", "reference":"deploy/lang_map_service.py",
+      "fields":{"version":"语料表发布版本","domains":"语言维度与子类","dims":"分析维度","tree_compat":"兼容语言项映射","stats":"分类项及词表规模","sources":"来源","manifest":"文件清单"},
+      "rules":["分类和词表是外部语言索引。独立的实验图谱状态须按语言项和模型读取。"]
+    },
+    "lang_tree_status.v1": {
+      "title":"语言研究状态树", "encoding":"JSON", "reference":"deploy/platform_service.py",
+      "fields":{"types":"研究类型","categories":"分类","items":"语言项及模型桶状态","models":"模型索引","criteria":"证据判据","pending":"后台生成状态","computed_at":"快照时间"},
+      "rules":["未生成时只公布 pending；缺失快照不计作零。语言结构表与实验状态树的项目数口径不同。"]
+    },
+    "lang_atlas_datasets.v2": {
+      "title":"基准数据集索引", "encoding":"JSON", "reference":"shared/dist_protocol/bench_index.py",
+      "fields":{"available":"索引可用性","datasets":"id、label、n_questions、by_category 及来源元数据","source.mode":"meta 表示索引摘要；questions 表示在所配置的数据源中可读取题目正文","categories":"分析分类"},
+      "rules":["按数据集标明规模、来源、许可和映射口径。题库清单的题数表示索引题量。"]
+    },
+    "datapack.v1": {
+      "title":"客户端离线主数据包", "encoding":"UTF-8 JSON + gzip 文件", "reference":"deploy/datapack.py",
+      "fields":{"version":"发布版本","created_at":"生成时间","entries":"API 规范路径到已打包响应的字典","errors":"生成时未打包的条目"},
+      "rules":["只发布当前公开范围对应的文件，下载后使用 version 检查缓存。"]
+    },
+    "datapack_extra.v1": {
+      "title":"客户端离线附加包", "encoding":"UTF-8 JSON + gzip 文件", "reference":"deploy/datapack.py",
+      "fields":{"id":"附加包 ID","version":"内容版本","created_at":"生成时间","entries":"规范化 API 路径到响应的字典","notes":"打包说明"},
+      "rules":["附加包独立按需下载，主包与附加包各自计数和校验。"]
+    },
+    "datapack_extra_stream.v1": {
+      "title":"客户端附加包流式读取", "encoding":"UTF-8 NDJSON + gzip，application/x-ndjson+gzip", "reference":"deploy/research_pack_stream.py",
+      "fields":{"header":"首行 schema、id、version、created_at、notes","record":"每行 path 与 data，一个记录对应一个 API 条目","trailer":"末行 complete、n_entries 和 version"},
+      "rules":["附加包请求带 format=ndjson。核对结尾完成标记、条目数和版本后发布到客户端缓存。"]
+    },
+    "research_test_archive_api.v1": {
+      "title":"私有实验归档协议", "encoding":"JSON 元数据与分块二进制", "reference":"deploy/README_TEST_ARCHIVE.md",
+      "fields":{"research_test_plan.v1":"私有运行计划、模型快照、数据和材料身份","research_test_preflight.v1":"查重及预检回执","research_test_query.v1":"按版本口径筛选的私有记录分页","research_test_receipt.v1":"运行状态、文件关联、缺件与归档回执"},
+      "rules":["凭管理员会话或 X-Admin-Token 访问。预检、登记、上传、最终归档和证据发布分开。"]
+    },
+    "data_admin.v1": {
+      "title":"中心管理库存", "encoding":"JSON", "reference":"deploy/data_admin_service.py",
+      "fields":{"storage":"服务器存储及目录统计","counts":"管理库各分项计数","by_user":"归属统计","generated_at":"生成时间","census_enabled":"普查端点状态"},
+      "rules":["管理员专用；部署目录、用户标识和未公开对象不出现在公共数据目录。"]
+    }
+  }
+}

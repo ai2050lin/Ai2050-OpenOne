@@ -198,6 +198,7 @@ function Ledger({admin,model,sharedLocation,onOpenNativeArchive,workspaceSearch,
   const sceneSnapshot=admin&&/^[a-f0-9]{64}$/.test(workspaceSearch?.snapshot||'') ? workspaceSearch.snapshot : '';
   const sceneModel=admin&&!sceneSnapshot ? workspaceSearch?.modelId || '' : '';
   const [scope,setScope]=useState(workspaceSearch?'evidence':initial.fromHead?'published':focus?.startsWith('record-')?'center':initial.scope || 'evidence');
+  const [nativeCounter,setNativeCounter]=useState(Boolean(initial.nativeCounter && !workspaceSearch));
   const [query,setQuery]=useState(workspaceSearch?.target || (focus?.startsWith('record-')?focus:'') || initial.query || ''),[group,setGroup]=useState(initial.group || ''),[page,setPage]=useState(0);
   const [onlyModel,setOnlyModel]=useState(false),[kind,setKind]=useState(initial.kind || '');
   const [modelFilter,setModelFilter]=useState(sceneModel || initial.model || ''),[part,setPart]=useState(initial.part || '');
@@ -220,9 +221,10 @@ function Ledger({admin,model,sharedLocation,onOpenNativeArchive,workspaceSearch,
   const requestKey=JSON.stringify([scope,query,page,refresh,centerFamily,modelFilter,domain,state,advanced]);
   useEffect(()=>{
     if(sharedLocation)writeDatabaseLocation({source:scope,q:query,group,method:kind,part,model:modelFilter,domain,state,family:centerFamily,
+      example:scope==='evidence'&&nativeCounter?'native-counter':'',
       ...Object.fromEntries(advancedKeys.map(key=>['run_'+key,advanced[key]]))},
       row?.id || focusId,selected);
-  },[sharedLocation,scope,query,group,kind,part,modelFilter,domain,state,centerFamily,advanced,row,focusId,selected]);
+  },[sharedLocation,scope,query,group,kind,part,modelFilter,domain,state,centerFamily,advanced,row,focusId,selected,nativeCounter]);
   useEffect(()=>{
     if((scope!=='center' && scope!=='history') || !admin) return;
     let current=true;
@@ -322,6 +324,7 @@ function Ledger({admin,model,sharedLocation,onOpenNativeArchive,workspaceSearch,
     {scope==='evidence' ? <>
       {error&&<p role="alert">{error}</p>}
       <WorkspaceEvidenceSearch query={query} onQuery={setQuery} admin={admin} workspaceSearch={workspaceSearch}
+        nativeCounter={nativeCounter} onLeaveExample={()=>setNativeCounter(false)}
         onRecord={openEvidenceRecord} onOpenArchive={onOpenNativeArchive} onReuse={reuseEvidence}/>
     </> : scope==='directions' ? null : scope==='published' ? <Suspense fallback={<p>正在读取已发布证据…</p>}>
       {publishedRun&&publishedRun===first?.runId ? <FirstRecordArchive/> : <ThreeCueComparison key={publishedRun} initialRunId={publishedRun} initialCaseId={initial.caseId}

@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同科异属 · 同答果色</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit}#plot{height:55vh}pre{white-space:pre-wrap}</style>
+<h1>同科异属 · 同答果色</h1><label>原题配对 <select id="q"></select></label><div id="plot"></div><p id="info"></p><details><summary>原题与读出位置</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent),keys=['before','embedding','name','answer','final'],labels=['名前 hs[32]','名末 hs[0]','名末 hs[32]','答前 hs[32]','最终色分'];
+rows.forEach((r,i)=>el('q').add(new Option(r.rows.map(s=>s.display).join(' / ')+' · '+r.panel,i)));
+function draw(){
+ if(!rows.length){el('info').textContent='无';return}const r=rows[Number(el('q').value)];
+ const traces=r.rows.map((s,i)=>({type:'scatter3d',mode:'markers',name:s.display,x:[0,1,2,3,4],y:keys.map(()=>i),z:keys.map(k=>s.evidence[k]),text:labels,hovertemplate:s.display+' · %{text}<br>色词相对分差 %{z}<extra></extra>'}));
+ Plotly.react('plot',traces,{margin:{l:0,r:0,t:10,b:0},scene:{xaxis:{title:'读数位置',tickvals:[0,1,2,3,4],ticktext:labels},yaxis:{title:'物种',tickvals:[0,1],ticktext:r.rows.map(s=>s.display)},zaxis:{title:'共同答色相对其他十色'}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.rows.map(s=>s.display+' 答 '+s.answer+'；资料列出 '+s.refs.join(' / ')).join('。');
+ el('prompts').textContent=r.rows.map(s=>[s.case_id,s.prompt,'位置 '+s.sites.join(', '),s.source].join('\n')).join('\n\n');
+}el('q').onchange=draw;draw();</script></html>

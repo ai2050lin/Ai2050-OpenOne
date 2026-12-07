@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>无档案物名 · 原计算布局</title>
+<style>body{max-width:1170px;margin:1.5rem auto;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .8rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.6}</style>
+<h1>无档案物名 · 不同计算布局的同题原值</h1><label>原题 <select id="q"></select></label><label>部件 <select id="k"><option value="head128">B26/H36 通道</option><option value="attention">B26/H36 注意力概率</option><option value="gua36">B36 八单元</option><option value="gua39">B39 四单元</option><option value="scores">十一色分数</option></select></label><label id="gl">MLP <select id="j"><option value="2">门控乘积 A</option><option value="0">门 G</option><option value="1">值 U</option></select></label>
+<pre id="info"></pre><div id="plot"></div><details><summary>逐项原值</summary><pre id="values"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),colours='black blue brown gray green orange pink purple red white yellow'.split(' ');
+d.records.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1)+(r.first_equal?'':' · 首词改变'),i)));
+el('q').value=String(Math.max(0,d.records.findIndex(r=>!r.first_equal)));
+function draw(){const r=d.records[+el('q').value],k=el('k').value,j=+el('j').value,mlp=k.startsWith('gua');el('gl').hidden=!mlp;
+const rows=r.ids.map(c=>d.raw[c]),names=['人类资料题','照片资料题'],third=r.fixed.map(t=>d.fixed[t.case_id]);
+const geometry=r.layout.map((v,i)=>names[i]+'　批次 '+v.batch+'，批内行 '+v.row+'，形状 '+v.size+' × '+v.width+'，左填充 '+v.left_pad+'，物名列 '+v.physical_noun.join(' / ')+'，答前列 '+v.answer_column+'，实际首 token '+JSON.stringify(rows[i].word)+' #'+rows[i].top);
+for(const v of third){geometry.push('固定布局 12 × 64，实际首 token '+JSON.stringify(v.word)+' #'+v.top+(v[k]?'':'，该部件无原值'));if(v[k]){rows.push(v);names.push('固定布局')}}
+if(!third.length)geometry.push('固定布局同题原值　无');
+el('info').textContent=d.inputs[r.ids[0]]+'\n'+geometry.join('\n');
+const labs=mlp?d.units[k.slice(3)].map(x=>'U'+x):k==='scores'?colours:rows[0][k].map((_,i)=>(k==='attention'?'token ':'通道 ')+i);
+const traces=rows.map((v,i)=>({type:'scatter3d',mode:'markers+lines',name:names[i],x:labs.map((_,x)=>x),y:labs.map(()=>i),z:mlp?v[k].map(a=>a[j]):v[k],text:labs,hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'}));
+Plotly.react('plot',traces,{uirevision:k+j,paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:mlp?'单元':k==='attention'?'有效输入位置':k==='scores'?'色词':'通道',...(mlp||k==='scores'?{tickvals:labs.map((_,i)=>i),ticktext:labs}:{})},yaxis:{tickvals:traces.map((_,i)=>i),ticktext:names,title:'测量'},zaxis:{title:'原值'}},margin:{t:10,b:0,l:0,r:0}},{responsive:true,displaylogo:false});
+el('values').textContent=traces.map(t=>t.name+'　'+t.z.map((v,i)=>labs[i]+' = '+v).join('，')).join('\n');}
+for(const x of ['q','k','j'])el(x).onchange=draw;draw();
+</script></html>

@@ -143,7 +143,7 @@ def run(args, *, suite='glm5', archive_client=None, on_preflight=None, on_regist
     last_progress = start
     blocked = None
     proc = None
-    with log.open('xb') as output:
+    with log.open('xb', buffering=0) as output:
         try:
             proc = subprocess.Popen([sys.executable, '-B', '-u', str(files['script']), *args.script_args],
                                     cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT)
@@ -158,8 +158,9 @@ def run(args, *, suite='glm5', archive_client=None, on_preflight=None, on_regist
             except subprocess.TimeoutExpired:
                 try:
                     if time.monotonic() - last_progress >= 60:
-                        with log.open('ab') as progress:
-                            progress.write(f'\n[wrapper] running elapsed={time.monotonic()-start:.0f}s; child must report batch progress/GPU usage\n'.encode())
+                        # The child inherits this file position. A separately opened
+                        # append handle leaves the child's next write at a stale offset.
+                        output.write(f'\n[wrapper] running elapsed={time.monotonic()-start:.0f}s; child must report batch progress/GPU usage\n'.encode())
                         last_progress = time.monotonic()
                     check_write(work, operation='日常测试继续写入')
                     current = sum(file.stat().st_size for file in work.rglob('*') if file.is_file())

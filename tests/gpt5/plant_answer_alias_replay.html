@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同株跨表述预测</title>
+<style>body{max-width:1120px;margin:2rem auto;padding:0 1rem;font:16px system-ui;color:#20364a}select{font:inherit;margin:.3rem}#plot{height:56vh}output{white-space:pre-line}</style>
+<h1>同一株植物，换一种问法</h1>
+<label>原题 <select id="case"></select></label><label>供体变化 <select id="move"><option value="both">换名和句式</option><option value="name">只换名称</option><option value="frame">只换句式</option></select></label>
+<label>匹配 <select id="control"><option value="family_length">同科、供体名等长</option><option value="family">同科</option></select></label><label>对照属 <select id="donor"></select></label><div id="plot"></div><output id="info"></output>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+d.rows.forEach(r=>el('case').add(new Option(r.genus+' · '+(r.mode==='common'?'俗名':'学名')+' '+(r.frame+1))));
+function row(){return d.rows[el('case').selectedIndex]}
+function cond(){return row().transfers[el('move').value][el('control').value]}
+function refresh(){const s=cond();el('donor').replaceChildren();s.donors.forEach(a=>el('donor').add(new Option(a.genus)));if(!s.donors.length)el('donor').add(new Option('无'));draw()}
+function draw(){const r=row(),s=cond(),other=s.donors[el('donor').selectedIndex],vals=[r.native,r.own,s.right],labs=['原模型','原题预测','同株换问法'];if(other){vals.push(other.forecast);labs.push('异属换问法')}
+ const tr=vals.map((v,i)=>({type:'scatter3d',mode:'lines+markers',name:labs[i],x:d.colors.map((_,k)=>k),y:v.map(()=>i),z:v,customdata:d.colors,hovertemplate:'%{customdata} · %{z:.5f}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',tr,{uirevision:'same-plant',margin:{l:0,r:0,b:0,t:0},scene:{xaxis:{title:'色词',tickvals:d.colors.map((_,i)=>i),ticktext:d.colors},yaxis:{tickvals:labs.map((_,i)=>i),ticktext:labs},zaxis:{title:'果减花 · 中心化 logit'}}},{responsive:true,displaylogo:false});
+ el('info').textContent='原题 '+r.ids.join(' / ')+'\n同株供体 '+s.right_ids.join(' / ')+'\n原题误差 '+r.own_mae.toFixed(4)+'，同株换问法 '+s.right_mae.toFixed(4)+(other?'，换 '+other.genus+' 后 '+other.mae.toFixed(4):'，无可比异属')+'\n花答 '+r.output[0]+'，资料 '+r.references[0].join('/')+'；果答 '+r.output[1]+'，资料 '+r.references[1].join('/');}
+for(const id of ['case','move','control'])el(id).onchange=refresh;el('donor').onchange=draw;refresh();
+</script></html>

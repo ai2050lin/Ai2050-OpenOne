@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { panScene, useScenePointer } from '../scenePointer.js';
 
 import { ASSOC_VIEWS, HEAD_CHANNEL_PLANE, assocHit, assocProject } from './assocLayerGeometry.js';
 import { drawRecursionSteps, RECURSION_BLOCK, recursionSceneLayout } from './mlpRecursion.js';
 import { EVIDENCE_COLORS } from './researchLocation.js';
+import { usePanelDrag } from './usePanelDrag.js';
+
+const POPUP_MARGIN = 8;
 
 const ZONES = {
   heads: { x0: -8, x1: 143, z0: -147, z1: -34 },
@@ -11,25 +14,36 @@ const ZONES = {
   mlp: { x0: -8, x1: 491, z0: 31, z1: 203 },
 };
 
-export default function AssocLayerScene({ dims, objs, layer, overview = false, view, tex: TX, marks, links = [], onPick, popup, popupWide, overlays, live, archive, headChannels, recursion, intervention, surfaceRef }) {
+export default function AssocLayerScene({ dims, objs, layer, overview = false, view, resetView = 0, tex: TX, marks, links = [], onPick, popup, popupWide, overlays, live, archive, headChannels, recursion, intervention, pathLayers, surfaceRef }) {
   const cv = useRef(null), st = useRef({ yaw: ASSOC_VIEWS[view][0], pitch: ASSOC_VIEWS[view][1], view, zoom: 1, hits: [], linkHits: [], W: 0, H: 0, dpr: 1 });
   const popupRef = useRef(null);
+  const popupPosition = useRef(null);
   const popupVisible = Boolean(popup);
-  const positionPopup = () => {
+  const positionPopup = useCallback((requested = popupPosition.current) => {
     const {W,H,popupAnchor:anchor} = st.current;
     const pop = popupRef.current;
-    if (!pop || !anchor || !W || !H) return;
+    if (!pop || !anchor || !W || !H) return null;
+    const width = pop.offsetWidth;
+    const maxX = W - width - POPUP_MARGIN;
+    const maxY = H - pop.offsetHeight - POPUP_MARGIN;
     const right = anchor[0]+12;
-    const side = right+pop.offsetWidth<=W-8 ? right : anchor[0]-pop.offsetWidth-12;
-    pop.style.left = Math.max(8,Math.min(W-pop.offsetWidth-8,side))+'px';
-    pop.style.top = Math.max(8,Math.min(H-pop.offsetHeight-8,anchor[1]+10))+'px';
-  };
+    const side = right <= maxX ? right : anchor[0] - width - 12;
+    const x = Math.max(POPUP_MARGIN, Math.min(maxX, requested?.x ?? side));
+    const y = Math.max(POPUP_MARGIN, Math.min(maxY, requested?.y ?? anchor[1] + 10));
+    pop.style.left = x+'px';
+    pop.style.top = y+'px';
+    return {x, y};
+  }, []);
+  const popupDragHandle = usePanelDrag(popupVisible, positionPopup, popupPosition);
   useEffect(()=>{
     if (!popupVisible) return undefined;
-    const observer = new ResizeObserver(positionPopup);
+    const observer = new ResizeObserver(() => positionPopup());
     observer.observe(popupRef.current);
-    return ()=>observer.disconnect();
-  },[popupVisible]);
+    return () => {
+      observer.disconnect();
+      popupPosition.current = null;
+    };
+  },[popupVisible,positionPopup]);
   const [tick, setTick] = useState(0), [tip, setTip] = useState(null);
   useEffect(() => {
     const el = cv.current, ro = new ResizeObserver(() => {
@@ -49,6 +63,9 @@ export default function AssocLayerScene({ dims, objs, layer, overview = false, v
   };
   useEffect(() => {
     const ctx = cv.current.getContext('2d'), s = st.current;
+    if (s.resetView !== resetView) {
+      s.resetView = resetView; s.view = null; s.zoom = 1; s.panX = 0; s.panY = 0;
+    }
     if (s.view !== view) { s.view = view; s.yaw = ASSOC_VIEWS[view][0]; s.pitch = ASSOC_VIEWS[view][1]; }
     s.expandedHead = Boolean(headChannels);
     if (!s.W) return;
@@ -72,40 +89,79 @@ export default function AssocLayerScene({ dims, objs, layer, overview = false, v
     const llm = { ...objs[0], x: overview ? 0 : -283, w: 202, d: 91 };
     for (let l = 0; l < NL; l++) {
       const h = { o: llm, l, y: LY(l), x0: llm.x - 101, x1: llm.x + 101, z0: -45.5, z1: 45.5 };
+      const style = llm.layerStyle?.(l);
       ctx.globalAlpha = alpha(l); quad(h, l ? '#f7f9fc' : '#e8ecf2', l === layer ? '#d29a00' : '#97a6bb', l === layer ? 2.2 : 0.8);
       if (l) {
         quad({ ...h, x0: h.x0 + 9, x1: llm.x - 16, z0: -35, z1: 35 }, '#e5def3');
-        quad({ ...h, x0: llm.x + 16, x1: h.x1 - 9, z0: -35, z1: 35 }, '#dcefe4');
+        quad({ ...h, x0: llm.x + 16, x1: h.x1 - 9, z0: -35, z1: 35 }, style?.fill || '#dcefe4');
+        if (style?.match) {
+          ctx.globalAlpha = 1; ctx.strokeStyle = style.match; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.moveTo(...proj(h.x1 - (h.x1-h.x0)*style.fraction, h.y, h.z1));
+          ctx.lineTo(...proj(h.x1,h.y,h.z1)); ctx.stroke();
+        }
       }
       s.hits.push(h);
     }
     ctx.globalAlpha = 1;
     ctx.beginPath(); for (let l = 0; l < NL; l++) { const p = proj(llm.x, LY(l), 0); l ? ctx.lineTo(...p) : ctx.moveTo(...p); }
     ctx.strokeStyle = '#172033'; ctx.lineWidth = 2.5; ctx.stroke();
-    for (let l = 0; l < NL; l += 6) { const p = proj(llm.x - 108, LY(l), 45.5); ctx.textAlign = 'right'; label(l ? `L${l}` : '词嵌入', [p[0], p[1] + 4], '#68748a', 11); }
+    for (let l = 0; l < NL; l++) {
+      if (l % 6 !== 0 && !(llm.layerLabel && (l === NL-1 || l === layer))) continue;
+      if (llm.layerLabel && !overview && l!==layer && l!==0 && Math.abs(l-layer)<=1) continue;
+      const p = proj(llm.x - 108, LY(l), 45.5); ctx.textAlign = 'right';
+      label(llm.layerLabel?.(l) ?? (l ? `L${l}` : '词嵌入'), [p[0], p[1] + 4], '#68748a', 11);
+    }
     ctx.textAlign = 'left';
     const title = proj(llm.x - 105, LY(NL - 1) + 28, -45.5); label(llm.name, title);
+    if (pathLayers?.length) {
+      const points = pathLayers.map(l=>proj(llm.x + 102,LY(l),llm.d / 2));
+      ctx.save();
+      ctx.strokeStyle = '#096e71';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      points.forEach(([x,y],index)=>index?ctx.lineTo(x,y):ctx.moveTo(x,y));
+      ctx.stroke();
+      points.forEach(([x,y],index)=>{
+        ctx.fillStyle = pathLayers[index]===layer && !overview ? '#bd6817' : '#096e71';
+        ctx.beginPath();ctx.arc(x,y,3,0,2*Math.PI);ctx.fill();
+      });
+      label('B36 → B39 归档路径',[points[0][0]+8, points[0][1]+12],'#096e71',11);
+      ctx.restore();
+    }
     if (!overview && objs.length>1) {
-      const start = proj(llm.x + llm.w / 2, LY(layer), 0), end = proj(-16, 20, 0);
+      const start = proj(llm.x + llm.w / 2, LY(layer), 0), end = proj(objs[1].bounds?.x0 ?? -16, 20, 0);
       ctx.strokeStyle = '#d29a00'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(...start); ctx.lineTo(...end); ctx.stroke(); ctx.setLineDash([]);
       label('局部放大', [(start[0] + end[0]) / 2 - 18, (start[1] + end[1]) / 2 - 8], '#986e00', 10);
     }
     for (const o of objs.slice(1)) {
       if (layer === 0 && o.id !== 'hs') continue;
-      const h = { o, l: layer, y: 20, ...ZONES[o.id] };
+      const h = { o, l: layer, y: 20, ...(o.bounds || ZONES[o.id]) };
+      if (o.parentCell) {
+        const parent = s.hits.find(hit=>hit.o.id===o.parentCell.id);
+        if (parent) {
+          const [cols, rows] = parent.o.grid, i = o.parentCell.index;
+          const x = parent.x0+(parent.x1-parent.x0)*(i%cols+.5)/cols;
+          const z = parent.z0+(parent.z1-parent.z0)*(Math.floor(i/cols)+.5)/rows;
+          ctx.save(); ctx.strokeStyle = '#956c15'; ctx.setLineDash([4,4]);
+          ctx.beginPath(); ctx.moveTo(...proj(x,parent.y,z)); ctx.lineTo(...proj(h.x0,h.y,(h.z0+h.z1)/2));
+          ctx.stroke(); ctx.restore();
+        }
+      }
       quad(h, '#e4eaf1', '#b4bfce');
-      const t = TX[o.id]?.[o.id === 'hs' ? layer : layer - 1];
+      const t = o.texture || TX?.[o.id]?.[o.id === 'hs' ? layer : layer - 1];
       if (t) drawTex(t, h);
       // Native-index grid lines remain visible even when no response was collected.
       const [columns, rows] = o.grid;
-      ctx.strokeStyle = t ? 'rgba(120,140,164,.22)' : 'rgba(120,140,164,.45)'; ctx.lineWidth = .5; ctx.beginPath();
+      ctx.strokeStyle = o.gridStroke || (t ? 'rgba(120,140,164,.22)' : 'rgba(120,140,164,.45)'); ctx.lineWidth = .5; ctx.beginPath();
       for (let col = 1; col < columns; col++) { const x = h.x0 + (h.x1 - h.x0) * col / columns; ctx.moveTo(...proj(x, h.y, h.z0)); ctx.lineTo(...proj(x, h.y, h.z1)); }
       for (let row = 1; row < rows; row++) { const z = h.z0 + (h.z1 - h.z0) * row / rows; ctx.moveTo(...proj(h.x0, h.y, z)); ctx.lineTo(...proj(h.x1, h.y, z)); }
       ctx.stroke();
       quad(h, null, '#9cadc4'); s.hits.push(h);
-      const p = proj(h.x0, 20, h.z0); label(o.name, [p[0], p[1] - 10]);
+      const p = proj(h.x0, h.y, h.z0);
+      const labelY = o.bounds ? Math.min(...[h.x0,h.x1].flatMap(x=>[h.z0,h.z1].map(z=>proj(x,h.y,z)[1]))) : p[1];
+      label(o.name, [p[0], labelY - 10]);
     }
-    if (!overview && s.W > 640 && s.H > 500) label(layer ? `第 ${layer} 层 · 块 B${layer - 1} 的内部` : '输入词嵌入 · 全部坐标', proj(0, 20, -220), '#183f77', 14);
+    if (!overview && s.W > 640 && s.H > 500) label(llm.layerLabel?.(layer) ?? (layer ? `第 ${layer} 层 · 块 B${layer - 1} 的内部` : '输入词嵌入 · 全部坐标'), proj(0, 20, -220), '#183f77', 14);
     overlays?.({ ctx, proj, LY, llm, alpha });
     if (live?.curve) {
       const mx = Math.max(...live.curve.slice(1)) || 1;
@@ -222,21 +278,22 @@ export default function AssocLayerScene({ dims, objs, layer, overview = false, v
   const pointer = useScenePointer({
     onPan: (dx, dy) => { st.current = panScene(st.current, dx, dy); setTick(t => t + 1); },
     onRotate: (dx, dy) => { st.current.yaw += dx * 0.006; st.current.pitch = Math.max(0.05, Math.min(1.4, st.current.pitch + dy * 0.005)); setTick(t => t + 1); },
-    onHover: e => { const hit = pickAt(e); setTip(hit.h || hit.step ? { ...hit, left: Math.max(4, Math.min(hit.x + 12, st.current.W - 280)), top: Math.min(hit.y + 12, st.current.H - 60) } : null); }, onLeave: () => setTip(null),
+    onHover: e => { const hit = pickAt(e); setTip(hit.h || hit.step ? { ...hit, sceneLabel:dims.sceneLabel, left: Math.max(4, Math.min(hit.x + 12, st.current.W - 280)), top: Math.min(hit.y + 12, st.current.H - 60) } : null); }, onLeave: () => setTip(null),
     onPick: e => {
       const { h, x, y, entry, step } = pickAt(e);
       if (step) {recursion.setStep(step.step);return;}
       if (entry) archive?.onPick?.(entry);
-      onPick(h, x, y);
+      onPick(h, x, y, entry);
     },
   });
   return <div className="aw-canvas" ref={surfaceRef}>
     <canvas ref={cv} data-tick={tick} data-archive-count={archive?.points.length||0} data-head-channels={headChannels?.count||0}
       data-recursion-steps={recursion?.steps.length||0}
-      aria-label={overview?`全层概览 · ${NL - 1} 层，可点选模型层`:
-        `LLM 全部 ${NL - 1} 层；当前第 ${layer} 层${headChannels?`；H${headChannels.head} 已展开 ${headChannels.count} 个通道`:''}${recursion?'；MLP 递归证据可用控制台选择生成步':''}；可用分析系统定位`} {...pointer}/>
-    {popup&&<div className={'aw-pop'+(popupWide?' ow-pop-wide':'')} ref={popupRef}>{popup}</div>}
-    {tip && (tip.h || recursion) &&
+      aria-description={pathLayers?.length?'层塔标出 B36 至 B39 的归档干预路径':undefined}
+      aria-label={dims.sceneLabel ?? (overview?`全层概览 · ${NL - 1} 层，可点选模型层`:
+        `LLM 全部 ${NL - 1} 层；当前第 ${layer} 层${headChannels?`；H${headChannels.head} 已展开 ${headChannels.count} 个通道`:''}${recursion?'；MLP 递归证据可用控制台选择生成步':''}；可用分析系统定位`)} {...pointer}/>
+    {popup&&<div className={'aw-pop'+(popupWide?' ow-pop-wide':'')} ref={popupRef}>{popup(popupDragHandle)}</div>}
+    {tip && tip.sceneLabel===dims.sceneLabel && (tip.h || recursion) &&
       <div className="aw-tip" style={{ left: tip.left, top: tip.top }}>{tip.step?.label || dims.describe(tip.h)}</div>}
   </div>;
 }

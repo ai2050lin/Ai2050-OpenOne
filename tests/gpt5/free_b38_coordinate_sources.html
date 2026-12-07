@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38 残差坐标到单元</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}#plot{height:53vh}label{display:inline-block;margin:.25rem .5rem .25rem 0}pre{white-space:pre-wrap}</style>
+<h1>B38 残差坐标到单元</h1><label>原题 <select id="q"></select></label><label>目标 <select id="unit"><option value="5187">U5187 · 值投影</option><option value="639">U639 · 门投影</option></select></label>
+<div id="plot"></div><label>原生坐标 <select id="coord"></select></label><p id="info"></p><p id="branch"></p><details><summary>原题与实测首 token</summary><pre id="source"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const E=id=>document.getElementById(id),D=JSON.parse(E('data').textContent);
+const order=[...D.rows.keys()].sort((a,b)=>(D.rows[b].split==='index')-(D.rows[a].split==='index'));
+order.forEach(i=>{const r=D.rows[i];E('q').add(new Option([r.names[1],r.part,r.frame+1,r.split,r.shift?'平移':'主布局'].join(' · '),i))});
+function info(){
+ const r=D.rows[Number(E('q').value)],u=E('unit').value,m=r.measurements[u],j=Number(E('coord').value),c=D.coords[u];
+ E('info').textContent='坐标 '+c.selected[j]+' · 权重 '+c.weights[j]+' · 原生归一化输入（学名，俗名） '+m.normalized_native_inputs.map(v=>v[j]).join('，')+' · 对投影差的写入 '+m.contributions[j];
+ E('branch').textContent='实际投影 '+m.preactivation.join(' → ')+'。对红白写入差的贡献：门 '+m.branch_terms[0]+'，值 '+m.branch_terms[1]+'。';
+ E('source').textContent=r.prompts.map((p,i)=>p+'\n'+r.ids[i]+' · 首 token '+r.measured_first[i]).join('\n\n');
+}
+function draw(){
+ const r=D.rows[Number(E('q').value)],u=E('unit').value,m=r.measurements[u],c=D.coords[u],n=c.selected.length;
+ E('coord').replaceChildren();c.selected.forEach((k,i)=>E('coord').add(new Option(k,i)));
+ const terms=m.normalized_native_inputs.map(xs=>xs.map((x,i)=>x*c.weights[i]));
+ const labels=['学名','俗名','俗名减学名'];
+ Plotly.react('plot',[...terms,m.contributions].map((z,i)=>({type:'scatter3d',mode:'markers',name:labels[i],x:Array.from({length:n},(_,j)=>j),y:z.map(()=>i),z,text:c.selected,hovertemplate:'坐标 %{text} · %{z}<extra>'+labels[i]+'</extra>'})),{margin:{t:8,r:0,b:0,l:0},scene:{xaxis:{title:'残差坐标',tickvals:c.selected.map((_,i)=>i),ticktext:c.selected.map(String)},yaxis:{title:'名称',tickvals:[0,1,2],ticktext:labels},zaxis:{title:'坐标对目标单元投影的贡献'}}},{responsive:true,displaylogo:false});info();
+}
+E('q').onchange=E('unit').onchange=draw;E('coord').onchange=info;draw();</script></html>

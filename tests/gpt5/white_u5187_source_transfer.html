@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同物白色回忆与抄写</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}#plot{height:52vh}label{display:inline-block;margin:.25rem .5rem .25rem 0}pre{white-space:pre-wrap}</style>
+<h1>同物白色回忆与抄写</h1><label>原题 <select id="q"></select></label><label>单元 <select id="unit"></select></label><label>部件 <select id="field"><option value="1">U 值</option><option value="0">G 门</option><option value="2">A 乘积</option></select></label>
+<div id="plot"></div><label>位置 <select id="site"><option value="0">物名末位</option><option value="1">属性词</option><option value="2" selected>答词前</option></select></label>
+<p id="value"></p><p id="gate"></p><details><summary>原题、首 token 与自然回答</summary><pre id="source"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+const arms=['回忆','抄白','问形状','抄灰'],sites=['物名末位','属性词','答词前'];
+d.rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+(r.split==='fit'?'发现':'留出'),i)));
+d.units.forEach((u,i)=>el('unit').add(new Option('B38/U'+u+(i?' · 匹配对照':''),i)));
+function current(){let r=d.rows[+el('q').value],k=+el('field').value,u=+el('unit').value;return {r,z:r.values.map(a=>a[k].map(s=>s[u]))};}
+function info(){let {r,z}=current(),s=+el('site').value;
+ el('value').textContent=arms.map((a,i)=>a+' '+z[i][s]+'（token 位置 '+r.sites[i][s]+'）').join(' · ');
+ el('gate').textContent=(r.eligible?'回忆和抄写同答白色':'未纳入配对：'+r.reasons.join('、'))+' · 实测白相对灰分差变化 '+r.target;
+ el('source').textContent=r.prompts.map((p,i)=>arms[i]+' · '+r.ids[i]+'\n'+p+'\n首 token '+r.first[i]+' · 回答 '+r.answers[i]).join('\n\n');}
+function draw(){let {z}=current();
+ Plotly.react('plot',z.map((v,i)=>({type:'scatter3d',mode:'lines+markers',x:[0,1,2],y:[i,i,i],z:v,text:sites,name:arms[i],hovertemplate:'%{text} · %{z}<extra>'+arms[i]+'</extra>'})),
+ {margin:{t:10,r:0,b:0,l:0},scene:{xaxis:{title:'位置',tickvals:[0,1,2],ticktext:sites},yaxis:{tickvals:[0,1,2,3],ticktext:arms},zaxis:{title:'原生数值'}}},{responsive:true,displaylogo:false}); info();}
+el('q').onchange=el('unit').onchange=el('field').onchange=draw;el('site').onchange=info;draw();</script></html>

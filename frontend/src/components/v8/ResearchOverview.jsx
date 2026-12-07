@@ -15,6 +15,7 @@ import { ScoreBoard } from './SpaceGuides.jsx';
 import CapabilityMatrix from './CapabilityMatrix.jsx';
 import { Bar, PageHead, PillTools } from './CoreKit.jsx';
 import { useWorkspaceResource } from './nativeObservationArchive.js';
+import ProjectStatus from './ProjectStatus.jsx';
 
 const TOPICS = [['KN', '知识网络'], ['RS', '推理与功能'], ['GR', '语法体系']];
 const CARDS = [
@@ -179,7 +180,7 @@ function FrozenTemplates({ snapshot, onGo }) {
   </div>;
 }
 
-export default function ResearchOverview({ onGo, tree, skeletons = {}, model, dataset, open = '', renderLanguage, onOpenUnit }) {
+function GraphOverview({ onGo, tree, skeletons = {}, model, dataset, open = '', renderLanguage, onOpenUnit }) {
   const testIndex = useWorkspaceResource('goodfire-records').data;
   const firstRecord = useWorkspaceResource('first-record').data;
   const { CLAIMS, SCORES, revision } = useMainline();
@@ -293,9 +294,11 @@ export default function ResearchOverview({ onGo, tree, skeletons = {}, model, da
     </button>;
   };
   const moreSections = [['findings', '研究发现'], ['validation', '验证进展'], ['archive', '研究资料']];
-  return <div className="v8-route v8-overview">
-    <PageHead visible title="语言机制研究总览" sub="探索语言里的知识、推理和语法如何在模型中编码。"
-      note={analysisModel ? `覆盖统计 · ${[shortModel(analysisModel), analysisModel.split('|')[2]].filter(Boolean).join(' · ')}` : '当前范围暂无可核对的统计模型。'}>
+  return <div className="v8-overview">
+    <header className="v8-overview-heading">
+      <div><h2>图谱覆盖与历史</h2><p className="v8-note">
+        {analysisModel ? `覆盖统计 · ${[shortModel(analysisModel), analysisModel.split('|')[2]].filter(Boolean).join(' · ')}` : '当前范围暂无可核对的统计模型。'}
+      </p></div>
       <details className="v8-overview-scope wb-pro">
         <summary title={snapshot || undefined}>{snapshot ? `模型快照 ${snapshot.slice(0, 12)}` : '全部研究'}</summary>
         <label>模型快照 <select aria-label="总览模型快照" value={snapshot} onChange={event => {
@@ -306,7 +309,7 @@ export default function ResearchOverview({ onGo, tree, skeletons = {}, model, da
           {snapshots.map(value => <option key={value} value={value}>{modelList.find(entry => entry.model_snapshot === value)?.model.split('|')[0] || '快照'} · {value.slice(0, 12)}</option>)}
         </select></label>
       </details>
-    </PageHead>
+    </header>
     <section className="v8-card v8-overview-test-index" aria-label="测试记录概况">
       <div className="wb-index-summary"><span>中心发布的历史记录</span><strong>{testIndex?.records?.length ?? '—'}<small> 条</small></strong></div>
       <div className="wb-index-links">
@@ -348,5 +351,22 @@ export default function ResearchOverview({ onGo, tree, skeletons = {}, model, da
         ]} />}
       </section>
     </div>
+  </div>;
+}
+
+export default function ResearchOverview(props) {
+  const [showCoverage, setShowCoverage] = useState(false);
+  const expanded = showCoverage || Boolean(props.open);
+  function toggleCoverage() {
+    if (props.open) props.onGo('route', null, null, { rtab:'overview', opane:'' });
+    setShowCoverage(!expanded);
+  }
+  return <div className="v8-route v8-overview ps-overview">
+    <PageHead visible title="语言机制研究总览" />
+    <ProjectStatus onGo={props.onGo} />
+    <button type="button" className="fw-tbtn ps-coverage-toggle" aria-expanded={expanded} aria-controls="project-graph-coverage" onClick={toggleCoverage}>
+      {expanded ? '收起图谱覆盖与历史' : '查看图谱覆盖与历史'}
+    </button>
+    <div id="project-graph-coverage" hidden={!expanded}>{expanded && <GraphOverview {...props} />}</div>
   </div>;
 }

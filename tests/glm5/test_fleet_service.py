@@ -439,7 +439,8 @@ class ApiTest(unittest.TestCase):
         done = self.client.post(f'/api/fleet/tasks/{tid}/complete', json={'seat_id': analyst['seat_id'], 'status': 'done', 'result': {'test': good}},
                                 headers={'X-Node-Token': 'tok-analyst'})
         self.assertEqual(done.status_code, 200, done.text)
-        self.assertEqual(done.json(), {'status': 'done', 'task_id': tid, 'receipt': 'received'})
+        self.assertEqual(done.json()['receipt'], 'received')
+        self.assertTrue(done.json()['receipt_id'].startswith('FR-'))
         claim_id = self.client.get(f'/api/fleet/tasks/{tid}', headers=ADMIN).json()['result']['claim_id']
         self.assertEqual(self.client.get(f'/api/fleet/claims/{claim_id}', headers=ADMIN).json()['score']['passed'], True)
 
@@ -583,10 +584,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.client.post('/api/fleet/seats', headers=headers, json=payload).status_code, 403)
             with patch.dict(os.environ, {'AI2050_FLEET_EXTERNAL_PARTICIPATION': '1'}):
                 self.assertEqual(self.client.post('/api/fleet/seats', headers=headers, json=dict(payload, role='planner')).status_code, 403)
-                seat = self.client.post('/api/fleet/seats', headers=headers, json=payload).json()['seat_id']
-                claimed = self.client.post(url + '/claim', headers=headers, json={'seat_id': seat})
-                self.assertEqual(claimed.status_code, 200, claimed.text)
-                self.assertNotIn(secret, claimed.text)
+                self.assertEqual(self.client.post('/api/fleet/seats', headers=headers, json=payload).status_code, 403)
 
 
 class QueueSchemaTest(unittest.TestCase):

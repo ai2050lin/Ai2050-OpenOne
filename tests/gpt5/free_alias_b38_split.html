@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38 换名时的注意力和 MLP 写入</title>
+<style>body{max-width:1100px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}#plot{height:54vh}pre{white-space:pre-wrap}td,th{text-align:right;padding:.25rem .5rem}</style>
+<h1>B38 换名时的注意力和 MLP 写入</h1><label>原题 <select id="q"></select></label> <label>读出 <select id="view"><option value="values">归一化红减白</option><option value="raw">未归一化投影</option></select></label>
+<div id="plot"></div><p id="answer"></p><table><thead><tr><th>名称</th><th>进入 B38</th><th>注意力后</th><th>MLP 后</th><th>实测首 token</th></tr></thead><tbody id="values"></tbody></table>
+<details><summary>两道原题与资料</summary><pre id="text"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent),names=['hs[32]','进入 B38','B38 注意力后','B38 MLP 后','最终'];
+rows.forEach((r,i)=>el('q').add(new Option([r.names[1],r.part,r.frame+1,r.split,r.shift===0?'主布局':'平移布局'].join(' · '),i)));
+function paint(){const r=rows[Number(el('q').value)],field=el('view').value;
+Plotly.react('plot',r[field].map((z,i)=>({type:'scatter3d',mode:'lines+markers',name:r.names[i],x:[0,1,2,3,4],y:z.map(()=>i),z,text:names,hovertemplate:'%{text} · %{z}<extra></extra>'})),{margin:{l:0,b:0,r:0,t:5},scene:{xaxis:{title:'计算位置',tickvals:[0,1,2,3,4],ticktext:names},yaxis:{title:'名称',tickvals:[0,1],ticktext:['学名','俗名']},zaxis:{title:el('view').selectedOptions[0].text}}},{responsive:true,displaylogo:false});
+el('values').replaceChildren();r.names.forEach((n,i)=>{const tr=el('values').insertRow();[n,...r[field][i].slice(1,4),r.measured_first[i]].forEach(v=>tr.insertCell().textContent=String(v))});
+el('answer').textContent='原归档回答 '+r.archived_answers.join(' → ')+'。本布局首 token '+r.measured_first.join(' → ')+'。';el('text').textContent=r.prompts.join('\n\n')+'\n\n'+r.source+'\n资料列 '+r.documented.join(' / ');
+}el('q').onchange=el('view').onchange=paint;paint();</script></html>

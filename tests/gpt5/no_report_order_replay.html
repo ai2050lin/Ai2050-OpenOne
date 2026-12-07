@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>无颜色报告 · 同题选项换位</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit}#plot{height:57vh}pre{white-space:pre-wrap}</style>
+<h1>无颜色报告 · 同题选项换位</h1><label>物体与句式 <select id="q"></select></label>
+<label>读数 <select id="mode"><option value="hidden">跨层残差变化</option><option value="mlp">B38 单元原值</option></select></label>
+<div id="plot"></div><p id="info"></p><details><summary>同题原文、首词及数据位置</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent),sites=['物名末位','选项前','选项后问号','答词前'];
+rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 句式 '+(r.frame+1),i)));
+function draw(){
+  const r=rows[Number(el('q').value)],native=el('mode').value==='mlp',dims=['G 门控前值','U 值投影','门控乘积'];
+  let traces,scene;
+  if(native){
+    const ids=Object.keys(r.b38);
+    traces=['original','swapped'].map((v,i)=>({type:'scatter3d',mode:'markers',name:i?'交换后':'原顺序',
+      x:ids.map(id=>r.b38[id][v][0]),y:ids.map(id=>r.b38[id][v][1]),z:ids.map(id=>r.b38[id][v][2]),
+      text:ids.map(id=>'B38/U'+id),hovertemplate:'%{text}<br>G %{x}<br>U %{y}<br>乘积 %{z}<extra></extra>'}));
+    scene={xaxis:{title:dims[0]},yaxis:{title:dims[1]},zaxis:{title:dims[2]}};
+  }else{
+    traces=sites.map((n,i)=>({type:'scatter3d',mode:'lines+markers',name:n,x:r.hs_rms.map((_,j)=>j),
+      y:r.hs_rms.map(()=>i),z:r.hs_rms.map(a=>a[i]),marker:{size:3},hovertemplate:n+'<br>hs[%{x}] · RMS %{z}<extra></extra>'}));
+    scene={xaxis:{title:'残差边界 hs'},yaxis:{title:'位置',tickvals:[0,1,2,3],ticktext:sites},zaxis:{title:'换序前后 RMS 差'}};
+  }
+  Plotly.react('plot',traces,{scene,margin:{l:0,r:0,t:15,b:0},uirevision:el('mode').value},{responsive:true,displaylogo:false});
+  el('info').textContent=['white or gray','gray or white'].map((o,i)=>o+' → '+r.observed[i].label+'，领先 '+r.observed[i].gap.toFixed(3)).join('　');
+  el('prompts').textContent=r.arms.map((id,i)=>[id,r.prompts[i],'首 token '+r.observed[i].top,'分片与行 '+r.state_files[i].join(' / '),'位置 '+r.sites.join(', ')].join('\n')).join('\n\n');
+}
+el('q').onchange=el('mode').onchange=draw;draw();</script></html>

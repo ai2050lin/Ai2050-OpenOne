@@ -330,8 +330,12 @@ async function run() {
     archived.on('pageerror', error => errors.push(error.message));
     const data = path.resolve(__dirname,'../../deploy/workspace_data');
     const published = JSON.parse(await fs.readFile(path.join(data,'catalog.json'),'utf8'));
+    const docs = new Map();
+    for(const id of ['head','b23']){
+      docs.set(id,JSON.parse(await fs.readFile(path.join(data,id+'.json'),'utf8')));
+    }
     const index = {schema:'workspace_catalog.v1', models:published.models,
-      archives:published.archives.filter(archive=>archive.id==='head'), resources:published.resources};
+      archives:published.archives.filter(archive=>docs.has(archive.id)), resources:published.resources};
     await archived.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== host) return route.abort();
@@ -339,8 +343,19 @@ async function run() {
       if (url.pathname==='/api/research/workspace/resources/selection-cases') {
         return route.fulfill({path:path.join(data,'selection-cases.json'),contentType:'application/json'});
       }
-      if (url.pathname==='/api/research/workspace/archives/head') {
-        return route.fulfill({path:path.join(data,'head.json'),contentType:'application/json'});
+      const archivePath = /\/api\/research\/workspace\/archives\/(head|b23)(?:\/blocks\/(\d+))?$/.exec(url.pathname);
+      if (archivePath) {
+        const [,id,block] = archivePath, doc = docs.get(id);
+        const {snapshot,run,kind,rows} = doc;
+        const defaultRow = doc.defaultRow||rows[0].key;
+        if(block===undefined)return route.fulfill({json:{schema:'workspace_observation.v1',id,kind,snapshot,run,defaultRow,
+          rows:rows.map(({blocks,...site})=>({...site,blocks:Object.fromEntries(Object.entries(blocks)
+            .map(([key,field])=>[key,Object.keys(field.fields)]))}))}});
+        const row = rows.find(entry=>entry.key===(url.searchParams.get('row')||defaultRow));
+        const field = row?.blocks?.[block];
+        return field?route.fulfill({json:{schema:'workspace_observation_block.v1',id,kind,snapshot,run,
+          row:row.key,block:Number(block),position:row.position,tokenId:row.tokenId,...field}}):
+          route.fulfill({status:404,json:{detail:'Fixture block unavailable'}});
       }
       return route.continue();
     });
@@ -349,10 +364,15 @@ async function run() {
     await archived.getByText('归档对象',{exact:true}).click();
     const shortcuts = archived.getByRole('group',{name:'此部件的归档对象'});
     await shortcuts.getByRole('button',{name:'B26/H36',exact:true}).click();
-    await archived.getByRole('button',{name:'回放测试记录',exact:true}).click();
     await archived.getByRole('region',{name:'B26/H36 归档注意力'}).waitFor();
     assert.equal(new URL(archived.url()).searchParams.get('observeArchive'),'head');
-    checks.push('A published attention archive still opens from the contextual Head shortcuts');
+    const address = archived.getByLabel('输入原生编号');
+    await address.fill('B23/U7708');
+    await address.press('Enter');
+    await archived.getByLabel('3D 神经元读数').getByText('0.58984375',{exact:true}).waitFor();
+    assert.equal(new URL(archived.url()).searchParams.get('observeArchive'),'b23');
+    assert.equal(await archived.getByLabel('3D 归档读出位置').count(),1);
+    checks.push('Head shortcut and cross-part B23 address each open their actual archive in one step');
 
     assert.deepEqual(errors, []);
     const receipt = { passed: true, archiveBlocks: 40, nativeValue: 0.055419921875, sample: original, checks, errors };

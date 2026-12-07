@@ -10,6 +10,7 @@ frontend/dist 存在时同源托管客户端。
 环境变量（生产部署见 deploy/README_DEPLOY.md）：
   AI2050_DIST_DIR            中心数据目录（SQLite、结果对象、普查作业）
   AI2050_NATIVE_DIR          普查语料与合并后的普查结果
+  AI2050_GOODFIRE_DATA_DIR   已校验的公开 35B Goodfire 图谱版本目录
   AI2050_DIST_ADMIN_TOKEN    中心管理令牌（生产必填；未设置时只有 AI2050_DEV=1 才允许用开发默认值）
   AI2050_PUBLIC_URL          对外地址（写进参与者一键包）
   AI2050_REGISTRATION        open / closed
@@ -103,6 +104,10 @@ def create_app():
     from deploy.workspace_service import router as workspace_router, PRIVATE as private_workspace_router
     app.include_router(workspace_router)
     app.include_router(private_workspace_router)
+    from deploy.data_catalog_service import router as data_catalog_router
+    app.include_router(data_catalog_router)
+    from deploy.project_status_service import router as project_status_router
+    app.include_router(project_status_router)
     from deploy.mainline_state_service import router as mainline_state_router
     app.include_router(mainline_state_router)
     from server.mlp_tail_service import router as mlp_tail_router
@@ -111,6 +116,9 @@ def create_app():
     app.include_router(qwen14_mlp_router)
     from server.native_mlp_service import router as native_mlp_router
     app.include_router(native_mlp_router)
+    if os.environ.get('AI2050_GOODFIRE_DATA_DIR'):
+        from server.goodfire_public_atlas import router as goodfire_public_router
+        app.include_router(goodfire_public_router)
     app.include_router(parameter_router)
     app.add_api_route('/api/rules/overview', rule_overview, methods=['GET'])
     from deploy.node_control import router as node_control_router

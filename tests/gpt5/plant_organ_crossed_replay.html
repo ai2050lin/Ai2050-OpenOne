@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>花果选色 · 逐属回放</title>
+<style>body{max-width:1180px;margin:1.5rem auto;padding:0 1.2rem;color:#20364a;font:16px system-ui}header{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}input,select{font:inherit}#graph{height:57vh;min-height:340px}table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:.3rem .65rem;border-bottom:1px solid #d7dde3;text-align:right}summary{cursor:pointer}pre{white-space:pre-wrap}</style>
+<h1>花果选色</h1><header><label>植物 <input id="search" placeholder="学名、俗名或属"></label><select id="case" aria-label="对照原题"></select><label>颜色 <select id="color"></select></label></header>
+<p id="decision"></p><div id="graph"></div><output id="value" aria-live="polite"></output><div id="numbers"></div>
+<details><summary>两道原题与读出位置</summary><pre id="inputs"></pre></details>
+<script>/*PLOTLY*/</script><script type="text/plain">__PLOT_LICENSE__</script><script type="application/json" id="data">__PAYLOAD__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('data').textContent), el=id=>document.getElementById(id);
+const colorNames=['黑','蓝','棕','灰','绿','橙','粉','紫','红','白','黄'];
+for(const [i,c] of data.colors.entries())el('color').add(new Option(colorNames[i]+' '+c,i));
+const max=Math.max(0.1,...data.rows.map(r=>Math.max(...r.trace.flat().map(Math.abs),...r.actual.map(Math.abs),...Object.values(r.predictions).flat().map(Math.abs))));
+function filter(){
+  const query=el('search').value.trim().toLowerCase(),box=el('case');box.replaceChildren();
+  data.rows.forEach((r,i)=>{if([r.noun,r.alias,r.genus].some(v=>v.toLowerCase().includes(query)))box.add(new Option(r.alias+' · '+r.noun+' · '+(r.mode==='common'?'俗名':'学名')+' '+(r.frame+1),i))});
+  draw();
+}
+function draw(){
+  const row=el('case').selectedIndex<0?null:data.rows[Number(el('case').value)],c=Number(el('color').value),g=el('graph');
+  if(!row){Plotly.purge(g);el('value').textContent='无';for(const id of ['inputs','numbers','decision'])el(id).replaceChildren();return}
+  el('decision').textContent='花答 '+JSON.stringify(row.output[0])+'，资料 '+row.refs[0].join('/')+'　·　果答 '+JSON.stringify(row.output[1])+'，资料 '+row.refs[1].join('/');
+  const traces=data.colors.map((name,i)=>({type:'scatter3d',mode:'lines+markers',showlegend:false,name,
+    x:row.trace.map((_,j)=>j-1),y:row.trace.map(()=>i),z:row.trace.map(v=>v[i]),line:{width:i===c?5:2,color:i===c?'#1d5a94':'#adbcc7'},
+    marker:{size:i===c?3:1.5,color:row.trace.map(v=>v[i]),colorscale:'RdBu',reversescale:true,cmin:-max,cmax:max},
+    hovertemplate:'%{fullData.name} · 层 %{x}<br>果减花读数 %{z:.5f}<extra></extra>'}));
+  Plotly.react(g,traces,{margin:{l:0,r:0,b:0,t:10},uirevision:'organ',scene:{xaxis:{title:'块输出（−1 为嵌入）'},yaxis:{title:'颜色',tickvals:data.colors.map((_,i)=>i),ticktext:colorNames},zaxis:{title:'果减花 · 中心化 logit',range:[-max,max]}}},{responsive:true,displaylogo:false});
+  el('value').textContent='答前位置 · '+data.colors[c]+' · 最终原模型果减花 '+row.actual[c].toFixed(5);
+  const table=document.createElement('table'),head=table.insertRow();
+  ['块输出','该层直接读数','冻结预测','最终原值'].forEach(s=>{const h=document.createElement('th');h.textContent=s;head.append(h)});
+  [32,33,34].forEach(b=>{const r=table.insertRow();[b,row.trace[b+1][c].toFixed(5),row.predictions[b][c].toFixed(5),row.actual[c].toFixed(5)].forEach(v=>r.insertCell().textContent=v)});
+  el('numbers').replaceChildren(table);
+  el('inputs').textContent=row.ids.map((id,i)=>id+'\n'+row.prompts[i]+'\n位置（部位前、部位、答前，0 起算） '+row.sites[i].join(' / ')).join('\n\n');
+}
+el('search').addEventListener('input',filter);el('case').addEventListener('change',draw);el('color').addEventListener('change',draw);filter();
+</script></html>

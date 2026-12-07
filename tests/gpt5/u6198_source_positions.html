@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>U6198 · 三个读出位置</title>
+<style>body{margin:1.5rem auto;max-width:1200px;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .7rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.55}</style>
+<h1>B36/U6198 · 三个读出位置</h1>
+<label>物体 <select id="q"></select></label><label>对照 <select id="arms"><option value="source">回忆白色 / 抄白色</option><option value="reported_colour">抄白色 / 抄灰色</option><option value="attribute_request">回忆白色 / 问形状</option></select></label>
+<label>问法 <select id="frame"><option value="0">一</option><option value="1">二</option></select></label><label>数值 <select id="field"><option value="2">门控乘积 A</option><option value="0">门 G</option><option value="1">值 U</option></select></label>
+<label>视图 <select id="mode"><option value="observed">两题原值</option><option value="decomp">进块读出与块内差额</option><option value="estimated">近似恢复值</option></select></label>
+<div id="plot"></div><pre id="values"></pre><pre id="source"></pre>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),sites=['物名末位','属性词','答词前'];
+d.rows.forEach((r,i)=>el('q').add(new Option(r.noun,i)));
+function draw(){const r=d.rows[+el('q').value],p=r.frames[+el('frame').value][el('arms').value],j=+el('field').value,mode=el('mode').value;
+ const names=mode==='decomp'?['实测差值','进块残差读出差','块内差额']:d.contrasts[el('arms').value];
+ const blocks=mode==='decomp'?[p.native,p.pre,p.block_correction]:mode==='estimated'?p.estimated_values:p.observed_values;
+ const traces=blocks.map((x,i)=>({type:'scatter3d',mode:'markers+lines',x:[0,1,2],y:[i,i,i],z:x.map(v=>v[j]),name:names[i],text:sites,hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',traces,{paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:'位置',tickvals:[0,1,2],ticktext:sites},yaxis:{title:'条件',tickvals:names.map((_,i)=>i),ticktext:names},zaxis:{title:el('field').selectedOptions[0].textContent}},margin:{l:0,r:0,t:10,b:0}},{responsive:true,displaylogo:false});
+ el('values').textContent=traces.map(t=>t.name+'　'+t.z.join(' / ')).join('\n')+(mode==='estimated'?'\n从原生块输出减去 MLP 写入后近似恢复。技术门'+(d.qa?'通过。':'未通过。'):'');
+ el('source').textContent=p.ids.map((id,k)=>{const q=d.questions[id];return q.prompt+'\n实际输出 '+JSON.stringify(q.archived_output)+' · '+p.sites[k].map((s,i)=>sites[i]+' #'+s+' '+JSON.stringify(p.token_text[i][k])).join('　');}).join('\n\n');}
+for(const id of ['q','arms','frame','field','mode'])el(id).onchange=draw;draw();
+</script></html>

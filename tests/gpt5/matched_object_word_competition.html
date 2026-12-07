@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同物换式 · MLP 写入</title>
+<style>body{margin:1.5rem auto;padding:0 1rem;max-width:1200px;background:#101723;color:#dbe8f5;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.3rem .8rem .3rem 0}select{padding:.3rem;color:inherit;background:#1c2a3b}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.55}p{color:#b7c9d8}</style>
+<h1>同物换式 · MLP 写入</h1>
+<label>原题 <select id="question"></select></label><label>块 <select id="block"><option value="b36">B36</option><option value="b39">B39</option></select></label>
+<label>读出 <select id="field"><option value="writes">整块与单元组</option><option value="2">门控乘积 A</option><option value="0">门 G</option><option value="1">值 U</option></select></label>
+<pre id="input"></pre><div id="plot"></div><pre id="raw"></pre><p id="note"></p>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+d.rows.forEach((r,i)=>el('question').add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+r.rival,i)));
+function draw(){
+ const r=d.rows[+el('question').value],key=el('block').value,b=r.blocks[key],mode=el('field').value;
+ const qs=[d.questions[r.case_id],d.questions[r.counterpart]];
+ el('input').textContent=qs.map(q=>q.prompt+'\n人类参照 '+q.reference+'　实际首 token '+JSON.stringify(q.word)+' ('+q.first+')').join('\n');
+ let data=[],axis,labels,axisY,unitLabels;
+ if(mode==='writes'){
+  axis='写入来源';axisY='问法';unitLabels=['整块','固定单元组','其余写入与舍入'];
+  data=[{x:[0,1,2],y:Array(3).fill(r.frame+1),z:[b.whole,b.direct,b.remaining],text:unitLabels,name:'首词报出其他颜色'}];labels='固定尺度的参照色减实际色投影';
+  el('raw').textContent=unitLabels.map((s,i)=>s+' '+data[0].z[i]).join('　')+'\n同物另一式整块 '+(b.other_whole??'无');
+  el('note').textContent='整块投影包括注意力和 MLP 的更新。固定单元组为已采单元的直接写入，其余项保留所有未拆开的作用。';
+ }else{
+  axis='原生单元';axisY='问法';labels=el('field').selectedOptions[0].textContent;
+  data=qs.map(q=>({x:b.units,y:b.units.map(()=>q.frame+1),z:q.native[key].map(c=>c[+mode]),name:'问法 '+(q.frame+1),text:b.units}));
+  el('raw').textContent=data.map(a=>a.name+'　'+a.z.map((v,i)=>'U'+a.x[i]+' '+v).join('　')).join('\n');
+  el('note').textContent='同一道物名的两种原题，均取答词前最后一个 token 的实际数值。';
+ }
+ const scene={xaxis:{title:axis,...(unitLabels?{tickvals:[0,1,2],ticktext:unitLabels}:{})},yaxis:{title:axisY,tickvals:[1,2]},zaxis:{title:labels}};
+ Plotly.react('plot',data.map(t=>({...t,type:'scatter3d',mode:'markers',marker:{size:5},hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'})),{scene,margin:{t:10,r:0,b:0,l:0},paper_bgcolor:'#101723',font:{color:'#dbe8f5'}},{responsive:true,displaylogo:false});
+}
+el('question').onchange=el('block').onchange=el('field').onchange=draw;draw();
+</script></html>

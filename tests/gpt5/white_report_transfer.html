@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同一物体的两种记录</title>
+<style>body{max-width:1150px;margin:2rem auto;color:#20364a;font:16px system-ui}#plot{height:55vh}select{font:inherit}pre{white-space:pre-wrap}</style>
+<h1>同一物体的两种记录</h1><label>物体与句式 <select id="q"></select></label><div id="plot"></div><p id="info"></p><details><summary>四道原题</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent);
+rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 句式 '+(r.frame+1),i)));
+function draw(){
+  const r=rows[Number(el('q').value)],labels=['强制选源','可错记录'];
+  const traces=labels.map((n,i)=>({name:n,type:'scatter3d',mode:'lines+markers',x:[0,1],y:[i,i],z:r.margins.slice(i*2,i*2+2),
+    customdata:r.first_tokens.slice(i*2,i*2+2),hovertemplate:'白灰分差 %{z:.5f} · 首 token %{customdata}<extra>%{fullData.name}</extra>'}));
+  Plotly.react('plot',traces,{uirevision:'source',margin:{t:0,r:0,l:0,b:0},scene:{xaxis:{tickvals:[0,1],ticktext:['无颜色记录','写有白色']},
+    yaxis:{tickvals:[0,1],ticktext:labels},zaxis:{title:'实际首步白灰分差'}}},{responsive:true,displaylogo:false});
+  el('info').textContent='可错记录的物体分差变化　实际 '+r.target.toFixed(4)+'　含强指令测量的预测 '+r.predictions.measured_source.toFixed(4)+'　基线 '+r.predictions.baseline.toFixed(4);
+  el('prompts').textContent=r.prompts.map((v,i)=>r.input_ids_by_case[i]+'\n'+v).join('\n\n');
+}
+el('q').onchange=draw;draw();
+</script></html>

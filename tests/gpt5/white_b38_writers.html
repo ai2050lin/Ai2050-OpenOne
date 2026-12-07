@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38 白色原题与写入</title>
+<style>body{max-width:1180px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.3rem}#plot{height:55vh}#description{white-space:pre-wrap}summary{cursor:pointer}</style>
+<h1>B38 白色原题与写入</h1>
+<label>题族与问法 <select id="family"></select></label>
+<label>视图 <select id="view"><option value="score">十一色分数</option><option value="write">MLP 写入坐标 629</option></select></label>
+<span id="filters"><label>题型 <select id="arm"><option value="recall">回忆</option><option value="copy">抄白色</option><option value="shape">问形状</option><option value="foil">抄灰色</option></select></label>
+<label>位置 <select id="site"><option value="answer">答前</option><option value="attribute">属性词</option><option value="name">物名末位</option></select></label></span>
+<div id="plot"></div><p id="description"></p><details><summary>同题原文</summary><pre style="white-space:pre-wrap" id="prompt"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script>
+<script type="application/json" id="data">__DATA__</script><script>
+const d=JSON.parse(document.querySelector('#data').textContent),el=id=>document.getElementById(id);
+const cases=new Map(d.rows.map(r=>[[r.family_id,r.frame,r.arm].join('/'),r]));
+const offsets={name:0,attribute:1,answer:2};
+d.pairs.forEach((p,i)=>el('family').add(new Option(d.rows[p.recall].noun+' · 问法 '+(p.frame+1),i)));
+function render(){
+  const p=d.pairs[Number(el('family').value)],view=el('view').value,arm=el('arm').value,site=el('site').value;
+  const row=cases.get([p.family,p.frame,arm].join('/'));
+  let names,values,x,axis,text;
+  el('filters').hidden=view==='write';
+  if(view==='score'){
+    const s=row.sites[site];
+    names=['更新前','仅 629','其余 31','全部 32','整层实际'];
+    values=[s.old,s.masks['629'].scores,s.masks.other31.scores,s.masks.all32.scores,s.new];
+    x=d.colors;axis='中心化颜色分数';
+    text=row.case_id+'　原回答 '+row.archived_output+'　位置 '+row.token_sites[offsets[site]]+'　token ID '+row.token_ids[offsets[site]];
+  }else{
+    const m=p.masks['32'];
+    names=['实际乘积写入差','G 门控项','U 值项','数值余项'];
+    values=[m.per_unit,m.gate,m.up,m.rounding];x=d.units.map(String);axis='回忆减抄写的 629 写入差';
+    text='B38 MLP 单元　'+(p.split==='fit'?'发现组':'复核组')+'　'+(p.eligible?'两题均答相同白词':'未满足同词门')+
+      '　全部 MLP 写入差 '+p.target.toFixed(5)+'　选中 32 个之和 '+m.subset.toFixed(5)+'　整块坐标差 '+p.real_block_difference.toFixed(5);
+  }
+  const traces=values.map((v,i)=>({type:'scatter3d',mode:'lines+markers',name:names[i],x:x.map((_,j)=>j),y:x.map(()=>i),z:v,
+    customdata:x,hovertemplate:'%{customdata} · %{z:.6f}<extra>%{fullData.name}</extra>'}));
+  Plotly.react('plot',traces,{uirevision:view,margin:{t:0,r:0,l:0,b:0},scene:{xaxis:{tickvals:x.map((_,i)=>i),ticktext:x},
+    yaxis:{tickvals:names.map((_,i)=>i),ticktext:names},zaxis:{title:axis}}},{responsive:true,displaylogo:false});
+  el('description').textContent=text;
+  el('prompt').textContent=view==='score'?row.prompt:[d.rows[p.recall].prompt,d.rows[p.copy].prompt].join('\n\n');
+}
+for(const id of ['family','view','arm','site'])el(id).onchange=render;render();
+</script></html>

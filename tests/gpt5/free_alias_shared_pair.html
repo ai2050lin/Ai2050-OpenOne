@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B39 两个单元的三色写入</title>
+<style>body{max-width:1080px;margin:2rem auto;font:16px system-ui;color:#20364a}#plot{height:58vh}select{font:inherit}pre{white-space:pre-wrap}</style>
+<h1>B39 两个单元的三色写入</h1><label>物种与问法 <select id="q"></select></label><div id="plot"></div><p id="info"></p><details><summary>原题与激活值</summary><pre id="source"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script>
+<script>const el=id=>document.getElementById(id),data=JSON.parse(el('data').textContent);
+data.rows.forEach((r,i)=>el('q').add(new Option([r.names[1],r.part,r.frame+1,r.cohort].join(' · '),i)));
+function draw(){const r=data.rows[Number(el('q').value)];const vs=[...r.terms,r.write,r.rank1],labels=['U5556','U6914','两单元合计','冻结一维预测'];
+Plotly.react('plot',vs.map((v,i)=>({type:'scatter3d',mode:'lines+markers',name:labels[i],x:[0,v[0]],y:[0,v[1]],z:[0,v[2]],hovertemplate:'粉 %{x}<br>红 %{y}<br>白 %{z}<extra>'+labels[i]+'</extra>'})),{scene:{xaxis:{title:'粉色色词写入'},yaxis:{title:'红色色词写入'},zaxis:{title:'白色色词写入'}},margin:{t:5,b:0,l:0,r:0}},{responsive:true,displaylogo:false});
+el('info').textContent='俗名减学名，单位为未归一化投影。学名回答 '+r.answers[0]+'，俗名回答 '+r.answers[1]+'。';
+el('source').textContent=data.prompts[r.ids[0]].join('\n\n')+'\n\n'+r.names.map((n,j)=>n+' · U5556 '+r.activations[j][0]+' · U6914 '+r.activations[j][1]).join('\n');}
+el('q').onchange=draw;draw();</script></html>

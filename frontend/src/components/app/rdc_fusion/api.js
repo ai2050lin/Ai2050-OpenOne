@@ -17,7 +17,7 @@ const RESEARCH_INDEX = '/api/traces/research-space';
 const isResearchArtifact = path => /^\/api\/research-library\/artifacts\/[0-9a-f]{64}$/.test(path);
 const PUBLISHED_METADATA = new Set([RESEARCH_INDEX, '/api/research/mainline', '/api/research-library/workpackages', '/api/research-library/fragments']);
 const isPublishedResearch = path => typeof path === 'string' && (PUBLISHED_METADATA.has(path.split('?')[0]) || path.startsWith('/api/research/mlp-tail') || path.startsWith('/api/research/qwen14-mlp') || path.startsWith('/api/research/native-mlp') || isResearchArtifact(path));
-const publishedWorkspace = path => /^\/api\/research\/workspace\/(?:catalog$|evidence(?:\?|$)|archives\/|resources\/|models\/)/.test(path || '');
+const publishedWorkspace = path => /^\/api\/research\/(?:workspace\/(?:catalog$|evidence(?:\?|$)|archives\/|resources\/|models\/)|project-status(?:\?|$))/.test(path || '');
 
 /* 离线客户端：从本机数据包取一条；没有时抛出带 pack（应下载的附加包 id）的错误。 */
 async function offlineJson(path) {
@@ -174,7 +174,7 @@ export function useApi(path, { pollWhilePending = false, online = false } = {}) 
       .catch(reason => {
         if (reason?.name === 'AbortError' || dead) return;
         setState(previous => ({ key: path, data: !workspace && previous.key === path ? previous.data : null, error: String(reason.message || reason),
-                                pack: reason?.pack || null }));
+                                errorStatus: reason?.status ?? null, pack: reason?.pack || null }));
       });
     if (!OFFLINE_CLIENT && isOnDemand(path) && nonce === 0) {
       getOnDemand(path).then(cached => {
@@ -194,6 +194,7 @@ export function useApi(path, { pollWhilePending = false, online = false } = {}) 
   return {
     data: current ? state.data : null,
     error: current ? state.error : '',
+    errorStatus: current ? state.errorStatus ?? null : null,
     loading,
     pending: loading,          // ConfigView 等按 pending 判"读取中"：与 loading 同源，加载中不再假显"已连接"
     reload,

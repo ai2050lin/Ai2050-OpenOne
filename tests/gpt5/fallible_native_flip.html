@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>可错报告与实际首词</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit}#plot{height:56vh}pre{white-space:pre-wrap}</style>
+<h1>可错报告与实际首词</h1>
+<label>物体与句式 <select id="q"></select></label>
+<div id="plot"></div><p id="info"></p><details><summary>四道原题与 token 原值</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),rows=JSON.parse(el('data').textContent);
+const arms=['recall','agree','conflict','shape'],labels=['无报告','白色报告','灰色报告','同物问所记外形'];
+rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 句式 '+(r.frame+1)+' · '+r.order,i)));
+function draw(){
+  const row=rows[Number(el('q').value)],s=arms.map(a=>row.scores[a]);
+  const traces=[false,true].map((second,j)=>({
+    type:'scatter3d',mode:'markers',name:second?'第二候选':'原始首选',x:[0,1,2,3],y:[j,j,j,j],
+    z:s.map(a=>second?a.runner_logit:a.top_logit),
+    customdata:s.map(a=>second?a.runner:a.top),text:s.map(a=>second?a.runner_text:a.top_text),
+    hovertemplate:'%{text} · token %{customdata}<br>原始 logit %{z}<extra></extra>',
+    marker:{size:7,color:second?'#da8745':'#2876aa'}
+  }));
+  Plotly.react('plot',traces,{margin:{l:0,r:0,t:15,b:0},scene:{xaxis:{title:'原题条件',tickvals:[0,1,2,3],ticktext:labels},
+    yaxis:{title:'全词表名次',tickvals:[0,1],ticktext:['第一','第二']},zaxis:{title:'原始 logit'}},uirevision:'fixed'},{displaylogo:false,responsive:true});
+  el('info').textContent='全词表第一与第二名相差 '+s.map((a,i)=>labels[i]+' '+a.gap.toFixed(3)).join('，')+'。';
+  el('prompts').textContent=arms.map((k,i)=>[row.ids[k],row.prompts[k],JSON.stringify(s[i])].join('\n')).join('\n\n');
+}
+el('q').onchange=draw;draw();</script></html>

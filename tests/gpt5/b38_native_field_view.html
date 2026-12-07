@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38 原生单元与 Head 通道</title>
+<style>body{max-width:1150px;margin:1.5rem auto;color:#20364a;font:16px system-ui}#plot{height:55vh}label{display:inline-block;margin:.25rem .5rem .25rem 0}input,select,button{font:inherit;max-width:100%}input[type=number]{width:6rem}pre{white-space:pre-wrap}</style>
+<h1>B38 原生单元与 Head 通道</h1><label>原题 <select id="q"></select></label>
+<label>部件 <select id="field"><option value="a">MLP 门控乘积 A</option><option value="g">MLP 门投影 G</option><option value="u">MLP 值投影 U</option><option value="heads">注意力 Head 加权值输出（O 投影前）</option></select></label>
+<label id="hbox" hidden>Head <select id="head"></select></label>
+<label>名称 <select id="mode"><option value="0">学名</option><option value="1">俗名</option><option value="2">俗名减学名</option></select></label>
+<label><input id="lock" type="checkbox" checked>锁定色标</label>
+<p id="load"><label><span id="filename"></span> <input type="file" id="file" accept=".npz"></label></p><p id="status"></p><div id="plot"></div>
+<label><span id="coord">单元</span> <input id="unit" type="number" min="0" value="0"></label><output id="numbers"></output>
+<details><summary>真实提示词与位置</summary><pre id="source"></pre></details>
+<script>/*PLOT*/</script><script>/*ZIP*/</script><script type="text/plain">__PLOT_LICENSE__</script><script type="text/plain">__ZIP_LICENSE__</script>
+<script type="application/json" id="data">__DATA__</script><script>
+const E=id=>document.getElementById(id),D=JSON.parse(E('data').textContent),archives=new Map(),scales=new Map();
+let points=null;
+D.cases.forEach((r,i)=>E('q').add(new Option([r.names[1],r.part,r.frame+1,r.shift?'平移':'主布局'].join(' · '),i)));
+for(let i=0;i<D.heads;i++)E('head').add(new Option('H'+i,i));
+function row(){return D.cases[Number(E('q').value)]}
+function readNpy(data,rows,cols){
+ const v=new DataView(data.buffer,data.byteOffset,data.byteLength);
+ if(v.getUint8(0)!==147||String.fromCharCode(...data.slice(1,6))!=='NUMPY')throw Error('原场格式错误');
+ const ver=v.getUint8(6),off=ver===1?10:12,sz=ver===1?v.getUint16(8,true):v.getUint32(8,true);
+ const header=new TextDecoder().decode(data.slice(off,off+sz));
+ const shape=header.match(/'shape':\s*\((\d+),\s*(\d+)/);
+ if(!shape||Number(shape[1])!==rows||Number(shape[2])!==cols||!header.includes("'<u2'")||!header.includes('False')||data.length!==off+sz+2*rows*cols)throw Error('原场尺寸或精度不匹配');
+ return new DataView(data.buffer,data.byteOffset+off+sz,2*rows*cols);
+}
+const scratch=new DataView(new ArrayBuffer(4));
+function bf16(v,i){scratch.setUint32(0,v.getUint16(2*i,true)*65536,true);return scratch.getFloat32(0,true)}
+function readout(){
+ if(!points){E('numbers').textContent='无';return}
+ const i=E('unit').valueAsNumber;
+ if(!Number.isInteger(i)||i<0||i>=points.a.length){E('numbers').textContent='无';return}
+ E('numbers').textContent='学名 '+points.a[i]+' · 俗名 '+points.b[i]+' · 差 '+(points.b[i]-points.a[i]);
+}
+function draw(){
+ const r=row(),entry=archives.get(r.stage),key=E('field').value,head=key==='heads';
+ E('hbox').hidden=!head;E('coord').textContent=head?'头内通道':'单元';
+ E('source').textContent=r.prompts.map((p,i)=>p+'\n'+r.ids[i]+' · 答词前位置 '+r.answer_pos[i]+' · 首 token '+r.measured_first[i]).join('\n\n');
+ E('filename').textContent='载入 '+D.files[r.stage].name;E('load').hidden=!!entry;
+ if(!entry){points=null;Plotly.purge('plot');E('plot')._aliasBound=false;E('status').textContent='无。请选择与此原题对应的私有原场文件。';readout();return}
+ const cols=head?D.dim*D.heads:D.width,n=head?D.dim:cols,start=head?Number(E('head').value)*D.dim:0;
+ if(!entry.fields.has(key)){
+   const field=fflate.unzipSync(entry.bytes,{filter:f=>f.name===key+'.npy'})[key+'.npy'];
+   entry.fields.set(key,readNpy(field,D.files[r.stage].rows,cols));
+ }
+ const data=entry.fields.get(key),a=[],b=[],x=[],y=[],z=[],mode=Number(E('mode').value);
+ let peak=0;
+ for(let i=0;i<n;i++){
+   const av=bf16(data,r.indices[0]*cols+start+i),bv=bf16(data,r.indices[1]*cols+start+i);a.push(av);b.push(bv);
+   x.push(i%(head?16:128));y.push(Math.floor(i/(head?16:128)));z.push(mode===0?av:mode===1?bv:bv-av);
+   peak=Math.max(peak,Math.abs(av),Math.abs(bv),Math.abs(bv-av));
+ }
+ const lim=E('lock').checked&&scales.has(key)?scales.get(key):Math.max(peak,1e-8);scales.set(key,lim);
+ points={a,b};E('unit').max=String(n-1);if(Number(E('unit').value)>=n)E('unit').value=0;
+ const graphic=E('plot');Plotly.react(graphic,[{type:'scatter3d',mode:'markers',x,y,z,customdata:z.map((_,i)=>i),
+  marker:{color:z,cmin:-lim,cmax:lim,colorscale:'RdBu',reversescale:true,size:head?4:1.8,showscale:true},
+  hovertemplate:(head?'通道 ':'单元 ')+'%{customdata}<br>数值 %{z}<extra></extra>'}],
+  {margin:{t:5,b:0,l:0,r:0},scene:{xaxis:{title:'索引列'},yaxis:{title:'索引行'},zaxis:{title:'原值或配对差'}},uirevision:key},{responsive:true,displaylogo:false});
+ if(!graphic._aliasBound){graphic.on('plotly_click',e=>{E('unit').value=e.points[0].customdata;readout()});graphic._aliasBound=true}
+ E('status').textContent=n+' 个实测值 · 色标 ±'+lim;readout();
+}
+E('file').onchange=async()=>{
+ const r=row(),f=E('file').files[0];if(!f)return;E('status').textContent='正在核对原场…';
+ try{const bytes=new Uint8Array(await f.arrayBuffer()),h=await crypto.subtle.digest('SHA-256',bytes);
+ const hex=Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('');
+ if(hex!==D.files[r.stage].sha)throw Error('文件与此原题的归档哈希不匹配');
+ archives.set(r.stage,{bytes,fields:new Map()});E('file').value='';draw();}
+ catch(e){E('status').textContent='无。'+e.message;E('file').value=''}
+};
+['q','field','head','mode','lock'].forEach(v=>E(v).onchange=draw);E('unit').oninput=readout;draw();
+</script></html>

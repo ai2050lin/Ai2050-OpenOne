@@ -1,0 +1,55 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>物名与果色 · 原题回放</title><style>body{max-width:1150px;margin:1.4rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}header,section{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}select,input{font:inherit}#graph{height:52vh;min-height:320px}#raw{font-variant-numeric:tabular-nums}pre{white-space:pre-wrap}summary{cursor:pointer}</style>
+<h1>物名与果色</h1><header><input id="search" aria-label="筛选植物" placeholder="植物、属或题号"><select id="item" aria-label="原题"></select>
+<select id="mode" aria-label="查看内容"><option value="trace">物名末位 · 颜色读出</option><option value="answer">答词前 · 颜色读出</option><option value="coord">原生残差坐标</option></select></header>
+<p id="note"></p><section><label>块 <input type="number" id="block" min="-1" max="39" value="24"></label><label id="cl">颜色 <select id="color"></select></label>
+<label id="dl" hidden>坐标 <input id="dim" type="number" min="0" max="5119" value="0"></label><label id="fl" hidden><span id="fileLabel"></span> <input id="file" type="file" accept=".npz"></label></section>
+<div id="graph"></div><output id="raw"></output><details><summary>原题与位置</summary><pre id="prompt"></pre></details>
+<script>/*PLOT*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+'use strict';
+const d=JSON.parse(document.getElementById('data').textContent),el=id=>document.getElementById(id);
+const site=['物名前','物名末位','答词前']; let active=null,epoch=0;
+d.colors.forEach((v,i)=>el('color').add(new Option(v,i)));
+const limit=Math.max(...d.rows.map(r=>Math.max(...r.trace.flat().map(Math.abs),...r.answer.flat().map(Math.abs))));
+function filter(){const q=el('search').value.trim().toLowerCase(),box=el('item');box.replaceChildren();d.rows.forEach((r,i)=>{if((r.name+' '+r.id).toLowerCase().includes(q))box.add(new Option(r.name+' · '+r.id,i))});draw()}
+function draw(){
+  epoch++; const r=el('item').selectedIndex<0?null:d.rows[+el('item').value],g=el('graph'),m=el('mode').value,coord=m==='coord',b=Math.max(-1,Math.min(39,+el('block').value));
+  el('dl').hidden=el('fl').hidden=!coord;el('cl').hidden=coord;
+  if(!r){Plotly.purge(g);el('note').textContent=el('raw').textContent='无';el('prompt').textContent='';return}
+  el('note').textContent='回答 '+JSON.stringify(r.out)+'　·　资料 '+r.refs.join('/')+'　·　物名末 token '+JSON.stringify(r.token);
+  el('prompt').textContent=r.input+'\n'+r.id+'\n'+site.map((v,i)=>v+' '+r.sites[i]).join(' / ');el('fileLabel').textContent=r.shard;
+  if(coord&&active?.sha!==d.shards[r.shard]){Plotly.purge(g);el('raw').textContent='无 · 请选择本题的 '+r.shard;return}
+  const dim=Math.max(0,Math.min(5119,+el('dim').value)),axes=coord?site:d.colors,c=+el('color').value;
+  const values=axes.map((label,i)=>Array.from({length:41},(_,k)=>{
+    if(!coord)return r[m][k][i];
+    const offset=(((r.slot*41+k)*3+i)*5120+dim)*2;return active.raw.getUint16(active.off+offset,true);
+  }));
+  if(coord){const buf=new DataView(new ArrayBuffer(4));for(const v of values)for(let j=0;j<v.length;j++){buf.setUint32(0,v[j]*65536,true);v[j]=buf.getFloat32(0,true)}}
+  const traces=values.map((v,i)=>({type:'scatter3d',mode:'lines+markers',x:v.map((_,j)=>j-1),y:v.map(()=>i),z:v,name:axes[i],showlegend:false,
+    line:{width:coord||i===c?5:2},marker:{size:2},hovertemplate:'%{fullData.name} B%{x} = %{z:.5f}<extra></extra>'}));
+  const zaxis=coord?{title:'原生 BF16 值'}:{title:'中心化色分',range:[-limit,limit]};
+  Plotly.react(g,traces,{scene:{xaxis:{title:'块（−1 为嵌入）'},yaxis:{tickvals:axes.map((_,i)=>i),ticktext:axes},zaxis},uirevision:m,margin:{l:0,r:0,t:4,b:0}},{responsive:true,displaylogo:false});
+  el('raw').textContent=coord?site.map((v,i)=>v+' '+values[i][b+1]).join(' / '):d.colors[c]+' · B'+b+' 读出 '+values[c][b+1].toFixed(6)+' · 最终原生色分 '+r.native[c].toFixed(6);
+}
+async function load(){
+  const version=++epoch,r=d.rows[+el('item').value],f=el('file').files[0];active=null;
+  if(!f||!r){draw();return}
+  try{
+    const bytes=new Uint8Array(await f.arrayBuffer()),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+    if(hash!==d.shards[r.shard])throw Error('分片与本题的归档哈希不符');
+    const v=new DataView(bytes.buffer);let end=bytes.length-22;
+    while(end>=0&&v.getUint32(end,true)!==0x06054b50)end--;
+    if(end<0)throw Error('无法读取 ZIP 索引');
+    let p=v.getUint32(end+16,true),raw=null;
+    while(v.getUint32(p,true)===0x02014b50){const n=v.getUint16(p+28,true),e=v.getUint16(p+30,true),c=v.getUint16(p+32,true),pos=v.getUint32(p+42,true);
+      if(new TextDecoder().decode(bytes.subarray(p+46,p+46+n))==='hs.npy'){const start=pos+30+v.getUint16(pos+26,true)+v.getUint16(pos+28,true);
+        const size=v.getUint32(p+20,true);raw=new DataView(await new Response(new Blob([bytes.slice(start,start+size)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());break}
+      p+=46+n+e+c;
+    }
+    if(!raw||raw.getUint8(6)!==1)throw Error('无兼容原场');const off=10+raw.getUint16(8,true);
+    if(raw.byteLength-off!==8*41*3*5120*2)throw Error('原场形状不符');
+    if(version===epoch){active={sha:hash,raw,off};draw()}
+  }catch(err){if(version===epoch){draw();el('raw').textContent='无 · '+err.message}}
+}
+for(const id of ['item','mode','block','color','dim'])el(id).addEventListener('change',draw);el('file').addEventListener('change',load);el('search').addEventListener('input',filter);filter();
+</script></html>

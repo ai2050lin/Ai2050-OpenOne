@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>果色换名 · 晚层读出</title>
+<style>body{max-width:1120px;margin:2rem auto;padding:0 1rem;color:#20364a;font:16px system-ui}select{font:inherit;margin:.35rem}#plot{height:55vh}output{white-space:pre-line}</style>
+<h1>同株换名的晚层果色读数</h1>
+<label>属组 <select id="cohort"><option value="fit">第一组</option><option value="held">第二组</option></select></label>
+<label>原题 <select id="pair"></select></label>
+<label>读数 <select id="view"><option value="direct">原始分差</option><option value="calibrated">独立校准分差</option><option value="projection">残差投影变化</option><option value="rms">归一化分母变化</option></select></label>
+<div id="plot"></div><output id="info"></output>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id), data=JSON.parse(el('data').textContent);
+const stepLimit=Math.max(...data.rows.map(r=>Math.max(...r.updates.flatMap(u=>[...u.projection,...u.rms].map(Math.abs)))));
+function fill(){el('pair').replaceChildren();data.rows.forEach((r,i)=>{if(r.cohort===el('cohort').value)el('pair').add(new Option(r.taxon+' · 句式 '+(r.frame+1),i))});draw()}
+function draw(){const r=data.rows[Number(el('pair').value)],view=el('view').value,step=view==='projection'||view==='rms';
+ const x=step?[32,33,34,35,36,37,38,39]:[31,32,33,34,35,36,37,38,39,40],limit=step?stepLimit:data.limit;
+ const traces=[r.alias,r.taxon].map((name,i)=>({type:'scatter3d',mode:'lines+markers',name,x,y:x.map(()=>i),z:step?r.updates[i][view]:x.map(b=>r.readouts[b===40?'native':view+'/'+b][i]),customdata:x.map(b=>b===40?'最终首步':'B'+b),hovertemplate:'%{customdata} · %{z:.5f}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',traces,{uirevision:step?'update':'margin',margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{tickvals:x,ticktext:traces[0].customdata},yaxis:{tickvals:[0,1],ticktext:['俗名','学名']},zaxis:{title:step?'分差改变量':'资料内最高分 − 资料外最高分',range:[-limit,limit]}}},{responsive:true,displaylogo:false});
+ el('info').textContent=r.ids.map((id,i)=>id+'　token 位置 '+r.position[i]+'，ID '+r.token[i]+'　实际答 '+r.answers[i]).join('\n')+'\n资料列色　'+r.references.join(' / ');}
+el('cohort').onchange=fill;el('pair').onchange=el('view').onchange=draw;fill();
+</script></html>

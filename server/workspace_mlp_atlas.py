@@ -1,11 +1,14 @@
 """Read existing, immutable MLP archives for the model scene."""
 from functools import lru_cache
 import json
+import os
+from pathlib import Path
 from typing import Literal
 
 from fastapi import HTTPException, Query
 import numpy as np
 
+from deploy.workspace_mlp_pack import NAMESPACE, validate as validate_display_manifest
 from server import native_mlp_service as middle
 from server import qwen14_mlp_service as late
 from shared.dist_protocol.mechanism_trace import file_sha, unbits
@@ -22,9 +25,51 @@ def _archive_json(path, stamp):
     return json.loads(path.read_bytes())
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=128)
 def _revision(path, stamp):
     return file_sha(path)
+
+
+class DisplayArchive:
+    @staticmethod
+    def folder(run):
+        data = os.environ.get('AI2050_DIST_DIR')
+        if not data:
+            raise FileNotFoundError('Center data directory is unset')
+        return Path(data).resolve() / NAMESPACE / run
+
+    @classmethod
+    def check(cls, block=None, unit=None, snapshot=None, run=None):
+        try:
+            path = cls.folder(run) / 'manifest.json'
+            manifest = _archive_json(path, path.stat().st_mtime_ns)
+            validate_display_manifest(manifest)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, '3D 显示档案未安装。') from exc
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(409, '3D 显示档案清单无效。') from exc
+        if manifest['run_id'] != run or (snapshot and manifest['model_snapshot'] != snapshot):
+            raise HTTPException(409, '3D 显示档案与模型快照或运行不匹配。')
+        if block is not None and block not in manifest['blocks']:
+            raise HTTPException(422, '此层未安装 3D 显示档案。')
+        if unit is not None and not 0 <= unit < manifest['width']:
+            raise HTTPException(422, '神经元编号越界。')
+        return manifest
+
+    @classmethod
+    def path(cls, name, run):
+        manifest = cls.check(run=run)
+        record = next((item for item in manifest['files'] if item['path'] == name), None)
+        base = cls.folder(run).resolve()
+        path = (base / name).resolve()
+        if record is None or path.parent != base or not path.is_file():
+            raise HTTPException(404, '3D 显示档案缺少所读文件。')
+        stamp = path.stat()
+        if stamp.st_size != record['bytes'] or _revision(path, stamp.st_mtime_ns) != record['sha256']:
+            raise HTTPException(409, '3D 显示档案文件校验失败。')
+        return path
+
+    tokenizer = staticmethod(middle.tokenizer)
 
 
 def archive_revision(service, run):
@@ -32,41 +77,58 @@ def archive_revision(service, run):
     return _revision(path, path.stat().st_mtime_ns)
 
 
+def catalog_entry(service, snapshot, run):
+    try:
+        meta = service.check(snapshot=snapshot, run=run)
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        return None
+    base = service.folder(run)
+    files = {entry['path']: entry['bytes'] for entry in meta['files']}
+
+    def present(name):
+        path = base / name
+        return path.is_file() and path.stat().st_size == files.get(name)
+
+    if not all(present(name) for name in ('documents.json', 'tokenizer.json')):
+        return None
+    blocks = [block for block in meta['blocks'] if all(present(f'B{block}-{name}')
+              for name in ('profile.json', 'cues.json', 'A.npy'))]
+    if blocks:
+        return {'run': run, 'revision': archive_revision(service, run), 'blocks': blocks, 'width': meta['width'],
+                'package_format': meta['schema'], **({'source_revision': meta['source_revision']}
+                if 'source_revision' in meta else {})}
+    return None
+
+
 def archive_catalog(snapshot):
     runs = []
-    for service, run in RUNS:
-        if snapshot != late.SNAPSHOT:
-            break
-        try:
-            meta = service.check(snapshot=snapshot, run=run)
-        except HTTPException as exc:
-            if exc.status_code != 404:
-                raise
-            continue
-        base = service.folder(run)
-        files = {entry['path']: entry['bytes'] for entry in meta['files']}
-        names = ['documents.json', 'tokenizer.json']
-        if any(not (base / name).is_file() or (base / name).stat().st_size != files.get(name) for name in names):
-            continue
-        blocks = [
-            block for block in meta['blocks']
-            if all((base / name).is_file() and (base / name).stat().st_size == files.get(name)
-                   for name in (f'B{block}-profile.json', f'B{block}-cues.json', f'B{block}-A.npy'))
-        ]
-        if blocks:
-            runs.append({'run': run, 'revision': archive_revision(service, run), 'blocks': blocks, 'width': meta['width']})
+    if snapshot == late.SNAPSHOT:
+        for source, run in RUNS:
+            entry = catalog_entry(source, snapshot, run) or catalog_entry(DisplayArchive, snapshot, run)
+            if entry:
+                runs.append(entry)
     return {'schema': 'workspace_mlp_atlas.v1', 'snapshot': snapshot, 'runs': runs}
 
 
 def archive_block(snapshot, block, run, revision, unit=None):
-    service = next((service for service, name in RUNS if run == name), None)
-    if service is None or snapshot != late.SNAPSHOT:
+    source = next((service for service, name in RUNS if run == name), None)
+    if source is None or snapshot != late.SNAPSHOT:
         raise HTTPException(404, '此快照没有对应的 MLP 普查运行。')
-    meta = service.check(block, unit, snapshot=snapshot, run=run)
-    if archive_revision(service, run) != revision:
-        raise HTTPException(409, '归档清单版本已变更，请同步目录。')
-    identity = {'snapshot': snapshot, 'run': run, 'revision': revision, 'block': block, 'width': meta['width']}
-    return service, identity
+    available = False
+    for service in (source, DisplayArchive):
+        try:
+            current = archive_revision(service, run)
+        except FileNotFoundError:
+            continue
+        available = True
+        if current == revision:
+            meta = service.check(block, unit, snapshot=snapshot, run=run)
+            return service, {'snapshot': snapshot, 'run': run, 'revision': revision, 'block': block, 'width': meta['width']}
+    if not available:
+        raise HTTPException(404, '此运行的普查档案未安装。')
+    raise HTTPException(409, '归档清单版本已变更，请同步目录。')
 
 
 def read_archive(service, run, name):

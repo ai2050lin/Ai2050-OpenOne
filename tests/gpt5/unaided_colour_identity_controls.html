@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同一物名的颜色参照</title>
+<style>body{margin:1.5rem auto;max-width:1180px;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .7rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:50vh}pre{white-space:pre-wrap;line-height:1.55}</style>
+<h1>无档案原题 · 物名、参照色与答前原值</h1><label>物体 <select id="q"></select></label><label>问法 <select id="frame"><option value="0">一</option><option value="1">二</option></select></label><label>部件 <select id="part"><option value="head128">B26/H36 · 128 个通道</option><option value="gua36">B36 · 8 个 MLP 单元</option><option value="gua39">B39 · 4 个 MLP 单元</option></select></label><label id="mlp">数值 <select id="field"><option value="2">门控乘积 A</option><option value="0">门 G</option><option value="1">值 U</option></select></label>
+<pre id="detail"></pre><div id="plot"></div><details><summary>逐通道或单元原值</summary><pre id="values"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),all=[...d.pairs,...d.aliases],src={CoDa:'人类典型色',VG:'照片主色'};
+all.forEach((r,i)=>el('q').add(new Option(r.noun?r.noun+' · 同题':r.nouns.join(' / ')+' · 异名',i)));
+const cache=new Map();
+function axis(k,j){const idx=k+j;if(!cache.has(idx)){let v=0;for(const r of Object.values(d.raw))for(const t of r[k])v=Math.max(v,Math.abs(k==='head128'?t:t[j]));cache.set(idx,[-v||-1,v||1])}return cache.get(idx)}
+function draw(){
+ const p=all[+el('q').value],frame=p.frames[+el('frame').value],rows=frame.ids.map(id=>d.raw[id]),names=p.keys.map(k=>d.items[k]),k=el('part').value,j=+el('field').value,head=k==='head128';el('mlp').hidden=head;
+ const indices=head?Array.from({length:128},(_,i)=>i):d.units[k.slice(3)];
+ const lines=rows.map((r,i)=>({type:'scatter3d',mode:'lines+markers',x:indices.map((_,i)=>i),y:indices.map(()=>i),z:head?r[k]:r[k].map(t=>t[j]),name:names[i].noun+' · '+src[names[i].source],text:indices.map(t=>(head?'通道 ':'单元 U')+t),hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'}));
+ Plotly.react('plot',lines,{uirevision:'same',paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:head?'通道':'原生单元',...(head?{}:{tickvals:indices.map((_,i)=>i),ticktext:indices.map(t=>'U'+t)})},yaxis:{title:'题目',tickvals:[0,1],ticktext:lines.map(t=>t.name)},zaxis:{title:'答前原值',range:axis(k,j)}},margin:{l:0,r:0,b:0,t:10}},{responsive:true,displaylogo:false});
+ el('detail').textContent=rows.map((r,i)=>{const n=names[i];return d.questions[r.case_id]+'\n'+src[n.source]+' '+(n.top??'并列')+'　占比 '+n.support.toFixed(3)+'　'+(n.strong?'强参照':'低于材料门')+'　实际首 token '+JSON.stringify(r.word)+' #'+r.top+'　答前位置 ['+r.answer_position+'] #'+r.answer_token_id}).join('\n\n');
+ el('values').textContent=lines.map(t=>t.name+'　'+t.z.map((v,i)=>indices[i]+' = '+v).join('，')).join('\n');
+}
+for(const id of ['q','frame','part','field'])el(id).onchange=draw;draw();
+</script></html>

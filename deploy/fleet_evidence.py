@@ -33,13 +33,31 @@ def case(receipt: dict, case_id: str) -> dict:
     if not source:
         raise HTTPException(422, '回执缺逐题结果')
     path = artifact(receipt, source['name'], 'case_results', 32 * 1024 * 1024)
-    with path.open('rb') as reader:
-        key = json.dumps(case_id, ensure_ascii=False).encode('utf-8')
-        for line in reader:
-            if key in line:
-                row = json.loads(line)
-                if row.get('case_id') == case_id:
-                    return row
+    def matches(row):
+        if not isinstance(row, dict):
+            return False
+        if row.get('case_id') == case_id:
+            return True
+        family = row.get('family_id')
+        return not row.get('case_id') and isinstance(family, str) and case_id == 'family:' + family
+
+    try:
+        with path.open('rb') as reader:
+            first = reader.read(4096).lstrip()[:1]
+            reader.seek(0)
+            if first == b'[':
+                for row in json.load(reader):
+                    if matches(row):
+                        return dict(row, case_id=case_id)
+            else:
+                key = json.dumps(case_id.removeprefix('family:'), ensure_ascii=False).encode('utf-8')
+                for line in reader:
+                    if key in line:
+                        row = json.loads(line)
+                        if matches(row):
+                            return dict(row, case_id=case_id)
+    except (ValueError, TypeError, UnicodeError) as exc:
+        raise HTTPException(422, '逐题档案格式不合法') from exc
     raise HTTPException(404, '档案中没有该原题')
 
 

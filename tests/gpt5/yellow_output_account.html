@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>黄色首词的末层分差</title>
+<style>body{max-width:1180px;margin:1.5rem auto;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem 1rem .2rem 0}select,input{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.6}</style>
+<h1>黄色首词的末层分差</h1><label>原题 <select id="q"></select></label><label>视图 <select id="mode"><option value="account">分差来源</option><option value="units">B39 全层单元</option><option value="round">数值舍入</option></select></label><label id="pick" hidden>单元 <input type="number" id="unit" min="0" max="17407" value="16269"></label>
+<pre id="info"></pre><div id="plot"></div><pre id="reading"></pre>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const values=d.contribution_bytes.map(s=>new Float64Array(decode(s))),acts=d.activation_bytes.map(s=>new Uint16Array(decode(s)));
+const bits=new Uint32Array(1),number=new Float32Array(bits.buffer);
+const labels=['进入末层 MLP 前','四个候选','其余 17,404 个单元','舍入合计','实测分差'],round=['下投影','残差加法','最终归一化','词表投影'];
+const indices=Array.from({length:17408},(_,i)=>i),xs=indices.map(i=>i%128),ys=indices.map(i=>Math.floor(i/128));
+d.rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1),String(i))));
+function inspect(){const i=+el('q').value,j=+el('unit').value;if(!Number.isInteger(j)||j<0||j>=17408)return;
+bits[0]=acts[i][j]<<16;el('reading').textContent='B39/U'+j+'　原生 A = '+number[0]+'　分差贡献 = '+values[i][j];}
+function draw(){const i=+el('q').value,r=d.rows[i],mode=el('mode').value;el('pick').hidden=mode!=='units';
+el('info').textContent=r.prompt+'\n输入末位 '+r.position+' · token ID '+r.token_id+'　实测 '+JSON.stringify(r.target_text)+' #'+r.target+'　竞争 '+JSON.stringify(r.rival_text)+' #'+r.rival+'　分差 '+r.margin;
+let traces,scene;
+if(mode==='units'){traces=[{type:'scatter3d',mode:'markers',x:xs,y:ys,z:Array.from(values[i]),customdata:indices,marker:{size:2,color:Array.from(values[i]),colorscale:'RdBu',cmid:0},hovertemplate:'B39/U%{customdata}　%{z}<extra></extra>'}];
+scene={xaxis:{title:'单元编号 mod 128'},yaxis:{title:'单元编号 ÷ 128（取整）'},zaxis:{title:'分差贡献'}};inspect();}
+else{const names=mode==='account'?labels:round,v=mode==='account'?[r.incoming,r.fixed,r.other,r.rounding.reduce((a,b)=>a+b,0),r.margin]:r.rounding;
+traces=[{type:'scatter3d',mode:'markers',x:v.map((_,j)=>j),y:v.map(()=>0),z:v,text:names,marker:{size:7,color:'#61d5df'},hovertemplate:'%{text}　%{z}<extra></extra>'}];
+scene={xaxis:{title:'来源',tickvals:v.map((_,j)=>j),ticktext:names},yaxis:{visible:false},zaxis:{title:'logit 分差'}};
+el('reading').textContent=names.map((n,j)=>n+' '+v[j]).join('　');}
+const plot=el('plot');Plotly.react(plot,traces,{uirevision:mode,showlegend:false,paper_bgcolor:'#101723',font:{color:'#dfebf4'},scene,margin:{l:0,r:0,t:8,b:0}},{responsive:true,displaylogo:false});
+if(!plot.__hook&&plot.on){plot.__hook=true;plot.on('plotly_click',evt=>{if(el('mode').value==='units'){el('unit').value=evt.points[0].customdata;inspect();}});}}
+el('q').onchange=draw;el('mode').onchange=draw;el('unit').oninput=inspect;draw();
+</script></html>

@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>花果换词前后 · 双位置回放</title>
+<style>body{max-width:1100px;margin:2rem auto;padding:0 1rem;font:16px system-ui;color:#20364a}select{font:inherit;margin:.3rem}#plot{height:56vh}pre{white-space:pre-wrap}</style>
+<h1>同株问花、问果</h1><label>原题 <select id="pair"></select></label><label>位置 <select id="site"><option>器官词</option><option>答词前</option></select></label><label>颜色 <select id="colour"></select></label><div id="plot"></div><output id="value"></output><details><summary>原题与实际回答</summary><pre id="prompt"></pre></details>
+<script>/*PLOTLY*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),data=JSON.parse(el('data').textContent);
+for(const r of data.rows)el('pair').add(new Option(r.genus+' · '+(r.mode==='common'?'俗名':'学名')+' '+(r.frame+1)));
+for(const c of data.colours)el('colour').add(new Option(c));
+function show(){
+ const r=data.rows[el('pair').selectedIndex],s=el('site').selectedIndex,c=el('colour').selectedIndex,bs=data.blocks;
+ const traces=data.colours.map((name,j)=>({type:'scatter3d',name,showlegend:false,mode:'lines+markers',x:bs,y:bs.map(()=>j),z:r.trace.map(b=>b[s][j]),line:{width:j===c?7:2,color:j===c?'#205781':'#a7b4c1'},marker:{size:j===c?4:2},hovertemplate:name+' · B%{x} · %{z:.5f}<extra></extra>'}));
+ Plotly.react('plot',traces,{uirevision:'paired',margin:{l:0,r:0,t:0,b:0},scene:{xaxis:{title:'块输出',tickvals:bs},yaxis:{title:'色词',tickvals:traces.map((_,i)=>i),ticktext:data.colours},zaxis:{title:'果减花 · 中心化读数',range:[-data.limit,data.limit]}}},{responsive:true,displaylogo:false});
+ el('value').textContent=bs.map((b,i)=>'B'+b+'　'+r.trace[i][s][c].toFixed(5)).join('　｜　')+'　｜　最终原模型　'+r.actual[c].toFixed(5);
+ el('prompt').textContent=r.ids.map((id,i)=>id+'\n'+r.prompts[i]+'\n当前 token 索引 '+r.positions[i][s]+'，ID '+r.token_ids[i][s]+'\n实际回答 '+JSON.stringify(r.output[i])+'，资料接受 '+r.refs[i].join('/')).join('\n\n');
+}
+for(const id of ['pair','site','colour'])el(id).onchange=show;show();
+</script></html>

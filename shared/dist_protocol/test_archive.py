@@ -182,7 +182,7 @@ class Archive:
         with self.db() as db:
             return [{**dict(row), **{key:json.loads(row[key]) if row[key] else None
                                      for key in ('plan','receipt','final')}}
-                    for row in db.execute('''SELECT r.id,r.state,r.archive_state,r.reason,r.decision,r.source_run_id,
+                    for row in db.execute('''SELECT r.id,r.created,r.state,r.archive_state,r.reason,r.decision,r.source_run_id,
                         r.receipt,r.final,p.plan FROM runs r JOIN preflights p ON r.preflight_id=p.id
                         ORDER BY r.created DESC,r.id''')]
 

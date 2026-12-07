@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同株花果的自由回答</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}#plot{height:55vh}pre{white-space:pre-wrap}</style>
+<h1>同株花果的自由回答</h1><label>显示 <select id="filter"><option value="eligible">同答同色，一处符合资料</option><option value="all">全部原题</option></select></label>
+<label>物种与问法 <select id="q"></select></label><div id="plot"></div><p id="info"></p><details><summary>两道原文和评分依据</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),{colors,rows}=JSON.parse(el('data').textContent);
+function draw(){
+ const opt=el('q').value;if(!opt){el('info').textContent='无';return}const r=rows[Number(opt)],names=['花','果'];
+ const traces=names.map((n,i)=>({type:'scatter3d',mode:'markers',name:n,x:colors.map((_,j)=>j),y:colors.map(()=>i),z:r.palette_scores[i],text:colors,
+ hovertemplate:n+' · %{text}<br>色词组原分 %{z}<extra></extra>'}));
+ Plotly.react('plot',traces,{margin:{l:0,r:0,t:10,b:0},scene:{xaxis:{title:'候选色词组',tickvals:colors.map((_,i)=>i),ticktext:colors},yaxis:{title:'原题器官',tickvals:[0,1],ticktext:names},zaxis:{title:'首步归档色词组分数'}}},{responsive:true,displaylogo:false});
+ el('info').textContent=names.map((n,i)=>n+'回答 '+r.answers[i]+'，资料列出 '+r.refs[i].join(' / ')).join('。')+'。';
+ el('prompts').textContent=names.map((n,i)=>r.rows[i]+'\n'+r.prompts[i]+'\n首 token '+r.first[i]).join('\n\n')+'\n\n'+r.source;
+}
+function choose(){el('q').replaceChildren();rows.forEach((r,i)=>{if(el('filter').value==='all'||r.reason==='eligible')el('q').add(new Option(r.display+' · '+r.mode+' · 句式 '+(r.frame+1)+' · '+r.cohort,String(i)))});draw();}
+el('q').onchange=draw;el('filter').onchange=choose;choose();</script></html>

@@ -18,7 +18,8 @@ export function readDatabaseLocation() {
   const source = filters.get('source');
   const scope = ['evidence','directions','goodfire','history','center','published'].includes(source) ? source
     : /^(gf-|\d+$)/.test(record) ? 'goodfire' : record ? 'center' : 'evidence';
-  return {scope, query:(filters.get('q') || record).slice(0,500), group:filters.get('group') || '',
+  return {scope, nativeCounter:scope==='evidence' && filters.get('example')==='native-counter',
+    query:(filters.get('q') || record).slice(0,500), group:filters.get('group') || '',
     kind:filters.get('method') || '', model:filters.get('model') || '', centerFamily:filters.get('family') || '',
     part:filters.get('part') || '', domain:filters.get('domain') || '', state:filters.get('state') || '',
     advanced:Object.fromEntries([...filters].filter(([key])=>key.startsWith('run_')).map(([key,value])=>[key.slice(4),value])),

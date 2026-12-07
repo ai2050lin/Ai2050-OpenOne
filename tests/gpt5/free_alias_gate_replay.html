@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>同株换名与 B39 写入</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}#plot{height:52vh}select{font:inherit;max-width:100%}pre{white-space:pre-wrap}td,th{text-align:right;padding:.3rem .65rem}th:first-child,td:first-child{text-align:left}</style>
+<h1>同株换名与 B39 写入</h1><label>物种、器官与问法 <select id="q"></select></label>
+<label>色词 <select id="c"></select></label><div id="plot"></div><p id="info"></p>
+<table><thead><tr><th>名称</th><th>MLP 单元</th><th>G 原值</th><th>U 原值</th><th>门控乘积原值</th></tr></thead><tbody id="values"></tbody></table>
+<details><summary>两道原题</summary><pre id="prompts"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id),data=JSON.parse(el('data').textContent);
+data.rows.forEach((r,i)=>el('q').add(new Option([r.taxon,r.part,Number(r.frame)+1,r.cohort].join(' · '),String(i))));
+data.colors.forEach((w,i)=>el('c').add(new Option(w,String(i))));
+function draw(){
+ const row=data.rows[Number(el('q').value)],c=Number(el('c').value);
+ const terms=[['gate','门变化'],['value','值变化'],['group','两单元总写入'],['full','整层实际写入']];
+ Plotly.react('plot',terms.map(([k,label],i)=>({type:'scatter3d',mode:'markers',name:label,x:data.colors.map((s,j)=>j),y:data.colors.map(()=>i),z:row[k],text:data.colors,hovertemplate:label+' · %{text}<br>%{z}<extra></extra>'})),{margin:{t:8,b:4,l:0,r:0},scene:{xaxis:{title:'色词',tickvals:data.colors.map((s,i)=>i),ticktext:data.colors},yaxis:{title:'写入项',tickvals:[0,1,2,3],ticktext:terms.map(v=>v[1])},zaxis:{title:'俗名减学名 · 未归一化投影'}}},{responsive:true,displaylogo:false});
+ el('info').textContent='学名回答 '+row.answers[0]+'，俗名回答 '+row.answers[1]+'。资料所列颜色 '+row.refs.join(' / ')+'。';
+ el('values').replaceChildren();
+ row.names.forEach((n,i)=>data.groups[c].forEach((u,j)=>{const tr=el('values').insertRow();[n,u,...['g','u','a'].map(k=>row.unit_values[i][k][c][j])].forEach(v=>tr.insertCell().textContent=String(v))}));
+ el('prompts').textContent=data.prompts[row.ids[0]].join('\n\n');
+}
+el('q').onchange=el('c').onchange=draw;draw();
+</script></html>

@@ -39,22 +39,22 @@ AI2050 是一个开源的分布式研究平台。中心服务器保存图谱数�
 
 最简方式：双击仓库根目录的 `start_client.bat`（关闭窗口即停止客户端）。
 在 VS Code 的「运行和调试」选择 **Local Client (Electron + Backend)** 后按 F5。
-它会启动或复用 `5001` 本机后端，验证健康接口后，再通过 `5173` 打开 Electron 窗口。
+它会启动或复用 `5001` 本机后端，验证健康接口后，打开加载 `http://127.0.0.1:15173/` 的 Electron 窗口。
 这个入口只为本次启动指定本机后端。**Client (Electron)** 沿用桌面客户端中保存的服务器。
 
 ```powershell
-# ── 前端 ── 默认 http://localhost:5173（5001 是后端 API，勿混淆）
+# ── 前端 ── 默认 http://127.0.0.1:15173（后端 API 使用 5001）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_visualization.ps1
 .\scripts\start_visualization.ps1 -Install          # 首次安装依赖
-.\scripts\start_visualization.ps1 -Port 5174        # 更换端口
+.\scripts\start_visualization.ps1 -Port 15174       # 更换端口
 .\scripts\start_visualization.ps1 -Stop             # 停止并确认端口释放
 .\scripts\start_visualization.ps1 -Status           # 查端口 / 守护进程 / 日志
 .\scripts\start_visualization.ps1 -Foreground       # 前台守护（Ctrl+C 停止）
 ```
 
-前端启动由 `scripts/dev_server.mjs` 托管：幂等复用、僵死端口回收、等到 HTTP 200
-才打印地址、vite 异常退出自动退避重启；全部输出带时间戳写入 `.run/devserver.log`。
-**客户端打不开时先看 `-Status`，再看该日志**——不再需要靠重开碰运气。
+前端启动由 `scripts/dev_server.mjs` 托管。开发模式会验证 AI2050 入口和 Vite 客户端模块，
+确认就绪后打印地址。Vite 异常退出后会自动退避重启，默认日志为 `.run/devserver-15173.log`。
+客户端打不开时，运行 `-Status` 查看故障原因和当前日志路径。
 
 ```powershell
 # ── 后端 ── 默认 http://localhost:5001

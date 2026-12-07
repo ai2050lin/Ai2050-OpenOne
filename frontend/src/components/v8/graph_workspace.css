@@ -102,6 +102,11 @@
   background: white; border-bottom: 1px solid var(--ow-line);
 }
 .ow-graph .ow-popup-header h4 span { margin-left: 5px; color: var(--ow-blue); font-family: Consolas, monospace; }
+.ow-graph .ow-popup-handle {
+  display: block; width: 100%; padding: 0; border: 0; background: transparent;
+  text-align: left; font: inherit; color: inherit; cursor: grab; touch-action: none; user-select: none;
+}
+.ow-graph .ow-popup-handle:active { cursor: grabbing; }
 .ow-graph .ow-popup-actions { margin: 7px 0; }
 .ow-graph .ow-popup-inspector { min-width: 0; overflow-wrap: anywhere; }
 .ow-graph .ow-popup-inspector .v6-toolbar { flex-wrap: wrap; }
@@ -323,3 +328,6 @@ body:has(.ow-graph > .aw-space.max) .op-databar-host { visibility: hidden; }
 .ow-graph .ow-mlp-atlas-contexts article header { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; }
 .ow-graph .ow-mlp-atlas-contexts article header button { margin-left:auto; }
 .ow-graph .ow-mlp-atlas-report output { font-variant-numeric:tabular-nums; }
+.ow-cross-layer select { max-width: 100%; }
+.ow-cross-layer code { overflow-wrap: anywhere; }
+.ow-cross-layer .ow-console-heading small { font-weight: normal; color: var(--ow-muted); }

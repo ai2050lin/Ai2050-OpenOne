@@ -4,7 +4,7 @@ param(
     [ValidateSet('dev', 'build', 'preview', 'lint', 'client')]
     [string]$Mode = 'dev',
     [ValidateRange(1, 65535)]
-    [int]$Port = 5173,
+    [int]$Port = 15173,
     [switch]$Install,
     [switch]$LocalBackend,
     # 守护方式（默认：VSCode 终端里自动脱管，普通终端里前台守护）
@@ -209,7 +209,7 @@ try {
             # 它会让 electron.exe 以纯 Node 模式运行：不弹窗口、main.js 当脚本跑完即退。
             # 启动客户端前必须清除。
             Remove-Item Env:\ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-            $env:AI2050_CLIENT_DEV_URL = "http://localhost:$Port/"
+            $env:AI2050_CLIENT_DEV_URL = "http://127.0.0.1:$Port/"
             Write-Host "[AI2050] Electron client -> $($env:AI2050_CLIENT_DEV_URL)" -ForegroundColor Green
             & $electronExe $frontendRoot
             exit $LASTEXITCODE

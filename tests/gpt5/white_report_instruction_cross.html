@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>白色物体 · 指令与档案</title>
+<style>body{margin:1.5rem auto;max-width:1170px;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .7rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:51vh}pre{white-space:pre-wrap;line-height:1.55}</style>
+<h1>白色物体 · 档案与选源指令</h1>
+<p id="status"></p><label>原题组 <select id="item"></select></label><label>B36/U6198 <select id="field"><option value="2">门控乘积 A</option><option value="0">门 G</option><option value="1">值 U</option></select></label>
+<div id="plot"></div><pre id="values"></pre><div id="detail"></div>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+const stage={technical:'技术复算',calibration:'校准',evaluation:'跨组复验'},sites=['物名末位','实际属性词','答词前'];
+const cell={'white/general':'报白 · 凭常识','white/recorded':'报白 · 按记录','gray/general':'报灰 · 凭常识','gray/recorded':'报灰 · 按记录',recall:'回忆',copy:'抄白',foil:'抄灰',shape:'问形状'};
+const groups=new Map();
+for(const r of d.records){const k=[r.stage,r.family_id,r.frame].join('/');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+const ordered=[...groups.entries()].sort(([,a],[,b])=>(a[0].stage==='technical')-(b[0].stage==='technical'));
+for(const [k,g] of ordered){const r=g[0];el('item').add(new Option(stage[r.stage]+' · '+r.noun+' · 问法 '+(r.frame+1),k))}
+el('status').textContent=Object.entries(d.gates).map(([s,v])=>stage[s]+(v?'通过':'未过门')).concat(d.unrun.map(s=>stage[s]+'未运行')).join('　');
+function draw(){
+ const g=groups.get(el('item').value),j=+el('field').value,measured=g.filter(r=>r.GUA);
+ const trace=measured.map((r,i)=>({type:'scatter3d',mode:'markers+lines',name:cell[r.cell],x:[0,1,2],y:[i,i,i],z:r.GUA.map(a=>a[j]),text:sites,hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'}));
+ const all=d.records.flatMap(r=>r.GUA?r.GUA.map(a=>a[j]):[]),range=all.length?[Math.min(...all)-.1,Math.max(...all)+.1]:[-1,1];
+ Plotly.react('plot',trace,{uirevision:'fixed',paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:'输入位置',tickvals:[0,1,2],ticktext:sites},yaxis:{title:'条件',tickvals:trace.map((_,i)=>i),ticktext:trace.map(t=>t.name)},zaxis:{title:el('field').selectedOptions[0].text,range}},margin:{l:0,r:0,t:10,b:0}},{responsive:true,displaylogo:false});
+ el('values').textContent=g.map(r=>cell[r.cell]+'　'+(r.GUA?r.GUA.map(a=>a[j]).join(' / '):'无 · '+r.missing)).join('\n');
+ el('detail').replaceChildren();for(const r of g){const p=document.createElement('pre');p.textContent=cell[r.cell]+' · '+(r.origin==='archived'?'原档案':'本轮采集')+'\n'+r.prompt+'\n实际输出 '+JSON.stringify(r.output)+'　生成 token '+JSON.stringify(r.tokens)+'　自然结束 '+(r.eos?'是':r.eos===false?'否':'无')+(r.correct===false?'　反例':'')+'\n'+sites.map((s,i)=>s+' ['+r.positions[i]+'] #'+r.site_ids[i]+' '+JSON.stringify(r.site_text[i])).join('　');el('detail').append(p)}
+}
+el('item').onchange=draw;el('field').onchange=draw;draw();
+</script></html>

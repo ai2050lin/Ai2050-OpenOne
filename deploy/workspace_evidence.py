@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 import hashlib
 import json
+import math
 import re
 
 from deploy import test_record_catalog as records
@@ -138,6 +139,8 @@ def published_rows():
                         row['counter'] = '模型答对，最高注意力分给了另一条记录。'
                 if prompt_verified and case in prompts.get('prompts',{}):
                     row['prompt'] = as_text(prompts['prompts'][case],12_000)
+                    if workspace.SHA.fullmatch(prompts.get('materialsSha256') or ''):
+                        row['material_sha256'] = prompts['materialsSha256']
                 attach_readouts(row,refs)
                 if row.get('readouts'):
                     row['note'] = None
@@ -185,11 +188,86 @@ def artifacts(receipt, role):
             and item['availability']=='uploaded' and item['name'].endswith(('.json','.jsonl'))]
 
 
+def finite_number(value):
+    return type(value) in (float,int) and math.isfinite(value)
+
+
+def prefix_comparisons(found):
+    """Eight held-out forecasts can refer to the same measured response."""
+    grouped = {}
+    for raw, checksum in found:
+        key = (checksum,raw.get('case_id'),raw.get('input_sha256'))
+        if key not in grouped:
+            grouped[key] = dict(raw,actual_output=raw.get('actual_answer'),comparisons=[])
+        first = grouped[key]
+        if first.get('actual_answer')!=raw.get('actual_answer') or first.get('actual_backup_margin')!=raw.get('actual_backup_margin'):
+            raise ValueError('inconsistent observed response across forecasts of the same input')
+        first['comparisons'].append({k:raw.get(k) for k in ('split','method','predicted_color','predicted_backup_margin')})
+    return [(raw,key[0]) for key,raw in grouped.items()]
+
+
+def sealed_forecast_file(run, inventory):
+    """Require the same sealed objects in a separate completed, earlier preparation."""
+    plan = run['plan']
+    binding = plan.get('execution_binding') or {}
+    parent = inventory.get(binding.get('preparation_run'))
+    receipt = (parent or {}).get('receipt') or {}
+    if (not parent or parent['state']!='completed' or run['state']!='completed'
+            or parent['archive_state']!='server_verified' or run['archive_state']!='server_verified'
+            or parent['plan']['analysis']['method_version']!='status-prefix-prospective-preparation-v1'
+            or receipt.get('receipt_sha256')!=binding.get('preparation_receipt')
+            or not 0<receipt.get('verified_at',0)<run.get('created',0)
+            or parent['plan']['acquisition']['model_snapshot']!=plan['acquisition']['model_snapshot']):
+        return None
+    selection = plan['analysis'].get('selection',{})
+    if selection.get('method_targets')!=['blue_minus_green','yellow_minus_green','G','U','A']:
+        return None
+    expected = (
+        ('questions.jsonl','questions','questions',plan['dataset'].get('questions_file_sha256')),
+        ('proposal.json','protocol','protocol',binding.get('proposal_sha256')),
+        ('predictions.private.jsonl','case_results','derived',selection.get('forecast_sha256')))
+    sealed = None
+    for name,old_role,new_role,sha in expected:
+        if not isinstance(sha,str) or not workspace.SHA.fullmatch(sha):
+            return None
+        for source,role in ((receipt,old_role),(run['receipt'],new_role)):
+            matches = [a for a in artifacts(source,role) if a['name']==name]
+            if len(matches)!=1 or matches[0]['sha256']!=sha:
+                return None
+            if role=='derived':
+                sealed = matches[0]
+    return sealed
+
+
+def prospective_comparisons(raw, pred):
+    if not pred or any(pred.get(k)!=raw.get(k) for k in ('case_id','family','frame','input_sha256')):
+        return None
+    colors = ('绿','蓝','黄')
+    backup = pred.get('backup')
+    scores = raw.get('color_scores') or {}
+    methods = ('mean','position','token_ngram','relational')
+    forecast = pred.get('forecast')
+    if (backup not in colors[1:] or not isinstance(forecast,dict) or set(forecast)!=set(methods)
+            or not isinstance(scores,dict) or not all(finite_number(scores.get(c)) for c in colors)):
+        return None
+    comparisons = []
+    for method in methods:
+        vector = forecast[method]
+        if not isinstance(vector,list) or len(vector)!=5 or not all(finite_number(v) for v in vector):
+            return None
+        estimates = [0.,*vector[:2]]
+        comparisons.append(dict(split='新正文 '+raw['frame'],method=method,
+            predicted_color=colors[max(range(3),key=estimates.__getitem__)],
+            predicted_backup_margin=estimates[colors.index(backup)]))
+    return dict(actual_backup_margin=scores[backup]-scores['绿'],comparisons=comparisons)
+
+
 def private_rows(omissions, public_cases):
     store = workspace.archive()
     refs = observation_refs('private')
     bytes_left, cases_left = READ_BUDGET, CASE_BUDGET
-    for run in store.search_inventory():
+    inventory = {r['id']:r for r in store.search_inventory()}
+    for run in inventory.values():
         plan, receipt, final = run['plan'], run['receipt'] or {}, run['final'] or {}
         acq = plan['acquisition']
         snapshot, identity = acq['model_snapshot'], run['id']
@@ -223,9 +301,16 @@ def private_rows(omissions, public_cases):
             if len(rows)>cases_left:
                 omissions['budget']+=1
             cases_left-=min(cases_left,len(rows))
+        prospective = basis['method']=='status-prefix-prospective-v1'
         questions = {}
+        question_hashes = {}
+        positions = {}
         if found:
             for obj in artifacts(receipt,'questions'):
+                if prospective and (obj['name']!='questions.jsonl'
+                        or obj['sha256']!=plan['dataset'].get('questions_file_sha256')):
+                    omissions['identity']+=1
+                    continue
                 if bytes_left<obj['size']:
                     continue
                 bytes_left-=obj['size']
@@ -233,12 +318,46 @@ def private_rows(omissions, public_cases):
                     key = question.get('case_id') or question.get('id')
                     if isinstance(key,str) and question.get('snapshot',snapshot)==snapshot:
                         questions.setdefault(key,question.get('prompt') or question.get('input') or question.get('text'))
+                        if workspace.SHA.fullmatch(str(question.get('input_sha256') or '')):
+                            question_hashes[key] = question['input_sha256']
+                            if prospective:
+                                ids,position = question.get('input_ids'),question.get('readout')
+                                if isinstance(ids,list) and ids and type(position) is int and position==len(ids)-1:
+                                    positions[key] = (position,ids[position])
+        preparation = basis['method']=='status-prefix-prospective-preparation-v1'
+        predictions = {}
+        if prospective and found:
+            sealed = sealed_forecast_file(run,inventory)
+            if sealed is None:
+                omissions['identity']+=1
+            elif sealed['size']>bytes_left:
+                omissions['budget']+=1
+            else:
+                bytes_left-=sealed['size']
+                forecasts = artifact_rows(store,sealed)
+                if forecasts is None:
+                    omissions['unreadable']+=1
+                else:
+                    for pred in forecasts:
+                        key = pred.get('case_id')
+                        if isinstance(key,str):
+                            predictions[key] = None if key in predictions else pred
+        if basis['method']=='status-margin-prefix-v1':
+            try:
+                found = prefix_comparisons(found)
+            except ValueError:
+                omissions['identity']+=1
+                found = []
         cases = []
         seen = set()
         for raw, checksum in found:
             case = raw.get('case_id') or raw.get('id')
             if (not isinstance(case,str) or not case or raw.get('run_id',identity)!=identity
                     or raw.get('model_snapshot',snapshot)!=snapshot):
+                omissions['identity']+=1
+                continue
+            if (preparation or prospective or basis['method'] in {'status-margin-prefix-v1','status-boundary-failure-v1'}) and (
+                    case not in question_hashes or raw.get('input_sha256')!=question_hashes[case]):
                 omissions['identity']+=1
                 continue
             arm = as_text(raw.get('arm'),120)
@@ -251,11 +370,33 @@ def private_rows(omissions, public_cases):
             row = {**basis,'id':f'{identity}:{checksum}:{case}:{arm}:{trace}', 'source':'case','case_id':case,'arm':arm,
                    'family':raw.get('family_id') or raw.get('family'),'input':as_text(raw.get('input') or
                        raw.get('prompt') or raw.get('question') or raw.get('text') or questions.get(case),12_000),
-                   'output':as_text(raw.get('output') or raw.get('actual_output') or raw.get('actual') or (top.get('text') if isinstance(top,dict) else top)),
+                   'output':as_text(raw.get('output') or raw.get('actual_output') or raw.get('actual') or
+                       (raw.get('answer') if prospective or basis['method'] in {'b39-status-gate-v1','status-boundary-failure-v1'} else None) or (top.get('text') if isinstance(top,dict) else top)),
                    'correct':raw.get('correct',raw.get('correct_first_token')),
                    'counter':as_text(raw.get('counterexample') or raw.get('error')),
                    'coverage':[*basis['coverage'],'case'],'case_sha256':checksum,
                    'note':'该题的逐题文件可读，中心尚无绑定的原生切片。'}
+            if 'comparisons' in raw and basis['method']=='status-margin-prefix-v1':
+                row.update(comparisons=raw['comparisons'],actual_backup_margin=raw['actual_backup_margin'])
+            if prospective:
+                capture = acq['capture']
+                if (verified and case in positions and capture.get('targets')==['B39/U16269']
+                        and capture.get('readouts')==['last_prompt_token']
+                        and all(finite_number(raw.get(k)) for k in ('G','H','U','A'))):
+                    position,token = positions[case]
+                    row['unit_observation'] = dict(target='B39/U16269',position=position,token_id=token,
+                        values={k:raw[k] for k in ('G','H','U','A')})
+                if raw.get('ended') is False:
+                    row['counter'] = '达到生成长度上限，显示已生成的片段。'
+                if predictions:
+                    joined = prospective_comparisons(raw,predictions.get(case))
+                    if joined:
+                        row.update(joined)
+                        row['forecast_sha256'] = sealed['sha256']
+                    else:
+                        omissions['identity']+=1
+            if preparation:
+                row.update(coverage=list(basis['coverage']),note='本条记录保存测量前封存的预测。')
             origin = public_cases.get((raw.get('source_run'),snapshot,case))
             if origin and origin.get('prompt') and origin['prompt']==row['input']:
                 row['source_case'] = {'run':origin['run_id'],'case':case}
@@ -263,7 +404,7 @@ def private_rows(omissions, public_cases):
             if row.get('readouts'):
                 row['note'] = None
             cases.append(row)
-        if cases:
+        if any('case' in case['coverage'] for case in cases):
             run_row['coverage'] = [*basis['coverage'],'case']
         if any(case.get('readouts') for case in cases):
             run_row['coverage'].append('native')
@@ -341,9 +482,13 @@ def search(q='', source='', coverage='', snapshot='', family='', target='', posi
             continue
         points = [item for item in row.get('readouts',[]) if (position is None or item['position']==position)
                   and (token_id is None or item['token_id']==token_id)]
-        if (position is not None or token_id is not None) and not points:
+        unit = row.get('unit_observation')
+        scalar_match = (unit and (not target or unit['target']==target)
+                        and (position is None or unit['position']==position)
+                        and (token_id is None or unit['token_id']==token_id))
+        if (position is not None or token_id is not None) and not (points or scalar_match):
             continue
-        if target and not target_matches(row,target,points):
+        if target and not (scalar_match or target_matches(row,target,points)):
             continue
         if target and points:
             points = [item for item in points if target_matches(row,target,[item])]

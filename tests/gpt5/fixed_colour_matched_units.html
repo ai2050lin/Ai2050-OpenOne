@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同题选色 · 单元原值对照</title>
+<style>body{max-width:1160px;margin:1.5rem auto;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .8rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.6}</style>
+<h1>同题选色 · 单元原值对照</h1>
+<label>原题 <select id="q"></select></label><label>层 <select id="layer"><option>36</option><option>39</option></select></label><label>匹配组 <select id="panel"></select></label>
+<pre id="info"></pre><div id="plot"></div><details><summary>逐单元原值</summary><pre id="values"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),word=x=>({colour:'颜色词',punctuation:'标点'}[x]||x);
+d.rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+(r.task==='hue'?'预测色词':'预测格式')+' · '+r.split,i)));
+function draw(){const r=d.rows[+el('q').value],layer=el('layer').value,p=+el('panel').value,has=!!r.controls.length;
+const values=[r.fixed[layer]],ids=[d.units[layer]],names=['候选组'];
+if(has){values.push(r.controls[p][layer]);ids.push(d.panels[r.roster][p][layer]);names.push('匹配组');}
+const traces=values.map((v,i)=>({type:'scatter3d',mode:'markers',name:names[i],x:v.map((_,j)=>j+1),y:v.map(()=>i),z:v,text:ids[i].map(u=>'B'+layer+'/U'+u),marker:{size:6,color:i?'#efa359':'#60d5ee'},hovertemplate:'%{text}　A = %{z}<extra>%{fullData.name}</extra>'}));
+Plotly.react('plot',traces,{uirevision:layer,paper_bgcolor:'#101723',font:{color:'#dfebf4'},scene:{xaxis:{title:'组内配对序号',dtick:1},yaxis:{title:'单元组',tickvals:[0,1],ticktext:['候选','匹配']},zaxis:{title:'答词前门控乘积 A'}},margin:{l:0,r:0,t:8,b:0}},{responsive:true,displaylogo:false});
+el('info').textContent=r.prompt+'\n答词前位置 '+r.position+'　token ID '+r.token_id+'\n模型实际输出类别 '+word(r.actual)+'　候选组预测 '+word(r.prediction)+'　匹配组预测 '+(has?word(r.guesses[p]):'无')+'\n匹配支持 '+({full:'每个单元均有至少 16 个备选',limited:'部分单元备选不足 16 个',unmatched:'无 · 无法为整组找到合格对照'}[r.status]);
+el('values').textContent=traces.map(t=>t.name+'　'+t.z.map((v,i)=>t.text[i]+' = '+v).join('，')).join('\n');}
+function choose(){const r=d.rows[+el('q').value],panel=el('panel'),previous=panel.selectedIndex;panel.replaceChildren();
+if(r.controls.length){for(let i=0;i<r.controls.length;i++)panel.add(new Option(String(i+1),i));panel.selectedIndex=Math.max(0,previous);}
+else panel.add(new Option('无','0'));panel.disabled=!r.controls.length;draw();}
+el('q').onchange=choose;el('layer').onchange=draw;el('panel').onchange=draw;choose();
+</script></html>

@@ -52,7 +52,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -86,6 +86,7 @@ if not ADMIN_TOKEN:
     print('[distributed_service] AI2050_DIST_ADMIN_TOKEN 未设置：本次进程使用随机管理令牌 '
           f'{ADMIN_TOKEN}（管理员账号会话同样可用；写进环境变量可固定）', flush=True)
 NEWS_OFFLINE = os.environ.get('AI2050_DIST_NEWS_OFFLINE', '') == '1'
+NODE_REGISTER_PER_MINUTE = 60
 
 router = APIRouter(prefix='/api', tags=['distributed'])
 
@@ -179,6 +180,9 @@ def _init_db() -> sqlite3.Connection:
                 node_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, name TEXT,
                 gpu TEXT, model TEXT, dtype TEXT, trust TEXT DEFAULT 'unverified',
                 created_at REAL, last_seen REAL);
+            CREATE TABLE IF NOT EXISTS node_registration_rates(
+                source TEXT PRIMARY KEY, window INTEGER NOT NULL, count INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_registration_window ON node_registration_rates(window);
             CREATE TABLE IF NOT EXISTS templates(
                 tm_id TEXT PRIMARY KEY, version INTEGER, name TEXT, dim TEXT,
                 description TEXT, metric_pin TEXT, model_pin TEXT,
@@ -518,20 +522,34 @@ class ClaimReq(BaseModel):
 
 
 @router.post('/nodes/register')
-def node_register(b: NodeReg, response: Response) -> dict:
-    node_id = 'NODE-' + uuid.uuid4().hex[:4].upper()
+def node_register(b: NodeReg, request: Request, response: Response) -> dict:
+    now = time.time()
+    window = int(now // 60)
+    source = hashlib.sha256((request.client.host if request.client else 'unknown').encode()).hexdigest()
     token = uuid.uuid4().hex + uuid.uuid4().hex[:8]
     db = _db()
     with _db_lock:
-        owner = _accounts.consume_bind_code(db, b.bind_code, node_id) if b.bind_code else None
-        if b.bind_code and owner is None:
-            raise HTTPException(400, '绑定码无效、已过期或已被使用：在客户端「参与测试」重新生成')
-        db.execute(
-            'INSERT INTO nodes(node_id,token_hash,name,gpu,model,dtype,trust,created_at,last_seen,owner_user_id,vram_total_mb) '
-            'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-            (node_id, hashlib.sha256(token.encode()).hexdigest(), b.name,
-             b.gpu, b.model, b.dtype, b.trust, time.time(), time.time(), owner, b.vram_mb or None))
-        db.commit()
+        with db:
+            db.execute('DELETE FROM node_registration_rates WHERE window<?', (window-1,))
+            db.execute('''INSERT INTO node_registration_rates VALUES(?,?,1) ON CONFLICT(source) DO UPDATE SET
+                       count=CASE WHEN window=excluded.window THEN MIN(count+1,?) ELSE 1 END, window=excluded.window''',
+                       (source, window, NODE_REGISTER_PER_MINUTE+1))
+            count = db.execute('SELECT count FROM node_registration_rates WHERE source=?', (source,)).fetchone()[0]
+        if count > NODE_REGISTER_PER_MINUTE:
+            raise HTTPException(429, '节点注册达到来源地址限额',
+                                headers={'Retry-After': str(max(1, int((window+1)*60-now+1)))})
+        with db:
+            node_id = 'NODE-' + uuid.uuid4().hex[:4].upper()
+            while db.execute('SELECT 1 FROM nodes WHERE node_id=?', (node_id,)).fetchone():
+                node_id = 'NODE-' + uuid.uuid4().hex[:4].upper()
+            owner = _accounts.consume_bind_code(db, b.bind_code, node_id) if b.bind_code else None
+            if b.bind_code and owner is None:
+                raise HTTPException(400, '绑定码无效、已过期或已被使用：在客户端「参与测试」重新生成')
+            db.execute(
+                'INSERT INTO nodes(node_id,token_hash,name,gpu,model,dtype,trust,created_at,last_seen,owner_user_id,vram_total_mb) '
+                'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                (node_id, hashlib.sha256(token.encode()).hexdigest(), b.name,
+                 b.gpu, b.model, b.dtype, b.trust, now, now, owner, b.vram_mb or None))
     response.status_code = 201
     return {'node_id': node_id, 'node_token': token, 'owner_bound': bool(owner),
             'note': 'token 仅本次返回，请保存在节点本地 credentials 文件'}

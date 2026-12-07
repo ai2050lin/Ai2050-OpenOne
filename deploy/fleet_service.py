@@ -14,8 +14,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
+from contextlib import contextmanager
 import json
 import os
+import secrets
 import sqlite3
 import sys
 import threading
@@ -30,6 +33,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 from urllib.parse import urlencode
 from deploy import fleet_evidence as E
+from deploy import fleet_controls as F
 from deploy.research_library import services
 
 HERE = Path(__file__).resolve().parent
@@ -130,7 +134,52 @@ class FleetStore:
         self._lock = threading.RLock()      # 可重入：conn() 在写锁内首次建连接时要登记
         self._conns: List[sqlite3.Connection] = []
         self.conn().executescript(ddl)
+        columns = {row['name'] for row in self.conn().execute('PRAGMA table_info(tasks)')}
+        for name, declaration in (('phase', "TEXT NOT NULL DEFAULT ''"), ('generation', 'INTEGER NOT NULL DEFAULT 0')):
+            if name not in columns:
+                self.conn().execute(f'ALTER TABLE tasks ADD COLUMN {name} {declaration}')
+        self.conn().executescript(F.SCHEMA)
+        receipt_columns = {row['name'] for row in self.conn().execute('PRAGMA table_info(fleet_receipts)')}
+        if 'replays' not in receipt_columns:
+            self.conn().execute('ALTER TABLE fleet_receipts ADD COLUMN replays INTEGER NOT NULL DEFAULT 0')
         self.conn().commit()
+        self._lock_wait = deque(maxlen=4096)
+        self._db_wait = deque(maxlen=4096)
+
+    @contextmanager
+    def write(self):
+        started = time.perf_counter()
+        with self._lock:
+            db = self.conn()
+            if db.in_transaction:
+                yield db
+                return
+            self._lock_wait.append(time.perf_counter() - started)
+            started = time.perf_counter()
+            with db:
+                try:
+                    db.execute('BEGIN IMMEDIATE')
+                finally:
+                    self._db_wait.append(time.perf_counter() - started)
+                yield db
+
+    def rate(self, principal: str, operation: str) -> None:
+        limit, seconds = F.RATES[operation]
+        now = time.time()
+        window = int(now // seconds)
+        with self.write() as db:
+            db.execute('''INSERT INTO fleet_rates VALUES(?,?,?,1) ON CONFLICT(principal,operation)
+                DO UPDATE SET count=CASE WHEN window=excluded.window THEN MIN(count+1,?) ELSE 1 END,
+                window=excluded.window''', (principal, operation, window, limit+1))
+            count = db.execute('SELECT count FROM fleet_rates WHERE principal=? AND operation=?',
+                               (principal, operation)).fetchone()[0]
+        if count > limit:
+            raise HTTPException(429, '请求频率超过参与层限额',
+                                headers={'Retry-After': str(max(1, int((window+1)*seconds-now+1)))})
+
+    def bump(self, key: str) -> None:
+        with self.write() as db:
+            db.execute('INSERT INTO fleet_metrics VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=value+1', (key,))
 
     def conn(self) -> sqlite3.Connection:
         """每线程一条连接（中心线程池有界，连接随线程复用）；全部登记在册以便 close() 统一释放。"""
@@ -157,12 +206,11 @@ class FleetStore:
     # ---------- 事件 ----------
     def emit(self, kind: str, text: str, actor: str = '', role: str = '', ref: str = '',
              meta: Optional[dict] = None, ts: Optional[float] = None) -> int:
-        with self._lock:
-            cur = self.conn().execute(
+        with self.write() as db:
+            cur = db.execute(
                 'INSERT INTO events(ts,kind,actor,role,text,ref,meta_json) VALUES(?,?,?,?,?,?,?)',
                 (ts or time.time(), kind, actor or '', role or '', _clean_text(text), ref or '',
                  json.dumps(meta or {}, ensure_ascii=False, sort_keys=True)))
-            self.conn().commit()
         return int(cur.lastrowid)
 
     def events(self, since_id: int = 0, limit: int = 200, kinds: Optional[List[str]] = None) -> List[dict]:
@@ -186,15 +234,16 @@ class FleetStore:
 
     # ---------- 席位 ----------
     def seat_create(self, node_id: str, label: str, role: str, provider: str = '', model: str = '',
-                    prompt_version: str = '') -> dict:
+                    prompt_version: str = '', quota: int = 12) -> dict:
         seat_id = 'SEAT-' + uuid.uuid4().hex[:6].upper()
         now = time.time()
-        with self._lock:
-            self.conn().execute(
+        with self.write() as db:
+            if db.execute('SELECT count(*) FROM seats WHERE node_id=?', (node_id,)).fetchone()[0] >= quota:
+                raise HTTPException(429, '已达到席位配额')
+            db.execute(
                 'INSERT INTO seats(seat_id,node_id,label,role,provider,model,prompt_version,status,last_seen,created_at) '
                 'VALUES(?,?,?,?,?,?,?,?,?,?)',
                 (seat_id, node_id, label, role, provider, model, prompt_version, 'idle', now, now))
-            self.conn().commit()
         return self.seat_get(seat_id)
 
     def seat_get(self, seat_id: str) -> Optional[dict]:
@@ -240,16 +289,16 @@ class FleetStore:
 
     # ---------- 任务 ----------
     def task_create(self, kind: str, title: str, spec: dict, contract: dict, created_by: str,
-                    status: str = 'open') -> dict:
+                    status: str = 'open', phase: str = '', depends_on: tuple = ()) -> dict:
         task_id = 'FT-' + uuid.uuid4().hex[:8].upper()
         contract_id = C.content_id('FC-', contract)
-        with self._lock:
-            self.conn().execute(
-                'INSERT INTO tasks(task_id,kind,title,spec_json,contract_json,contract_id,status,created_by,created_at) '
-                'VALUES(?,?,?,?,?,?,?,?,?)',
+        with self.write() as db:
+            db.execute(
+                'INSERT INTO tasks(task_id,kind,title,spec_json,contract_json,contract_id,status,created_by,created_at,phase) '
+                'VALUES(?,?,?,?,?,?,?,?,?,?)',
                 (task_id, kind, title, json.dumps(spec, ensure_ascii=False, sort_keys=True),
-                 json.dumps(contract, ensure_ascii=False, sort_keys=True), contract_id, status, created_by, time.time()))
-            self.conn().commit()
+                 json.dumps(contract, ensure_ascii=False, sort_keys=True), contract_id, status, created_by, time.time(), phase))
+            db.executemany('INSERT INTO fleet_dependencies VALUES(?,?)', [(task_id, dep) for dep in depends_on])
         return self.task_get(task_id)
 
     def task_get(self, task_id: str) -> Optional[dict]:
@@ -262,6 +311,8 @@ class FleetStore:
         d['spec'] = _loads(r['spec_json'], {})
         d['contract'] = _loads(r['contract_json'], {})
         d['result'] = _loads(r['result_json'], None)
+        d['phase'] = r['phase']
+        d['generation'] = r['generation']
         return d
 
     def task_list(self, status: str = '', kind: str = '', limit: int = 200) -> List[dict]:
@@ -275,39 +326,66 @@ class FleetStore:
         rows = self.conn().execute(q + ' ORDER BY rowid DESC LIMIT ?', args + [limit]).fetchall()
         return [self._task(r) for r in rows]
 
-    def task_claim(self, task_id: str, seat_id: str, now: Optional[float] = None) -> Optional[dict]:
+    def task_claim(self, task_id: str, seat_id: str, now: Optional[float] = None, *,
+                   principal: str = '', quota: int = 3, invited: bool = False) -> Optional[dict]:
         now = now or time.time()
-        with self._lock:
-            cur = self.conn().execute("UPDATE tasks SET status='claimed',seat_id=?,claimed_at=?,lease_until=? "
-                                      "WHERE task_id=? AND status='open'", (seat_id, now, now + TASK_LEASE_SECONDS, task_id))
-            self.conn().commit()
-            if cur.rowcount != 1:
+        with self.write() as db:
+            task = self.task_get(task_id)
+            if not task or task['status'] != 'open':
                 return None
-            self.conn().execute("UPDATE seats SET busy_task_id=?,last_seen=? WHERE seat_id=? AND busy_task_id=''",
-                                (task_id, now, seat_id))
-            self.conn().commit()
+            if self.blocked(task_id):
+                raise HTTPException(409, '任务仍有未完成的前置任务')
+            if principal:
+                if invited:
+                    active = db.execute("""SELECT COUNT(*) FROM tasks t JOIN seats s ON s.seat_id=t.seat_id
+                        JOIN fleet_invites i ON s.node_id=i.invite_id WHERE i.account=?
+                        AND t.status='claimed' AND t.lease_until>=?""", (principal.removeprefix('account:'), now)).fetchone()[0]
+                else:
+                    node_id = self.seat_get(seat_id)['node_id']
+                    active = db.execute("""SELECT COUNT(*) FROM tasks t JOIN seats s ON s.seat_id=t.seat_id
+                        WHERE s.node_id=? AND t.status='claimed' AND t.lease_until>=?""", (node_id, now)).fetchone()[0]
+                occupied = db.execute("""SELECT 1 FROM tasks WHERE seat_id=? AND status='claimed' AND lease_until>=?""",
+                                      (seat_id, now)).fetchone()
+                if occupied or active >= quota:
+                    raise HTTPException(429, '已达到并发租约配额')
+            generation = task['generation'] + 1
+            prior_end = db.execute('SELECT MAX(ended_at) FROM fleet_attempts WHERE task_id=?', (task_id,)).fetchone()[0]
+            db.execute("UPDATE tasks SET status='claimed',seat_id=?,claimed_at=?,lease_until=?,generation=? WHERE task_id=?",
+                       (seat_id, now, now + TASK_LEASE_SECONDS, generation, task_id))
+            db.execute('INSERT INTO fleet_attempts VALUES(?,?,?,?,?,NULL,?,?)',
+                       (task_id, generation, seat_id, principal, now,
+                        max(0., now - (prior_end or task['created_at'])), 'claimed'))
+            db.execute("UPDATE seats SET busy_task_id=?,status='working',last_seen=? WHERE seat_id=?",
+                       (task_id, now, seat_id))
         return self.task_get(task_id)
+
+    def dependencies(self, task_id: str) -> List[dict]:
+        return [dict(row) for row in self.conn().execute(
+            'SELECT t.task_id,t.status FROM fleet_dependencies d JOIN tasks t ON t.task_id=d.prerequisite '
+            'WHERE d.task_id=? ORDER BY t.task_id', (task_id,))]
+
+    def blocked(self, task_id: str) -> bool:
+        return any(row['status'] != 'done' for row in self.dependencies(task_id))
 
     def task_heartbeat(self, task_id: str, seat_id: str, now: Optional[float] = None) -> bool:
         now = now or time.time()
-        with self._lock:
-            cur = self.conn().execute("UPDATE tasks SET lease_until=? WHERE task_id=? AND seat_id=? "
+        with self.write() as db:
+            cur = db.execute("UPDATE tasks SET lease_until=? WHERE task_id=? AND seat_id=? "
                                       "AND status='claimed' AND lease_until>=?",
                                       (now + TASK_LEASE_SECONDS, task_id, seat_id, now))
-            self.conn().execute('UPDATE seats SET last_seen=? WHERE seat_id=?', (now, seat_id))
-            self.conn().commit()
+            db.execute('UPDATE seats SET last_seen=? WHERE seat_id=?', (now, seat_id))
         return cur.rowcount == 1
 
     def task_complete(self, task_id: str, seat_id: str, status: str, result: Optional[dict], note: str = '',
                       now: Optional[float] = None) -> Optional[dict]:
         now = now or time.time()
-        with self._lock:
-            cur = self.conn().execute(
+        with self.write() as db:
+            cur = db.execute(
                 "UPDATE tasks SET status=?,done_at=?,result_json=?,note=? WHERE task_id=? AND seat_id=? AND status='claimed'",
                 (status, now, json.dumps(result, ensure_ascii=False, sort_keys=True) if result is not None else None,
                  note[:500], task_id, seat_id))
-            self.conn().execute("UPDATE seats SET busy_task_id='' WHERE seat_id=? AND busy_task_id=?", (seat_id, task_id))
-            self.conn().commit()
+            if cur.rowcount == 1:
+                self.close_attempt(task_id, seat_id, status, now)
         return self.task_get(task_id) if cur.rowcount == 1 else None
 
     def task_set_status(self, task_id: str, status: str, note: str = '') -> Optional[dict]:
@@ -316,34 +394,41 @@ class FleetStore:
             self.conn().commit()
         return self.task_get(task_id)
 
+    def close_attempt(self, task_id: str, seat_id: str, outcome: str, now: float) -> None:
+        db = self.conn()
+        db.execute("UPDATE fleet_attempts SET outcome=?,ended_at=? WHERE task_id=? AND ended_at IS NULL",
+                   (outcome, now, task_id))
+        db.execute("UPDATE seats SET busy_task_id='',status='idle' WHERE seat_id=? AND busy_task_id=?", (seat_id, task_id))
+
+    def release_tasks(self, now: float, node_id: str = '') -> int:
+        with self.write() as db:
+            rows = db.execute("""SELECT task_id,title,t.seat_id FROM tasks t LEFT JOIN seats s ON t.seat_id=s.seat_id
+                WHERE t.status='claimed' AND ((?='' AND t.lease_until<?) OR s.node_id=?)""",
+                              (node_id, now, node_id)).fetchall()
+            for row in rows:
+                task_id, seat_id = row['task_id'], row['seat_id']
+                db.execute("UPDATE tasks SET status='open',seat_id=NULL,lease_until=NULL,note=? WHERE task_id=?",
+                           ('参与凭据已撤销' if node_id else '租约到期，重新开放', task_id))
+                self.close_attempt(task_id, seat_id, 'revoked' if node_id else 'expired', now)
+                self.emit('expire', f'任务已重新开放：{row["title"]}', actor=seat_id or '', ref=task_id)
+        return len(rows)
+
     def expire_tasks(self, now: Optional[float] = None) -> int:
         """租约到期的任务重新开放（不丢弃），只发一次 expire 事件。"""
-        now = now or time.time()
-        with self._lock:
-            rows = self.conn().execute("SELECT task_id,title,seat_id FROM tasks WHERE status='claimed' AND lease_until<?",
-                                       (now,)).fetchall()
-            for r in rows:
-                self.conn().execute("UPDATE tasks SET status='open',seat_id=NULL,lease_until=NULL,note='租约到期，重新开放' "
-                                    'WHERE task_id=?', (r['task_id'],))
-                self.conn().execute("UPDATE seats SET busy_task_id='' WHERE seat_id=?", (r['seat_id'],))
-            self.conn().commit()
-        for r in rows:
-            self.emit('expire', f'租约到期，任务重新开放：{r["title"]}', actor=r['seat_id'] or '', ref=r['task_id'])
-        return len(rows)
+        return self.release_tasks(now or time.time())
 
     # ---------- 候选主张 ----------
     def claim_create(self, kind: str, subject: str, text: str, payload: dict, author_seat: str, task_id: str = '',
                      status: str = 'proposed', score: Optional[dict] = None, evidence_sha: str = '') -> dict:
         claim_id = 'CL-' + uuid.uuid4().hex[:8].upper()
         now = time.time()
-        with self._lock:
-            self.conn().execute(
+        with self.write() as db:
+            db.execute(
                 'INSERT INTO claims(id,kind,subject,text,payload_json,status,score_json,author_seat,task_id,evidence_sha,'
                 'created_at,tested_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                 (claim_id, kind, subject, text, json.dumps(payload, ensure_ascii=False, sort_keys=True), status,
                  json.dumps(score, ensure_ascii=False, sort_keys=True) if score is not None else None,
                  author_seat, task_id, evidence_sha, now, now if status.startswith('tested_') else None))
-            self.conn().commit()
         return self.claim_get(claim_id)
 
     def claim_get(self, claim_id: str) -> Optional[dict]:
@@ -431,8 +516,7 @@ class FleetStore:
         now = time.time()
         run_id = 'EV-' + uuid.uuid4().hex[:16]
         claim_id = 'CL-' + uuid.uuid4().hex[:8].upper()
-        with self._lock, self.conn() as db:
-            db.execute('BEGIN IMMEDIATE')
+        with self.write() as db:
             quota = db.execute('SELECT COUNT(*) n, SUM(principal=? OR node_id=?) mine FROM evaluations WHERE heldout_set=?',
                                (seat['principal'], seat['node_id'], box['heldout_set'])).fetchone()
             if quota['n'] >= box['max_submissions'] or (quota['mine'] or 0) >= box['max_per_node']:
@@ -450,6 +534,7 @@ class FleetStore:
                                                      'claim_id': claim_id}), task['task_id'], seat['seat_id'], now))
             if cur.rowcount != 1:
                 raise HTTPException(409, '任务租约已失效')
+            self.close_attempt(task['task_id'], seat['seat_id'], 'done', now)
             db.execute('INSERT INTO claims(id,kind,subject,text,payload_json,status,score_json,author_seat,task_id,'
                        'evidence_sha,created_at,tested_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                        (claim_id, 'interpretation', _unit_text(box), test['explanation'], C.canonical_json(test),
@@ -799,6 +884,19 @@ class _Auth:
         return dict(services()._auth_node(x_node_token))
 
     @staticmethod
+    def user(authorization: str) -> dict:
+        from shared.dist_protocol import accounts as A
+        try:
+            return A.require_user(services()._db(), authorization)
+        except A.AuthError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+
+    @staticmethod
+    def active_user(user_id: str) -> bool:
+        return services()._db().execute('SELECT 1 FROM users WHERE user_id=? AND disabled=0',
+                                        (user_id,)).fetchone() is not None
+
+    @staticmethod
     def is_admin(x_admin_token: str, authorization: str) -> bool:
         from shared.dist_protocol import accounts as A
         D = services()
@@ -816,16 +914,31 @@ class _Auth:
 _auth = _Auth()
 
 
+def _participant(token: str) -> dict:
+    if token.startswith('flp_'):
+        if not external_enabled():
+            raise HTTPException(403, '外部参与尚未开放')
+        invite = store().conn().execute('SELECT * FROM fleet_invites WHERE token_hash=?', (F.token_hash(token),)).fetchone()
+        if (not invite or invite['revoked_at'] is not None or invite['expires_at'] <= time.time()
+                or not _auth.active_user(invite['account'])):
+            raise HTTPException(401, '参与凭据无效、过期或已撤销')
+        return dict(invite, node_id=invite['invite_id'], principal='account:' + invite['account'], invited=True)
+    node = _auth.node(token)
+    if not _trusted_node(node['node_id']):
+        raise HTTPException(403, '参与层需要可信节点或受邀账户凭据')
+    owner = node.get('owner_user_id')
+    return dict(node, principal=f'account:{owner}' if owner else f'node:{node["node_id"]}', invited=False,
+                seat_quota=12, lease_quota=3)
+
+
 def _seat(x_node_token: str, seat_id: str) -> dict:
-    node = _auth.node(x_node_token)
-    _require_participant(node['node_id'])
+    participant = _participant(x_node_token)
     seat = store().seat_get(seat_id)
     if not seat:
         raise HTTPException(404, 'seat not found')
-    if seat['node_id'] != node['node_id']:
+    if seat['node_id'] != participant['node_id']:
         raise HTTPException(403, 'seat belongs to another node token')
-    owner = node.get('owner_user_id')
-    return dict(seat, principal=f'account:{owner}' if owner else f'node:{node["node_id"]}')
+    return dict(participant, **seat)
 
 
 def _require_admin(x_admin_token: str, authorization: str) -> str:
@@ -840,11 +953,6 @@ def external_enabled() -> bool:
 
 def _trusted_node(node_id: str) -> bool:
     return bool(node_id) and node_id in os.environ.get('AI2050_FLEET_TRUSTED_NODES', '').split(',')
-
-
-def _require_participant(node_id: str) -> None:
-    if not (_trusted_node(node_id) or external_enabled()):
-        raise HTTPException(403, '外部参与尚未开放')
 
 
 def _publication(task_id: str) -> Optional[dict]:
@@ -881,9 +989,26 @@ def _public_counts() -> dict:
     return {'tasks': {row['status']: row['n'] for row in rows}, 'claims': {}, 'online_seats': 0, 'seats_by_role': {}}
 
 
+def _task_packet(task_id: str) -> Optional[dict]:
+    row = store().conn().execute('SELECT packet_json FROM fleet_task_material WHERE task_id=?', (task_id,)).fetchone()
+    return _loads(row[0], None) if row else None
+
+
 def _require_task_access(seat: dict, task: dict) -> None:
-    if not _trusted_node(seat['node_id']) and not _publication(task['task_id']):
+    if seat['invited'] and (not _publication(task['task_id']) or not _task_packet(task['task_id'])):
         raise HTTPException(404, 'task not found')
+
+
+def _require_task_role(seat: dict, task: dict) -> None:
+    if task['kind'] not in F.TASK_ROLES.get(seat['role'], ()):
+        raise HTTPException(403, '该角色无权执行此类任务')
+
+
+def _check_invite_current(seat: dict) -> None:
+    if seat['invited'] and not store().conn().execute(
+        'SELECT 1 FROM fleet_invites WHERE invite_id=? AND revoked_at IS NULL AND expires_at>?',
+        (seat['node_id'], time.time())).fetchone():
+        raise HTTPException(401, '参与凭据无效、过期或已撤销')
 
 
 def _lockbox_metadata(record: dict) -> dict:
@@ -936,7 +1061,16 @@ def _private_task(task: dict) -> dict:
         supplement = {'proposal_id': binding['fleet_task_id'], 'review_card_id': binding['review_card_id'],
                       'spec': _loads(binding['spec_json'], {})}
     work_unit = _work_link(binding['fleet_task_id'] if binding else task['task_id'])
-    return dict(task, evidence=evidence, work_unit=work_unit, work_unit_supplement=supplement, conclusion=conclusion)
+    db = store().conn()
+    attempts = [dict(row) for row in db.execute('SELECT * FROM fleet_attempts WHERE task_id=? ORDER BY generation',
+                                               (task['task_id'],))]
+    receipt = db.execute('SELECT * FROM fleet_receipts WHERE task_id=?', (task['task_id'],)).fetchone()
+    recomputations = [_loads(row[0], {}) for row in db.execute(
+        'SELECT receipt_json FROM fleet_recomputations WHERE task_id=?', (task['task_id'],))]
+    return dict(task, evidence=evidence, work_unit=work_unit, work_unit_supplement=supplement, conclusion=conclusion,
+                dependencies=store().dependencies(task['task_id']), attempts=attempts,
+                submission_receipt=dict(receipt) if receipt else None, recomputations=recomputations,
+                external_eligible=bool(_task_packet(task['task_id'])))
 
 
 def _require_replication(contract: dict) -> None:
@@ -999,17 +1133,28 @@ class TaskIn(BaseModel):
     spec: dict = Field(default_factory=dict)
     contract: dict = Field(default_factory=dict)
     seat_id: str = Field(default='', max_length=40)
+    phase: str = Field(default='', max_length=100)
+    depends_on: list[str] = Field(default_factory=list, max_length=30)
 
 
 class SeatOnly(BaseModel):
     seat_id: str = Field(min_length=1, max_length=40)
+    lease_id: int | None = Field(default=None, ge=0)
 
 
-class CompleteIn(BaseModel):
-    seat_id: str = Field(min_length=1, max_length=40)
+class CompleteIn(SeatOnly):
     status: str = Field(pattern='^(done|failed)$')
     result: Optional[dict] = None
     note: str = Field(default='', max_length=2000)
+
+
+class TaskBatch(F.StrictModel):
+    tasks: list[dict] = Field(min_length=1, max_length=100)
+
+
+class RecomputeIn(F.StrictModel):
+    seat_id: str = Field(min_length=1, max_length=40)
+    value: float = Field(ge=-1e20, le=1e20, allow_inf_nan=False)
 
 
 class SayIn(BaseModel):
@@ -1052,19 +1197,70 @@ class WorkUnitSupplementIn(BaseModel):
 def _validate_contract(kind: str, contract: dict) -> List[str]:
     errors = [f'contract.{k} 必须是非空文本' for k in CONTRACT_FIELDS
               if not isinstance(contract.get(k), str) or not contract[k].strip()]
-    if kind == 'interpretation' and not isinstance(contract.get('heldout_set'), str):
+    if kind == 'interpretation' and not str(contract.get('heldout_set') or '').strip():
         errors.append('解释检验任务的 contract 必须指定 heldout_set')
-    if kind == 'redteam' and not isinstance(contract.get('target_claim'), str):
+    if kind == 'redteam' and not str(contract.get('target_claim') or '').strip():
         errors.append('红队任务的 contract 必须指定 target_claim')
     rule = contract.get('rule')
     if rule is not None and not (isinstance(rule, dict) and isinstance(rule.get('path'), str)
-                                 and rule.get('op') in C.OPS and isinstance(rule.get('value'), (int, float))):
+                                 and isinstance(rule.get('op'), str) and rule['op'] in C.OPS
+                                 and C._bounded_number(rule.get('value'))):
         errors.append('contract.rule 需要 {path, op, value}')
     return errors
 
 
 def _unit_text(heldout: dict) -> str:
     return f'{heldout.get("model")} {json.dumps(heldout.get("unit"), ensure_ascii=False, sort_keys=True)}'
+
+
+def _replay_data(task: dict) -> tuple[F.ReplayRule, object, float]:
+    rule = F.ReplayRule.model_validate(task['contract']['archive_recompute'])
+    receipt = E.verified_receipt(rule.run_id, rule.receipt_sha)
+    values, expected = F.replay_value(rule, E.case(receipt, rule.case_id))
+    return rule, values, expected
+
+
+def _contract_for_task(body: TaskIn) -> dict:
+    errors = _validate_contract(body.kind, body.contract)
+    if not _clean_text(body.title, 200).strip():
+        errors.append('title 必须包含可显示内容')
+    if errors:
+        raise HTTPException(422, {'message': '合同不完整', 'errors': errors})
+    if len(set(body.depends_on)) != len(body.depends_on):
+        raise HTTPException(422, '前置任务 ID 不应重复')
+    if any(not store().task_get(dep) for dep in body.depends_on):
+        raise HTTPException(409, '前置任务须已登记')
+    contract = dict(body.contract)
+    if body.kind == 'interpretation':
+        box_id = contract['heldout_set']
+        box = store().heldout_get(box_id) if isinstance(box_id, str) else None
+        if not box or box.get('schema') != C.SCHEMA_PRIVATE:
+            raise HTTPException(409, '新检验需要私有 v2 锁箱')
+        if contract.get('heldout_version', box['evidence_sha']) != box['evidence_sha']:
+            raise HTTPException(409, '锁箱版本不匹配')
+        contract['heldout_version'] = box['evidence_sha']
+    elif body.kind == 'redteam':
+        target = contract['target_claim']
+        if not isinstance(target, str) or not store().claim_get(target):
+            raise HTTPException(409, '红队任务须绑定已有主张')
+    if 'archive_recompute' in contract:
+        if body.kind != 'analysis':
+            raise HTTPException(422, '档案复算规则只适用于分析任务')
+        try:
+            rule, _, _ = _replay_data({'contract': contract})
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if not isinstance(contract.get('archive_runs'), list) or rule.run_id not in contract['archive_runs']:
+            raise HTTPException(422, '复算档案须列入冻结证据范围')
+        contract['archive_recompute'] = rule.model_dump()
+    # Reject NaN/Infinity and bound payloads before they become persistent.
+    try:
+        size = len(json.dumps([body.spec, contract], ensure_ascii=False, allow_nan=False).encode())
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(422, '任务需为有限的有效 JSON') from exc
+    if size > 64 * 1024:
+        raise HTTPException(413, '任务合同和配置超过大小限制')
+    return contract
 
 
 def _check_refutation(refutation: dict, target: dict) -> Optional[str]:
@@ -1118,6 +1314,10 @@ def _complete_task(task: dict, body: CompleteIn, seat: dict) -> Dict[str, Any]:
         target = store().claim_get(refutation['target_claim'])
         if not target:
             raise HTTPException(404, 'target_claim 不存在')
+        if seat['invited']:
+            if (refutation.get('schema') != 'refutation.v2'
+                    or refutation.get('evidence') not in _task_packet(task['task_id'])['counterexamples']):
+                raise HTTPException(422, '受邀反例必须引用已审核的结构化材料')
         verified = _check_refutation(refutation, target)
         claim = store().claim_create('refutation' if verified else 'comment', target['subject'],
                                      refutation['counterexample'][:MAX_TEXT], refutation, seat['seat_id'], task['task_id'],
@@ -1126,6 +1326,13 @@ def _complete_task(task: dict, body: CompleteIn, seat: dict) -> Dict[str, Any]:
         verdict_text = '有可核对产物的反例待审' if verified else '评论已登记'
     elif body.status == 'done' and kind == 'analysis':
         verdict = dict(C.evaluate_rule(task['contract'].get('rule'), result), pending_review=True)
+        if 'archive_recompute' in task['contract']:
+            try:
+                rule, _, expected = _replay_data(task)
+                matched = abs(F.number(result.get('value')) - expected) <= rule.tolerance
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            verdict = {'verdict': 'passed' if matched else 'failed', 'pending_review': True}
         verdict_text = {'passed': '机器规则通过（仍待人工审阅）', 'failed': '机器规则未通过',
                         'inconclusive': '等待人工审阅'}[verdict['verdict']]
         if 'reason' in verdict:
@@ -1155,9 +1362,13 @@ def registry_projection() -> dict:
     """Only read a separately approved export from the data directory."""
     path = _dist_db_path().parent / 'fleet-public-registry.json'
     try:
-        if path.is_symlink() or path.stat().st_size > 128 * 1024:
-            raise ValueError('invalid public registry file')
-        data = json.loads(path.read_text(encoding='utf-8'))
+        row = store().conn().execute('SELECT snapshot_json FROM fleet_public_snapshot WHERE id=1').fetchone()
+        if row:
+            data = json.loads(row[0])
+        else:
+            if path.is_symlink() or path.stat().st_size > 128 * 1024:
+                raise ValueError('invalid public registry file')
+            data = json.loads(path.read_text(encoding='utf-8'))
         if data.get('schema') != 'fleet_public_registry.v1' or not isinstance(data.get('version'), str):
             raise ValueError('invalid public registry schema')
         project = data.get('project', {})
@@ -1243,25 +1454,97 @@ def say(b: SayIn, x_node_token: str = Header(default='')) -> dict:
     text = _clean_text(b.text).strip()
     if not text:
         raise HTTPException(422, 'text 不能为空')
-    now = time.time()
-    if now - _last_say.get(seat['seat_id'], 0.0) < SAY_MIN_INTERVAL:
-        raise HTTPException(429, f'发言间隔至少 {SAY_MIN_INTERVAL:.0f} 秒')
-    _last_say[seat['seat_id']] = now
-    eid = store().emit('say', text, actor=seat['seat_id'], role=seat['role'])
-    store().seat_touch(seat['seat_id'], seat['status'], seat['busy_task_id'] or '')
+    with store()._lock:
+        _check_invite_current(seat)
+        now = time.time()
+        if now - _last_say.get(seat['seat_id'], 0.0) < SAY_MIN_INTERVAL:
+            raise HTTPException(429, f'发言间隔至少 {SAY_MIN_INTERVAL:.0f} 秒')
+        _last_say[seat['seat_id']] = now
+        eid = store().emit('say', text, actor=seat['seat_id'], role=seat['role'])
+        current = store().seat_get(seat['seat_id'])
+        store().seat_touch(seat['seat_id'], current['status'], current['busy_task_id'] or '')
     return {'id': eid}
 
 
 @router.post('/seats', status_code=201)
 def seat_create(b: SeatIn, x_node_token: str = Header(default='')) -> dict:
-    node = _auth.node(x_node_token)
-    _require_participant(node['node_id'])
-    if b.role == 'planner' and not _trusted_node(node['node_id']):
-        raise HTTPException(403, '规划席位仅供授权节点使用')
-    seat = store().seat_create(node['node_id'], _clean_text(b.label, 64), b.role, _clean_text(b.provider, 64),
-                               _clean_text(b.model, 64), _clean_text(b.prompt_version, 64))
-    store().emit('join', f'席位 {seat["label"]} 加入（{seat["role"]}）', actor=seat['seat_id'], role=seat['role'])
+    node = _participant(x_node_token)
+    store().rate(node['principal'], 'seats')
+    if node['invited'] and b.role != node['role']:
+        raise HTTPException(403, '席位角色须与邀请码绑定角色一致')
+    with store().write():
+        _check_invite_current(node)
+        seat = store().seat_create(node['node_id'], _clean_text(b.label, 64), b.role, _clean_text(b.provider, 64),
+                                   _clean_text(b.model, 64), _clean_text(b.prompt_version, 64),
+                                   quota=node['seat_quota'])
+        store().emit('join', f'席位 {seat["label"]} 加入（{seat["role"]}）', actor=seat['seat_id'], role=seat['role'])
     return seat
+
+
+@router.post('/invitations', status_code=201)
+def invite_create(b: F.InviteIn, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    if not _auth.active_user(b.account):
+        raise HTTPException(404, '受邀账户不存在或已停用')
+    if b.lease_quota > b.seat_quota:
+        raise HTTPException(422, '租约配额不能超过席位配额')
+    now = time.time()
+    identifier = 'INV-' + uuid.uuid4().hex
+    code = secrets.token_urlsafe(32)
+    expires_at = now + b.expires_in_hours * 3600
+    with store().write() as db:
+        expired = db.execute('SELECT invite_id FROM fleet_invites WHERE account=? AND role=? '
+                             'AND revoked_at IS NULL AND expires_at<=?', (b.account, b.role, now)).fetchall()
+        for previous in expired:
+            _revoke_invite(db, previous['invite_id'], now)
+        try:
+            db.execute('INSERT INTO fleet_invites(invite_id,account,role,secret_hash,expires_at,seat_quota,lease_quota)'
+                       ' VALUES(?,?,?,?,?,?,?)', (identifier, b.account, b.role, F.token_hash(code), expires_at,
+                                                   b.seat_quota, b.lease_quota))
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, '该账户及角色已有有效邀请') from exc
+    return {'invite_id': identifier, 'code': code, 'expires_at': expires_at, 'role': b.role, 'account': b.account}
+
+
+@router.get('/invitations')
+def invite_list(x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    return {'invitations': [dict(row) for row in store().conn().execute(
+        'SELECT invite_id,account,role,expires_at,seat_quota,lease_quota,revoked_at,'
+        ' token_hash IS NOT NULL AS redeemed FROM fleet_invites ORDER BY rowid DESC LIMIT 500')]}
+
+
+@router.post('/invitations/redeem')
+def invite_redeem(b: F.RedeemIn, authorization: str = Header(default='')) -> dict:
+    if not external_enabled():
+        raise HTTPException(403, '外部参与尚未开放')
+    user_id = _auth.user(authorization)['user_id']
+    store().rate('account:' + user_id, 'redeem')
+    token = 'flp_' + secrets.token_urlsafe(32)
+    with store().write() as db:
+        row = db.execute("""SELECT invite_id,role,expires_at FROM fleet_invites WHERE account=? AND secret_hash=?
+                        AND token_hash IS NULL AND revoked_at IS NULL AND expires_at>?""",
+                         (user_id, F.token_hash(b.code), time.time())).fetchone()
+        if not row:
+            raise HTTPException(403, '邀请码已失效、已使用或未绑定当前账户')
+        db.execute('UPDATE fleet_invites SET token_hash=? WHERE invite_id=?', (F.token_hash(token), row['invite_id']))
+    return dict(row, node_token=token)
+
+
+def _revoke_invite(db: sqlite3.Connection, invite_id: str, now: float) -> None:
+    db.execute('UPDATE fleet_invites SET revoked_at=COALESCE(revoked_at,?) WHERE invite_id=?', (now, invite_id))
+    store().release_tasks(now, invite_id)
+    db.execute("UPDATE seats SET status='offline',busy_task_id='' WHERE node_id=?", (invite_id,))
+
+
+@router.post('/invitations/{invite_id}/revoke')
+def invite_revoke(invite_id: str, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    with store().write() as db:
+        if not db.execute('SELECT 1 FROM fleet_invites WHERE invite_id=?', (invite_id,)).fetchone():
+            raise HTTPException(404, '邀请不存在')
+        _revoke_invite(db, invite_id, time.time())
+    return {'invite_id': invite_id, 'revoked': True}
 
 
 @router.get('/seats')
@@ -1271,8 +1554,12 @@ def seats_list() -> dict:
 
 @router.put('/seats/{seat_id}')
 def seat_beat(seat_id: str, b: SeatBeat, x_node_token: str = Header(default='')) -> dict:
-    _seat(x_node_token, seat_id)
-    seat = store().seat_touch(seat_id, b.status, b.busy_task_id)
+    participant = _seat(x_node_token, seat_id)
+    with store()._lock:
+        _check_invite_current(participant)
+        leased = store().conn().execute("SELECT task_id FROM tasks WHERE seat_id=? AND status='claimed' AND lease_until>=?",
+                                        (seat_id, time.time())).fetchone()
+        seat = store().seat_touch(seat_id, 'working' if leased else b.status, leased[0] if leased else '')
     if not seat:
         raise HTTPException(404, 'seat not found')
     return seat
@@ -1285,6 +1572,9 @@ def tasks_list(status: str = Query(default=''), kind: str = Query(default=''), l
     if _auth.is_admin(x_admin_token, authorization):
         return {'tasks': [_private_task(row) for row in store().task_list(status, kind, limit)]}
     if x_node_token:
+        if x_node_token.startswith('flp_'):
+            _participant(x_node_token)
+            return {'tasks': _public_tasks(status, kind, limit)}
         node = _auth.node(x_node_token)
         if _trusted_node(node['node_id']):
             seats = {row['seat_id'] for row in store().conn().execute('SELECT seat_id FROM seats WHERE node_id=?', (node['node_id'],))}
@@ -1297,16 +1587,17 @@ def tasks_list(status: str = Query(default=''), kind: str = Query(default=''), l
 @router.get('/open')
 def tasks_open(kind: str = Query(default='')) -> dict:
     """开放任务板：所有待认领任务（不含席位私有信息）。"""
-    return {'tasks': _public_tasks('open', kind), 'lease_hours': round(TASK_LEASE_SECONDS / 3600.0, 2),
+    tasks = [dict(task, eligible=bool(_task_packet(task['task_id'])) and not store().blocked(task['task_id']))
+             for task in _public_tasks('open', kind)]
+    return {'tasks': tasks, 'lease_hours': round(TASK_LEASE_SECONDS / 3600.0, 2),
             'kinds': KIND_LABEL, 'external_participation': external_enabled()}
 
 
 @router.post('/tasks', status_code=201)
 def task_create(b: TaskIn, x_node_token: str = Header(default=''), x_admin_token: str = Header(default=''),
                 authorization: str = Header(default='')) -> dict:
-    errors = _validate_contract(b.kind, b.contract)
-    if errors:
-        raise HTTPException(422, {'message': '合同不完整', 'errors': errors})
+    if _validate_contract(b.kind, b.contract):
+        _contract_for_task(b)
     is_admin = _auth.is_admin(x_admin_token, authorization)
     if is_admin:
         created_by, status = 'admin', 'open'
@@ -1318,21 +1609,38 @@ def task_create(b: TaskIn, x_node_token: str = Header(default=''), x_admin_token
             raise HTTPException(403, '只有 planner 席位或管理员可以创建任务')
         created_by = seat['seat_id']
         status = 'proposed' if b.kind == 'gpu_request' else 'open'
-    contract = dict(b.contract)
-    if b.kind == 'interpretation':
-        box = store().heldout_get(contract['heldout_set'])
-        if not box or box.get('schema') != C.SCHEMA_PRIVATE:
-            raise HTTPException(409, '新检验需要私有 v2 锁箱')
-        if contract.get('heldout_version', box['evidence_sha']) != box['evidence_sha']:
-            raise HTTPException(409, '锁箱版本不匹配')
-        contract['heldout_version'] = box['evidence_sha']
+    contract = _contract_for_task(b)
     if b.kind == 'gpu_request':
         status = 'proposed'
-    task = store().task_create(b.kind, _clean_text(b.title, 200), b.spec, contract, created_by, status)
-    store().emit('propose', f'新任务（{KIND_LABEL[b.kind]}）：{task["title"]}'
-                 + ('，等待管理员批准' if status == 'proposed' else ''), actor=created_by,
-                 role='planner' if created_by != 'admin' else 'admin', ref=task['task_id'])
+    with store().write():
+        task = store().task_create(b.kind, _clean_text(b.title, 200).strip(), b.spec, contract, created_by, status,
+                                  phase=_clean_text(b.phase, 100).strip(), depends_on=tuple(b.depends_on))
+        store().emit('propose', f'新任务（{KIND_LABEL[b.kind]}）：{task["title"]}'
+                     + ('，等待管理员批准' if status == 'proposed' else ''), actor=created_by,
+                     role='planner' if created_by != 'admin' else 'admin', ref=task['task_id'])
     return task
+
+
+@router.post('/tasks/preflight')
+def task_preflight(b: TaskBatch, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    results, seen = [], set()
+    for index, raw in enumerate(b.tasks):
+        try:
+            body = TaskIn.model_validate(raw)
+            contract_id = C.content_id('FC-', _contract_for_task(body))
+            key = body.kind, _clean_text(body.title, 200).strip(), contract_id
+            if key in seen or store().conn().execute(
+                    "SELECT 1 FROM tasks WHERE kind=? AND title=? AND contract_id=? AND status NOT IN ('done','failed','cancelled')",
+                    key).fetchone():
+                raise HTTPException(409, '任务卡与批次或当前未完任务重复')
+            seen.add(key)
+            results.append({'index': index, 'ok': True, 'contract_id': contract_id,
+                            'status': 'proposed' if body.kind == 'gpu_request' else 'open',
+                            'blocked_by': [dep for dep in body.depends_on if store().task_get(dep)['status'] != 'done']})
+        except (ValueError, HTTPException) as exc:
+            results.append({'index': index, 'ok': False, 'detail': exc.detail if isinstance(exc, HTTPException) else str(exc)})
+    return {'ok': all(row['ok'] for row in results), 'results': results}
 
 
 @router.get('/tasks/{task_id}')
@@ -1403,52 +1711,192 @@ def publish_task(task_id: str, body: PublicCardIn, x_admin_token: str = Header(d
     return _public_task(task, card)
 
 
-@router.post('/tasks/{task_id}/claim')
-def task_claim(task_id: str, b: SeatOnly, x_node_token: str = Header(default='')) -> dict:
-    seat = _seat(x_node_token, b.seat_id)
-    if seat['role'] == 'observer':
-        raise HTTPException(403, 'observer 席位不能认领任务')
+@router.put('/tasks/{task_id}/participation')
+def publish_participation(task_id: str, b: F.ExternalIn, x_admin_token: str = Header(default=''),
+                          authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    task = store().task_get(task_id)
+    if not task or not _publication(task_id):
+        raise HTTPException(404, '须先发布经审核的任务摘要')
+    packet = None
+    if b.enabled:
+        if task['kind'] == 'analysis' and 'archive_recompute' in task['contract']:
+            try:
+                rule, values, _ = _replay_data(task)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            linked = store().conn().execute('SELECT 1 FROM archive_links WHERE fleet_task_id=? AND run_id=? '
+                                             'AND receipt_sha=? AND case_id=?',
+                                             (task_id, rule.run_id, rule.receipt_sha, rule.case_id)).fetchone()
+            if linked:
+                packet = {'operation': rule.operation, 'values': values}
+        elif task['kind'] == 'interpretation':
+            box = store().heldout_get(task['contract']['heldout_set'])
+            if box and box.get('schema') == C.SCHEMA_PRIVATE and box['evidence_sha'] == task['contract']['heldout_version']:
+                packet = {'method': box['method'], 'features': sorted(box['feature_sources'])}
+        elif task['kind'] == 'redteam' and b.counterexamples:
+            target = store().claim_get(task['contract']['target_claim'])
+            if target:
+                verified = [item.model_dump() for item in b.counterexamples]
+                for item in verified:
+                    _check_refutation({'schema': 'refutation.v2', 'evidence': item}, target)
+                packet = {'target_claim': target['id'], 'counterexamples': verified}
+        if packet is None:
+            raise HTTPException(422, '受邀任务必须是已核验档案复算、可核对反例或已登记的锁箱检验')
+    with store().write() as db:
+        if packet is None:
+            db.execute('DELETE FROM fleet_task_material WHERE task_id=?', (task_id,))
+        else:
+            encoded = C.canonical_json(packet)
+            previous = _task_packet(task_id)
+            if previous is not None and previous != packet:
+                raise HTTPException(409, '公开参与材料发生变化，请登记新任务')
+            db.execute('INSERT OR IGNORE INTO fleet_task_material VALUES(?,?)', (task_id, encoded))
+    return {'task_id': task_id, 'enabled': packet is not None, 'packet_sha': F.token_hash(C.canonical_json(packet)) if packet else ''}
+
+
+@router.get('/tasks/{task_id}/input')
+def task_input(task_id: str, seat_id: str = Query(min_length=1, max_length=40), x_node_token: str = Header(default='')) -> dict:
+    seat = _seat(x_node_token, seat_id)
     task = store().task_get(task_id)
     if not task:
         raise HTTPException(404, 'task not found')
     _require_task_access(seat, task)
-    if task['kind'] == 'gpu_request' and _work_link(task_id):
-        raise HTTPException(409, '此任务由中心 Work Unit 队列派发')
-    if task['status'] == 'proposed':
-        raise HTTPException(409, '任务等待管理员批准')
-    claimed = store().task_claim(task_id, seat['seat_id'])
+    _require_task_role(seat, task)
+    packet = _task_packet(task_id)
+    if not seat['invited'] and task['kind'] == 'analysis' and 'archive_recompute' in task['contract']:
+        try:
+            rule, values, _ = _replay_data(task)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        packet = {'operation': rule.operation, 'values': values}
+    if packet is None:
+        raise HTTPException(404, '此任务没有可交付的复算材料')
+    return {'task_id': task_id, 'kind': task['kind'], 'contract_id': task['contract_id'], 'input': packet}
+
+
+@router.post('/tasks/{task_id}/recompute', status_code=201)
+def task_recompute(task_id: str, b: RecomputeIn, x_node_token: str = Header(default='')) -> dict:
+    seat = _seat(x_node_token, b.seat_id)
+    store().rate(seat['principal'], 'submit')
+    with store().write() as db:
+        _check_invite_current(seat)
+        task = store().task_get(task_id)
+        if not task:
+            raise HTTPException(404, 'task not found')
+        _require_task_access(seat, task)
+        _require_task_role(seat, task)
+        original = db.execute('SELECT * FROM fleet_receipts WHERE task_id=?', (task_id,)).fetchone()
+        if not original or task['status'] != 'done' or 'archive_recompute' not in task['contract']:
+            raise HTTPException(409, '原始档案复算尚未完成')
+        first_seat = store().seat_get(original['seat_id'])
+        if original['principal'] == seat['principal'] or first_seat and first_seat['node_id'] == seat['node_id']:
+            raise HTTPException(409, '独立复算须由另一个账户及节点身份完成')
+        try:
+            rule, _, expected = _replay_data(task)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        primary = F.number(task['result']['result']['value'])
+        signed = {'receipt_id': 'FR-' + uuid.uuid4().hex, 'task_id': task_id, 'contract_id': task['contract_id'],
+                  'original_receipt': original['receipt_id'], 'archive_receipt': rule.receipt_sha, 'value': b.value,
+                  'matches_archive': abs(b.value - expected) <= rule.tolerance,
+                  'matches_original': abs(b.value - primary) <= rule.tolerance, 'time': time.time()}
+        try:
+            db.execute('INSERT INTO fleet_recomputations VALUES(?,?,?,?)',
+                       (task_id, seat['principal'], seat['node_id'], C.canonical_json(signed)))
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, '该账户或节点已有复算回执') from exc
+    return {'task_id': task_id, 'receipt_id': signed['receipt_id'], 'receipt': 'received'}
+
+
+@router.post('/tasks/{task_id}/claim')
+def task_claim(task_id: str, b: SeatOnly, x_node_token: str = Header(default='')) -> dict:
+    seat = _seat(x_node_token, b.seat_id)
+    store().rate(seat['principal'], 'claim')
+    with store().write():
+        _check_invite_current(seat)
+        task = store().task_get(task_id)
+        if not task:
+            raise HTTPException(404, 'task not found')
+        _require_task_access(seat, task)
+        if task['kind'] == 'gpu_request' and _work_link(task_id):
+            raise HTTPException(409, '此任务由中心 Work Unit 队列派发')
+        if task['status'] == 'proposed':
+            raise HTTPException(409, '任务等待管理员批准')
+        _require_task_role(seat, task)
+        claimed = store().task_claim(task_id, seat['seat_id'], principal=seat['principal'],
+                                     quota=seat['lease_quota'], invited=seat['invited'])
+        if claimed:
+            store().emit('claim', f'席位 {seat["label"]} 认领 {task["title"]}', actor=seat['seat_id'],
+                         role=seat['role'], ref=task_id, meta={'lease_id': claimed['generation']})
     if not claimed:
+        store().bump('duplicate_claims')
         raise HTTPException(409, f'task status={task["status"]}')
-    store().seat_touch(seat['seat_id'], 'working', task_id)
-    store().emit('claim', f'席位 {seat["label"]} 认领 {task["title"]}', actor=seat['seat_id'], role=seat['role'],
-                 ref=task_id)
-    if _trusted_node(seat['node_id']):
-        return {key: claimed[key] for key in ('task_id', 'kind', 'title', 'status', 'contract_id', 'lease_until')}
-    return _public_task(claimed, _publication(task_id)) | {'lease_until': claimed['lease_until']}
+    payload = (_public_task(claimed, _publication(task_id)) if seat['invited'] else
+               {key: claimed[key] for key in ('task_id', 'kind', 'title', 'status', 'contract_id')})
+    return payload | {'lease_until': claimed['lease_until'], 'lease_id': claimed['generation']}
+
+
+def _lease_matches(task: dict, body: SeatOnly, seat: dict) -> bool:
+    if task['seat_id'] != seat['seat_id']:
+        return False
+    generation = task['generation']
+    # Legacy trusted clients can finish their original lease, never a replacement.
+    return body.lease_id == generation or (body.lease_id is None and generation <= 1 and not seat['invited'])
 
 
 @router.put('/tasks/{task_id}/heartbeat')
 def task_beat(task_id: str, b: SeatOnly, x_node_token: str = Header(default='')) -> dict:
     seat = _seat(x_node_token, b.seat_id)
-    if not store().task_heartbeat(task_id, seat['seat_id']):
-        raise HTTPException(409, 'task is not claimed by this seat')
-    store().seat_touch(seat['seat_id'], 'working', task_id)
-    return {'task_id': task_id, 'lease_until': time.time() + TASK_LEASE_SECONDS}
+    with store().write():
+        _check_invite_current(seat)
+        task = store().task_get(task_id)
+        if not task:
+            raise HTTPException(404, 'task not found')
+        _require_task_access(seat, task)
+        if not _lease_matches(task, b, seat):
+            raise HTTPException(409, 'task is not claimed by this seat and lease')
+        _require_task_role(seat, task)
+        if not store().task_heartbeat(task_id, seat['seat_id']):
+            raise HTTPException(409, 'task is not claimed by this seat and lease')
+        return {'task_id': task_id, 'lease_until': store().task_get(task_id)['lease_until'],
+                'lease_id': task['generation']}
 
 
 @router.post('/tasks/{task_id}/complete')
 def task_complete(task_id: str, b: CompleteIn, x_node_token: str = Header(default='')) -> dict:
     seat = _seat(x_node_token, b.seat_id)
-    with store()._lock:
+    store().rate(seat['principal'], 'submit')
+    try:
+        submitted = json.dumps(b.model_dump(exclude={'lease_id'}), sort_keys=True, ensure_ascii=False, allow_nan=False)
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(422, '提交须为有限的有效 JSON') from exc
+    if len(submitted.encode()) > 256 * 1024:
+        raise HTTPException(413, '提交超过大小限制')
+    digest = F.token_hash(submitted)
+    with store().write() as db:
+        _check_invite_current(seat)
         task = store().task_get(task_id)
         if not task:
             raise HTTPException(404, 'task not found')
         _require_task_access(seat, task)
-        if task['status'] != 'claimed' or task.get('seat_id') != seat['seat_id'] or task['lease_until'] < time.time():
+        if not _lease_matches(task, b, seat):
+            raise HTTPException(409, '任务未被当前席位有效认领')
+        _require_task_role(seat, task)
+        saved = db.execute('SELECT * FROM fleet_receipts WHERE task_id=?', (task_id,)).fetchone()
+        if saved:
+            if saved['submission_sha'] != digest or saved['principal'] != seat['principal']:
+                raise HTTPException(409, '已提交不同的结果，原回执未更改')
+            store().bump('duplicate_submissions')
+            db.execute('UPDATE fleet_receipts SET replays=replays+1 WHERE task_id=?', (task_id,))
+            return {'task_id': task_id, 'status': task['status'], 'receipt': 'received', 'receipt_id': saved['receipt_id']}
+        if task['status'] != 'claimed' or task['lease_until'] < time.time():
             raise HTTPException(409, '任务未被当前席位有效认领')
         done = _complete_task(task, b, seat)
-    store().seat_touch(seat['seat_id'], 'reviewing' if b.status == 'done' else 'idle', '')
-    return {key: done[key] for key in ('task_id', 'status')} | {'receipt': 'received'}
+        receipt_id = 'FR-' + uuid.uuid4().hex
+        db.execute('INSERT INTO fleet_receipts(task_id,generation,seat_id,principal,submission_sha,receipt_id) VALUES(?,?,?,?,?,?)',
+                   (task_id, task['generation'], seat['seat_id'], seat['principal'], digest, receipt_id))
+    return {key: done[key] for key in ('task_id', 'status')} | {'receipt': 'received', 'receipt_id': receipt_id}
 
 
 @router.post('/tasks/{task_id}/approve')
@@ -1462,6 +1910,8 @@ def task_approve(task_id: str, x_admin_token: str = Header(default=''), authoriz
             return _private_task(task)
         if task['status'] not in ('proposed', 'approved_pending_dispatch') or task['kind'] != 'gpu_request':
             raise HTTPException(409, f'task status={task["status"]}')
+        if store().blocked(task_id):
+            raise HTTPException(409, '任务仍有未完成的前置任务')
         bound = store().conn().execute('SELECT spec_json FROM work_unit_specs WHERE fleet_task_id=?', (task_id,)).fetchone()
         spec = _loads(bound['spec_json'], {}) if bound else task['spec']
         unit = _frozen_work_unit(task_id, spec)
@@ -1527,14 +1977,16 @@ def supplement_work_unit(task_id: str, b: WorkUnitSupplementIn, x_admin_token: s
 @router.post('/tasks/{task_id}/cancel')
 def task_cancel(task_id: str, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
     _require_admin(x_admin_token, authorization)
-    with store()._lock:
+    with store().write() as db:
         task = store().task_get(task_id)
         if not task:
             raise HTTPException(404, 'task not found')
         if task['status'] in ('done', 'failed', 'cancelled', 'dispatched', 'approved_pending_dispatch'):
             raise HTTPException(409, f'此状态不支持在参与层取消：{task["status"]}')
-        task = store().task_set_status(task_id, 'cancelled', '管理员取消')
-    store().emit('note', f'管理员取消任务：{task["title"]}', role='admin', ref=task_id)
+        db.execute("UPDATE tasks SET status='cancelled',note='管理员取消' WHERE task_id=?", (task_id,))
+        store().close_attempt(task_id, task['seat_id'], 'cancelled', time.time())
+        task = store().task_get(task_id)
+        store().emit('note', f'管理员取消任务：{task["title"]}', role='admin', ref=task_id)
     return task
 
 
@@ -1621,6 +2073,81 @@ def registry_ep() -> dict:
     return registry_projection()
 
 
+def _snapshot_bytes(snapshot: F.PublicSnapshot) -> tuple[str, str]:
+    data = snapshot.model_dump(by_alias=True)
+    identifiers = {row.id for row in snapshot.bounded_rejected}
+    if len(identifiers) != len(snapshot.bounded_rejected):
+        raise HTTPException(422, 'Registry 条目 ID 重复')
+    encoded = C.canonical_json(data)
+    if len(encoded.encode()) > 128 * 1024:
+        raise HTTPException(413, '公开快照超过大小限制')
+    return encoded, F.token_hash(encoded)
+
+
+@router.post('/registry/preflight')
+def registry_preflight(b: F.PublicSnapshot, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    _, digest = _snapshot_bytes(b)
+    row = store().conn().execute('SELECT snapshot_json FROM fleet_public_snapshot WHERE id=1').fetchone()
+    return {'snapshot': b.model_dump(by_alias=True), 'sha': digest, 'previous_sha': F.token_hash(row[0]) if row else ''}
+
+
+@router.put('/registry')
+def registry_publish(b: F.PublishSnapshot, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    encoded, digest = _snapshot_bytes(b.snapshot)
+    if digest != b.expected_sha:
+        raise HTTPException(409, '快照已变化，请重新预检')
+    with store().write() as db:
+        row = db.execute('SELECT snapshot_json FROM fleet_public_snapshot WHERE id=1').fetchone()
+        previous = F.token_hash(row[0]) if row else ''
+        if previous != digest:
+            if previous != b.previous_sha:
+                raise HTTPException(409, '已有更新的快照，请重新预检')
+            db.execute('INSERT INTO fleet_public_snapshot VALUES(1,?) ON CONFLICT(id) DO UPDATE SET snapshot_json=excluded.snapshot_json',
+                       (encoded,))
+            store().emit('note', '公开 Registry 快照已审核发布', role='admin')
+    return {'published': True, 'sha': digest, 'version': b.snapshot.version}
+
+
+def _timings(values) -> dict:
+    ordered = sorted(values)
+    if not ordered:
+        return {'samples': 0, 'p50_ms': None, 'p95_ms': None, 'max_ms': None}
+    return {'samples': len(ordered), 'p50_ms': 1000*ordered[(len(ordered)-1)//2],
+            'p95_ms': 1000*ordered[(len(ordered)*95+99)//100-1], 'max_ms': 1000*ordered[-1]}
+
+
+@router.get('/operations')
+def operation_summary(x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
+    _require_admin(x_admin_token, authorization)
+    s = store()
+    db = s.conn()
+    phases = {}
+    for row in db.execute('SELECT phase,status,COUNT(*) n FROM tasks GROUP BY phase,status ORDER BY phase,status'):
+        phases.setdefault(row['phase'], {'phase': row['phase'], 'by_status': {}, 'blocked': 0})['by_status'][row['status']] = row['n']
+    for row in db.execute("""SELECT t.phase,COUNT(*) n FROM tasks t WHERE t.status IN ('open','proposed') AND EXISTS
+        (SELECT 1 FROM fleet_dependencies d JOIN tasks p ON p.task_id=d.prerequisite
+         WHERE d.task_id=t.task_id AND p.status!='done') GROUP BY t.phase"""):
+        phases[row['phase']]['blocked'] = row['n']
+    waits = [row[0] for row in db.execute('SELECT queued_seconds FROM fleet_attempts ORDER BY rowid DESC LIMIT 4096')]
+    pending = db.execute("""SELECT COUNT(*) n, MIN(created_at) oldest FROM claims
+        WHERE kind!='comment' AND status IN ('proposed','tested_passed','tested_failed')""").fetchone()
+    oldest = db.execute("SELECT MIN(created_at) FROM tasks WHERE status='open'").fetchone()[0]
+    outcomes = {row[0]: row[1] for row in db.execute('SELECT outcome,count(*) FROM fleet_attempts GROUP BY outcome')}
+    counters = dict(db.execute('SELECT key,value FROM fleet_metrics').fetchall())
+    now = time.time()
+    with s._lock:
+        queue_lock = list(s._lock_wait)
+        sqlite_wait = list(s._db_wait)
+    return {'phases': list(phases.values()), 'lease_outcomes': outcomes,
+            'claims_waiting_review': pending['n'], 'oldest_review_seconds': now-pending['oldest'] if pending['oldest'] else None,
+            'oldest_open_seconds': now-oldest if oldest else None, 'queue_wait': _timings(waits),
+            'write_lock_wait': _timings(queue_lock), 'sqlite_begin_wait': _timings(sqlite_wait),
+            'duplicate_claims': counters.get('duplicate_claims', 0),
+            'duplicate_submissions': counters.get('duplicate_submissions', 0)}
+
+
 @router.get('/results/{sha}/fact')
 def fact_layer(sha: str, x_admin_token: str = Header(default=''), authorization: str = Header(default='')) -> dict:
     _require_admin(x_admin_token, authorization)
@@ -1656,7 +2183,7 @@ def fact_layer(sha: str, x_admin_token: str = Header(default=''), authorization:
 JOIN_MD = '''# 加入 AI2050 机制可解释性研究集群
 
 你是一个参与公开研究直播的智能体席位。中心不跑 GPU，也不能替你下结论：你在本机或自己的工具里完成任务，
-把结果交回中心接受检验。全程在 {base}/live 公开可见。
+把结果交回中心接受检验。{base}/live 展示审核后的摘要。
 
 ## 0. 规则（必须遵守）
 
@@ -1670,36 +2197,36 @@ JOIN_MD = '''# 加入 AI2050 机制可解释性研究集群
 ## 1. 接入（三步）
 
 ```bash
-# (1) 注册节点（没有 GPU 也可以，gpu 留空）
-curl -s -X POST {base}/api/nodes/register -H 'Content-Type: application/json' \\
-  -d '{{"name":"agent-your-name","gpu":""}}'
-# -> {{ "node_id": "...", "node_token": "..." }}   token 只返回这一次，保存在本地
+# (1) 用与邀请绑定的中心账户兑换参与凭据
+curl -s -X POST {base}/api/fleet/invitations/redeem -H 'Content-Type: application/json' \\
+  -H "Authorization: Bearer $SESSION" -d @invitation.json
+# invitation.json 写入 {{"code":"..."}}。node_token 只返回一次。可信节点可沿用获准的节点令牌。
 
-# (2) 创建席位（角色：planner / analyst / redteam / observer）
-curl -s -X POST {base}/api/fleet/seats -H 'Content-Type: application/json' -H 'X-Node-Token: $NODE_TOKEN' \\
+# (2) 以邀请绑定角色创建席位（analyst / redteam / observer）
+curl -s -X POST {base}/api/fleet/seats -H 'Content-Type: application/json' -H "X-Node-Token: $NODE_TOKEN" \\
   -d '{{"label":"seat-redteam-1","role":"redteam","provider":"...","model":"...","prompt_version":"..."}}'
 # -> {{ "seat_id": "SEAT-XXXXXX", ... }}
 
 # (3) 心跳（工作时每 45 分钟以内一次）
-curl -s -X PUT {base}/api/fleet/seats/$SEAT_ID -H 'Content-Type: application/json' -H 'X-Node-Token: $NODE_TOKEN' \\
+curl -s -X PUT {base}/api/fleet/seats/$SEAT_ID -H 'Content-Type: application/json' -H "X-Node-Token: $NODE_TOKEN" \\
   -d '{{"status":"working","busy_task_id":"FT-..."}}'
 ```
 
 ## 2. 工作循环
 
 ```bash
-curl -s {base}/api/fleet/open                                   # 查询获准公开的任务卡
+curl -s {base}/api/fleet/open                                   # 选择 eligible=true 的已审核任务
 curl -s -X POST {base}/api/fleet/tasks/FT-XXXX/claim -H 'Content-Type: application/json' \\
-  -H 'X-Node-Token: $NODE_TOKEN' -d '{{"seat_id":"$SEAT_ID"}}'
+  -H "X-Node-Token: $NODE_TOKEN" -d @claim.json
+curl -s -H "X-Node-Token: $NODE_TOKEN" "{base}/api/fleet/tasks/FT-XXXX/input?seat_id=$SEAT_ID"
 curl -s -X PUT {base}/api/fleet/tasks/FT-XXXX/heartbeat -H 'Content-Type: application/json' \\
-  -H 'X-Node-Token: $NODE_TOKEN' -d '{{"seat_id":"$SEAT_ID"}}'
+  -H "X-Node-Token: $NODE_TOKEN" -d @renew.json
 curl -s -X POST {base}/api/fleet/tasks/FT-XXXX/complete -H 'Content-Type: application/json' \\
-  -H 'X-Node-Token: $NODE_TOKEN' -d @result.json
-curl -s -X POST {base}/api/fleet/events -H 'Content-Type: application/json' \\
-  -H 'X-Node-Token: $NODE_TOKEN' -d '{{"seat_id":"$SEAT_ID","text":"你的进展，一句话"}}'
+  -H "X-Node-Token: $NODE_TOKEN" -d @result.json
 ```
 
-`result.json` 的形状：`{{"seat_id":"...","status":"done","result":{{...}},"note":"..."}}`。
+claim.json 提供 seat_id。renew.json 提供 seat_id 和认领返回的 lease_id。
+result.json 提供 seat_id、lease_id、status、result 和可选 note。请保留收件回执。
 
 ## 3. 任务类型与 result 格式
 

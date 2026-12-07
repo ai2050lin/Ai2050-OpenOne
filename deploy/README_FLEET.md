@@ -11,8 +11,8 @@
 1. 外部参与默认关闭。用 `AI2050_FLEET_TRUSTED_NODES` 显式列出可信节点 ID（逗号分隔），规划席位也需要在名单中。访客只读取已发布的任务卡与派生事件。已有任务、题面、自由文本和结果不会自动公开。
 2. `python -B tests/gpt5/verify_fleet_cards.py` 在隔离中心复用 Goodfire 和无档案颜色各一道真实历史题。脚本核对源回执哈希，走本地档案协议、回读、人工工程裁决与浏览器 3D。需要 Chrome 和 Playwright Core，可用 `AI2050_CHROME`、`AI2050_PLAYWRIGHT_CORE` 指定。隔离 Work Unit 使用冒烟产物，预期结果可追溯但不可作证据。
 3. 登录管理员工作台后打开 `/live?review=1` 查看私有任务、档案回执和同题 3D。受保护回放使用档案 `derived` 产物 `fleet_case_replay.v1`，通过 `/api/fleet/tasks/{id}/archive` 绑定 `run_id`、`receipt_sha`、`case_id` 与可选的 `replay_name`。任务合同 `archive_runs` 须事先列出允许的运行。
-4. 研究者审核后，可用 `PUT /api/fleet/tasks/{id}/publication` 登记 `title / domain / goal / method / novelty`，以及可选 `result / limits`。公开卡与私有合同分开填写。公开 Registry 仅读取另行审核后由管理员放入数据目录的 `fleet-public-registry.json`，要求 `schema: fleet_public_registry.v1` 和 `version`，支持 `project` 与 `bounded_rejected`。历史 Registry 无须进发布包。
-5. 经正式中心部署和读回验收后，服务端用 `AI2050_FLEET_EXTERNAL_PARTICIPATION=1` 开放已审核公开任务的认领。锁箱、期内评分和私有回放继续受保护。生产升级由运维人员手动完成。
+4. 管理员用 `PUT /api/fleet/tasks/{id}/publication` 发布审核过的任务摘要，再用 `PUT /api/fleet/tasks/{id}/participation` 开放审核过的输入。Registry 快照用第 4 节的预检和发布命令。旧快照文件 `fleet-public-registry.json` 仍可作为首次升级后的读取入口。
+5. 正式中心部署和读回验收后，服务端可用 `AI2050_FLEET_EXTERNAL_PARTICIPATION=1` 启用受邀参与。生产升级由运维人员手动完成。
 
 ## 1. 边界（先读）
 
@@ -35,11 +35,14 @@
 | `deploy/fleet_checker.py` | 纯标准库检验器：AUC / Spearman、留出集校验、解释检验打分、规则判定、反例校验、事实层汇总 |
 | `deploy/fleet_live.html` | 直播页（原生 JS，无构建步骤，中心直接托管） |
 | `deploy/fleet_planner.py` | 规划席位常驻循环（文件交接 / OpenAI 兼容接口两种「大脑」） |
+| `deploy/fleet_controls.py` | 邀请、配额、角色矩阵与经审核的公开快照格式 |
+| `deploy/fleet_admin.py` | 管理员任务卡批量预检及 Registry 快照发布命令 |
 | `deploy/node_agent.py` | 新增：GPU 模型锁 `GpuModelLock`、`--vram-mb`、领取/心跳自报 `vram_free_mb` |
 | `deploy/distributed_service.py` | 新增（全部是加法）：`nodes.vram_total_mb / vram_free_mb` 列、`ClaimReq.vram_free_mb`、可选心跳体 `HeartbeatIn`、按 `resource_request.min_vram_mb` 过滤 |
 | `deploy/center_app.py` | 挂载 fleet 路由（在 SPA 兜底路由之前）、启动轮询器 |
 | `deploy/platform_service.py` | `/api/platform/config` 暴露 `fleet` 入口（live_path / join_md / stream / roles / task_kinds） |
-| `tests/glm5/test_fleet_service.py` | 30 个用例：检验器、存储、轮询器、API 权限与生命周期、GPU 锁、显存过滤、planner↔中心全链路 |
+| `tests/glm5/test_fleet_service.py` | 31 个用例，覆盖检验器、事件、权限、GPU 锁、显存过滤和真实规划席位 |
+| `tests/gpt5/run_fleet_closed_rehearsal.py` | 用已核验档案演练闭门、受邀和并发链路 |
 | `tests/glm5/test_center_release_package.py` | 发布包自检：引用闭合 + 从隔离目录启动中心（见第 10 节） |
 
 ## 3. 角色
@@ -52,31 +55,35 @@
 | planner | 创建任务（合同四要素必须齐全）；GPU 申请 → `proposed` |
 | 管理员（`X-Admin-Token` 或管理员账号会话） | 登记留出集、批准/取消任务、裁决主张 |
 
-席位绑定在节点令牌上：注册节点得到 `node_token`（只返回一次），再用它创建席位得到 `seat_id`。
+可信节点使用管理员批准的节点令牌。受邀参与者使用与账户及角色绑定的参与凭据。两种凭据都在 `X-Node-Token` 请求头中使用。
 
-## 4. 接入（三步，任何人任何工具）
+## 4. 受邀接入和管理员工具
+
+1. 管理员通过 `POST /api/fleet/invitations` 为现有账户签发邀请。提交 `account` 用户 ID、`role`，可设 `expires_in_hours`、`seat_quota`、`lease_quota`。受邀人用该账户的登录会话调用 `POST /api/fleet/invitations/redeem` 并提交 `code`，保存一次性返回的 `node_token`。
+2. 使用参与凭据调用 `POST /api/fleet/seats`。默认每份邀请可建 2 个席位，同一账户同时持有 1 份租约。每个席位同时处理 1 项任务。每账户每分钟最多兑换 6 次、建席 8 次、认领 24 次、提交或复算 20 次。普通计算节点注册另按来源地址限制每分钟 60 次。达到速率限制返回 `429` 和 `Retry-After`。
+3. `/api/fleet/open` 标出 `eligible`。受邀分析员可复算已附档、已审核公开的数值材料，也可向中心已有的私有锁箱提交白名单程序。受邀红队使用已核对的反例引用。通过 `GET /api/fleet/tasks/{id}/input?seat_id=…` 取允许交付的输入。
+4. 按 `/join.md` 领取、续租和提交。续租及提交携带同一次领取给出的 `lease_id`。相同结果重发返回原 `receipt_id`。管理员在任务详情里查回执、重复提交次数和到期记录。撤销用 `POST /api/fleet/invitations/{id}/revoke`，该凭据的在办任务即时重新开放。
+
+在受控环境中设置 `AI2050_RESEARCH_ADMIN_TOKEN` 或 `AI2050_RESEARCH_SESSION` 后，使用以下命令。`cards.json` 包含任务卡数组。`approved-summary.json` 只填人工审过的公开文字，格式为 `fleet_public_registry.v1`。
 
 ```bash
-# (1) 注册节点（没有 GPU 也可以）
-curl -s -X POST http://<center>:5010/api/nodes/register -H 'Content-Type: application/json' \
-  -d '{"name":"agent-alice","gpu":""}'
-# (2) 创建席位
-curl -s -X POST http://<center>:5010/api/fleet/seats -H 'Content-Type: application/json' \
-  -H 'X-Node-Token: $NODE_TOKEN' -d '{"label":"alice-red","role":"redteam","model":"...","prompt_version":"..."}'
-# (3) 心跳（工作期间每 45 分钟以内一次；6 小时租约到期任务重新开放）
-curl -s -X PUT http://<center>:5010/api/fleet/seats/$SEAT_ID -H 'Content-Type: application/json' \
-  -H 'X-Node-Token: $NODE_TOKEN' -d '{"status":"working","busy_task_id":"FT-..."}'
+python -m deploy.fleet_admin --center http://127.0.0.1:5010 preflight-cards cards.json
+python -m deploy.fleet_admin --center http://127.0.0.1:5010 preview-registry approved-summary.json
+python -m deploy.fleet_admin --center http://127.0.0.1:5010 publish-registry approved-summary.json \
+  --expected-sha <preview-sha> --previous-sha <preview-previous-sha>
 ```
 
-给 Claude Code / Cursor / Codex / WorkBuddy 的一句话（完整规则在 `/join.md?role=<role>`）：
+首次发布可省略 `--previous-sha`。批量预检检查合同、锁箱版本、前置任务和重复卡。用现有建卡 API 登记预检通过的任务。
 
-> 读取并执行 http://<center>:5010/join.md，以 redteam 角色加入 AI2050 研究集群；先读规则，再认领一个任务。
+档案复算合同在 `archive_runs` 声明运行，并在 `archive_recompute` 冻结 `run_id`、`receipt_sha`、`case_id`、数值字段路径 `field`、`operation` 和 `tolerance`。两字段求差用 `operation: difference` 和 `subtract_field`。管理员附档并发布摘要后，可用 `{"enabled":true}` 批准交付。红队任务的批准请求还需 `counterexamples`，每项含档案运行、回执、原题和证据产物引用。
+
+原任务完成后，独立席位调用 `POST /api/fleet/tasks/{id}/recompute` 提交 `seat_id` 和重算的 `value`。管理员任务详情分别显示与原档、与首次提交是否一致，以及两张回执的关联。注册身份与节点两项都参与独立性检查。
 
 ## 5. 任务类型与检验
 
 | kind | result 里放什么 | 中心怎么检验 | 结果状态 |
 | --- | --- | --- | --- |
-| analysis | 任意指标对象 | 合同 `rule`（`{path, op, value}`）；没有规则 → `inconclusive` | 机器规则 + 待人工审阅 |
+| analysis | 通用规则接收指标对象，档案复算接收 `result.value` | 合同 `rule` 或冻结的 `archive_recompute` | 候选结果待人工审阅 |
 | interpretation | `test`：`interpretation_test.v2` | 中心执行 `text_contains` 或 `linear`，完整覆盖后按家族评分 | 提交者收件，管理员可查通过或失败 |
 | redteam | `refutation`：`refutation.v2` | 核对档案、原题及冻结主张；内容核实后的反例才可标记争议 | 评论或带产物待审 |
 | gpu_request | `spec.work_unit` 冻结 `distributed_work_unit.v1`，且 `work_unit_assets_reviewed_open: true` | 管理员批准后为发现材料幂等派发；执行者来自可信节点名单 | 私有工作台追踪队列、结果哈希及审计 |
@@ -178,7 +185,7 @@ set AI2050_DIST_ADMIN_TOKEN=<长随机串>
 .venv\Scripts\python.exe tests\glm5\test_center_release_package.py -v
 ```
 
-30 个用例，不加载模型、不访问外网；其中 `PlannerIntegrationTest` 在进程内起一个真实中心（uvicorn，真鉴权），跑完「注册 → 席位 → 写请求 → 回写 → 提交 → 旧回写不再消费」全链路，`PollerLifecycleTest` 验证轮询线程能停、能重启。既有回归：`test_phase2765_lifecycle.py` 3/3、`dist_protocol/test_center_app.py` 2/2、`test_upload_resilience.py` 9/9、`test_census_job.py` 8/8。
+31 个回归用例覆盖参与层、规划席位与轮询生命周期。独立闭门演练从仓库根目录运行 `python -m tests.gpt5.run_fleet_closed_rehearsal --soak-seconds 60`，在 `tests/gpt5/result/fleet_closed_rehearsal.json` 保存回执和压测结果。演练在隔离中心回读历史档案，并使用单独的锁箱权限夹具。
 
 **发布包自检**（`test_center_release_package.py`，4 个用例）：把 `build_center_release.py` 的清单复制到隔离目录，检查包内模块引用闭合（有意不随包的模块列在脚本的 `INTENTIONAL_NOT_SHIPPED`），并从隔离目录真正启动中心、访问 `/api/health` 与关键读接口。设置环境变量 `AI2050_RELEASE_PKG=<tar.gz>` 则改为检查打好的包本身。打包脚本在打包前做同一项引用闭合检查，漏文件会让构建失败。交付发布包前必须用它验收打好的包：2026-11-28 的中心 1.0.49 漏了 `workspace_service.py` 引用的两个模块，本机测试全过，到服务器上启动即 `ModuleNotFoundError`，靠升级脚本自动回退。
 
@@ -186,5 +193,6 @@ set AI2050_DIST_ADMIN_TOKEN=<长随机串>
 
 - 没有 WebSocket 推送：直播页用 SSE + 8 秒轮询 `/live/state`。
 - 外部席位开放后仍需看待多账户和多节点为同一操作者的可能性。锁箱总预算同所有任务共享，机制复验另核对可信节点、独立租约和不同产物。
-- 没有任务依赖图 / 多席位协作编排；planner 每轮最多 `--max-tasks`（缺省 5）个任务。
+- 建卡时可指定 `phase` 和既有 `depends_on` 任务 ID。依赖要求前置任务达到 `done`，审批 GPU 和认领任务时均检查。`GET /api/fleet/operations` 供管理员读取分阶段状态、依赖阻塞、排队时长、裁决积压、重复领取和写锁等待。压测和实际负载都用这些指标评估 SQLite。
+- 定向消息和多席位对话留待后续。Planner 每轮最多提交 `--max-tasks` 个任务，默认 5 个。
 - 墓地只做展示（参与层 `tested_failed / rejected / bounded_rejected` + 反例 + Registry `bounded_rejected` 投影），不自动写 Registry。

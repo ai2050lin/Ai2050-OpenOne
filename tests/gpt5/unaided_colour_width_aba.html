@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>同题批宽与首词恢复</title>
+<style>body{max-width:1180px;margin:1.5rem auto;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.45rem}label{display:inline-block;margin:.2rem .8rem .2rem 0}select{background:#1b2b3c;color:inherit;padding:.3rem}#plot{height:51vh}pre{white-space:pre-wrap;line-height:1.6}</style>
+<h1>同题批宽与首词恢复</h1><label>原题 <select id="q"></select></label><label>观测 <select id="k"><option value="answer">答前 · 跨层残差差值</option><option value="noun">物名末位 · 跨层残差差值</option><option value="head128">B26/H36 · 通道</option><option value="gua36">B36 · 八个单元</option><option value="gua39">B39 · 四个单元</option><option value="competitor_logits">竞争词原始分数</option></select></label><label id="mlp">MLP <select id="j"><option value="2">门控乘积 A</option><option value="0">门 G</option><option value="1">值 U</option></select></label>
+<pre id="details"></pre><div id="plot"></div><details><summary>数值</summary><pre id="values"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent),w=['宽 24','宽 25','恢复宽 24'],stages=['进块','注意力后','MLP 后'];
+d.records.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1)+(r.role==='flip'?' · 历史翻转':' · 稳定对照'),i)));
+function draw(){const r=d.records[+el('q').value],k=el('k').value,j=+el('j').value,layer=['noun','answer'].includes(k),mlp=k.startsWith('gua');el('mlp').hidden=!mlp;
+const series=layer?stages.map((_,i)=>r.field[k].L2.map(x=>x[i])):mlp?r.native[k].map(v=>v.map(x=>x[j])):k==='head128'?r.native[k]:r.competitor_logits;
+const names=layer?stages:w,labels=layer?series[0].map((_,i)=>'B'+i):mlp?d.units[k.slice(3)].map(n=>'U'+n):k==='head128'?series[0].map((_,i)=>'通道 '+i):r.competitor_ids.map(i=>'token #'+i);
+const traces=series.map((v,i)=>({type:'scatter3d',mode:'markers+lines',name:names[i],x:v.map((_,x)=>x),y:v.map(()=>i),z:v,text:labels,hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'}));
+Plotly.react('plot',traces,{uirevision:k+j,paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:layer?'模型层':mlp?'MLP 单元':k==='head128'?'通道':'竞争词',...(!layer&&k!=='head128'?{tickvals:labels.map((_,i)=>i),ticktext:labels}:{})},yaxis:{tickvals:[0,1,2],ticktext:names,title:layer?'测量位置':'物理布局'},zaxis:{title:layer?'宽 25 减宽 24 的 L2 范数':'实测原值'}},margin:{t:10,b:0,l:0,r:0}},{responsive:true,displaylogo:false});
+el('details').textContent=r.prompt+'\n'+r.observed.map((a,i)=>w[i]+'　实际首 token '+JSON.stringify(a.word)+' #'+a.top+'　最高分并列 '+r.ties_at_max[i]+'　竞争词分差 '+r.margins[i]).join('\n')+'\n物名末位 ['+r.positions[0]+']　答前 ['+r.positions[1]+']　全部所测值恢复 '+(Object.values(r.restore).every(Boolean)?'是':'否');
+el('values').textContent=traces.map(t=>t.name+'　'+t.z.map((v,i)=>labels[i]+' = '+v).join('，')).join('\n');}
+for(const id of ['q','k','j'])el(id).onchange=draw;draw();
+</script></html>

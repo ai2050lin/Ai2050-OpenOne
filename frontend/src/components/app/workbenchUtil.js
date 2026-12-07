@@ -14,7 +14,7 @@ export const LENSES = [
 
 /* 进展视图：与空间/研发同一层级的子导航（?rtab=），默认 overview */
 export const ROUTE_VIEWS = [
-  { id: 'overview', label: '总览', desc: '外部语言、内部模型与关联验证的研究摘要' },
+  { id: 'overview', label: '总览', desc: '项目目标、研究进展、执行与中心状态' },
   { id: 'database', label: '测试数据库', desc: '测试记录、原始证据与查重' },
 ];
 

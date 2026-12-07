@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B36/U6198 · 同题对照</title>
+<style>body{margin:1.5rem auto;max-width:1200px;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.4rem}label{margin-right:.7rem}select{background:#1c2a3b;color:inherit;padding:.3rem;max-width:95%}#plot{height:52vh}pre{white-space:pre-wrap;line-height:1.5}</style>
+<h1>B36/U6198 · 同题对照</h1><label>材料 <select id="kind"><option value="white">白色回忆、抄写与形状</option><option value="coda">无选项物名</option><option value="repair">已存干预</option></select></label>
+<label>原题 <select id="q"></select></label><label id="al">条件 <select id="arm"></select></label><div id="plot"></div><pre id="source"></pre><pre id="raw"></pre>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const d=JSON.parse(document.getElementById('data').textContent),el=id=>document.getElementById(id),names={recall:'无色提示回忆',copy:'抄白色',shape:'问形状',foil:'抄灰色'};
+function list(){const k=el('kind').value;el('q').replaceChildren();d.rows.forEach((r,i)=>{if(r.kind===k)el('q').add(new Option(r.noun+(k==='repair'?' · 问法 '+(r.frame+1):''),i));});el('arm').replaceChildren();
+ if(k==='white')Object.keys(names).forEach(a=>el('arm').add(new Option(names[a],a)));
+ if(k==='repair')['b36','b39','learned8','static8'].forEach(a=>el('arm').add(new Option(a,a)));
+ el('al').hidden=k==='coda';draw();}
+function draw(){if(!el('q').options.length){Plotly.purge('plot');el('raw').textContent='无';el('source').textContent='';return;}
+ const r=d.rows[+el('q').value],a=el('arm').value;let ts=[],text='',input='',xx='原生单元',yy='问法',zz='门控乘积 A';
+ if(r.kind==='coda'||r.kind==='white'){const white=r.kind==='white',j=white?r.arms.indexOf(a):0;
+  for(let f=0;f<2;f++){const id=white?r.ids[2*j+f]:r.ids[f],q=d.questions[id],nums=white?r.A[j][f]:r.gua[f].map(v=>v[2]);
+   ts.push({name:'问法 '+(f+1),x:r.units,y:nums.map(()=>f+1),z:nums,text:r.units});
+   const v=white?r.outputs[j*2+f]:r.words[f];input+=q.prompt+'\n实际输出 '+JSON.stringify(v)+' · 答前 token '+q.ids.at(-1)+'\n';text+='问法 '+(f+1)+'　U6198 '+nums[r.units.indexOf(6198)]+'\n';}
+ }else{const v=r.arms[a];xx='原生、移除、等幅、恢复';yy='问法';zz='两个色词组的 logit 差';input=r.prompt+'\n原批首 token '+r.first_old+'　修正版首 token '+r.first_new;
+  if(v.available){ts.push({name:a,x:[0,1,2,3],y:Array(4).fill(r.frame+1),z:v.group_margins,text:v.words});text=v.group_margins.join(' / ')+'\n跨布局可比 '+(v.cross?'是':'否');}
+  else text='无（训练题仅保存自然前向和归因）';}
+ Plotly.react('plot',ts.map(t=>({...t,type:'scatter3d',mode:'markers',marker:{size:5},hovertemplate:'%{text}　%{z}<extra>%{fullData.name}</extra>'})),{paper_bgcolor:'#101723',font:{color:'#dbe8f5'},scene:{xaxis:{title:xx},yaxis:{title:yy},zaxis:{title:zz}},margin:{t:10,l:0,b:0,r:0}},{responsive:true,displaylogo:false});
+ el('raw').textContent=text;el('source').textContent=input;}
+el('kind').onchange=list;el('q').onchange=el('arm').onchange=draw;list();
+</script></html>

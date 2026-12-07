@@ -19,10 +19,11 @@ FRAMES = ('museum', 'field')
 LAYERS = (28, 38)
 
 
-def load_archive(directory, stage):
+def load_archive(directory, stage, *, expected_genera=None):
     questions = read(directory / 'questions.json')
     facts = read(directory / 'captured-cases.json')
-    expected = GATES['technical']['complete_paired_genera_each_stage'][stage]
+    expected = (GATES['technical']['complete_paired_genera_each_stage'][stage]
+                if expected_genera is None else expected_genera)
     if len(questions) != 2*expected or len(facts) != len(questions):
         raise ValueError('the approved paired rows are incomplete')
     keys = (('item_id', 'case_id'), ('family_id', 'family_id'), ('frame', 'frame'), ('position', 'position'),

@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38/U5187 的值从哪里来</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}#plot{height:54vh}label{display:inline-block;margin:.25rem .5rem .25rem 0}pre{white-space:pre-wrap}</style>
+<h1>B38/U5187 的值从哪里来</h1><label>原题 <select id="q"></select></label><label>范围 <select id="scope"><option value="ledger">输入与写入分解</option><option value="heads">全部 40 个 Head</option></select></label>
+<div id="plot"></div><label>部件 <select id="unit"></select></label><p id="value"></p><p id="target"></p><details><summary>原题与实测首 token</summary><pre id="source"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script id="data" type="application/json">__DATA__</script><script>
+const el=id=>document.getElementById(id),d=JSON.parse(el('data').textContent);
+const allHeads=Array.from({length:40},(_,i)=>i),names=['学名','俗名','俗名减学名'];
+const ledger=['传入残差','40 头合计','归一化尺度变化','注意力写入舍入','归一化舍入','值投影舍入'];
+const order=[...d.rows.keys()].sort((a,b)=>(d.rows[b].split==='index')-(d.rows[a].split==='index'));
+for(const i of order){const r=d.rows[i];el('q').add(new Option([r.names[1],r.part,r.frame+1,r.split,r.shift?'平移':'主布局'].join(' · '),i));}
+function current(){const r=d.rows[Number(el('q').value)],heads=el('scope').value==='heads';
+ const labels=heads?allHeads.map(h=>'H'+h):ledger;
+ const values=[...r.arms,r.delta].map(v=>heads?v.slice(1,41):[v[0],v.slice(1,41).reduce((a,b)=>a+b,0),...v.slice(41)]);
+ return {r,labels,values};}
+function info(){const {r,labels,values}=current(),j=Number(el('unit').value);
+ el('value').textContent=labels[j]+' · '+values.map((v,i)=>names[i]+' '+v[j]).join(' · ');
+ el('target').textContent='实测 U5187 值投影 '+r.targets.join(' → ')+' · 差 '+r.target_delta;
+ el('source').textContent=r.prompts.map((s,i)=>s+'\n'+r.ids[i]+' · 首 token '+r.measured_first[i]).join('\n\n');}
+function draw(){const {labels,values}=current(),ix=labels.map((_,i)=>i);
+ el('unit').replaceChildren();labels.forEach((v,i)=>el('unit').add(new Option(v,i)));
+ Plotly.react('plot',values.map((z,i)=>({type:'scatter3d',mode:'markers',x:ix,y:z.map(()=>i),z,text:labels,name:names[i],hovertemplate:'%{text} · %{z}<extra>'+names[i]+'</extra>'})),
+ {margin:{t:10,r:0,b:0,l:0},scene:{xaxis:{title:'计算来源',tickvals:ix,ticktext:labels},yaxis:{tickvals:[0,1,2],ticktext:names},zaxis:{title:'U5187 值投影的带符号贡献'}}},{responsive:true,displaylogo:false});info();}
+el('q').onchange=el('scope').onchange=draw;el('unit').onchange=info;draw();</script></html>

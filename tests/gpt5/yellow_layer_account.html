@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>黄色分差 · B39 注意力与入层残差</title>
+<style>body{max-width:1160px;margin:1.4rem auto;padding:0 1rem;background:#101723;color:#dfebf4;font:16px system-ui}h1{font-size:1.4rem}label{display:inline-block;margin:.2rem .9rem .2rem 0}select,input{background:#1b2b3c;color:inherit;padding:.35rem}#plot{height:53vh}pre{white-space:pre-wrap;line-height:1.55}[hidden]{display:none}</style>
+<h1>黄色分差 · B39 注意力与入层残差</h1><label>原题与竞争词 <select id="q"></select></label><label>视图 <select id="mode"><option value="sources">分差来源</option><option value="profile">逐层残差</option><option value="heads">40 个 Head</option><option value="channels">单头 128 通道</option></select></label>
+<label id="picker" hidden>Head <select id="head"></select></label><label id="fieldPicker" hidden>数值 <select id="field"><option value="write">分差贡献</option><option value="value">原生通道值</option></select></label><pre id="info"></pre><div id="plot"></div><details><summary>逐项原值</summary><pre id="values"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const rows=JSON.parse(document.getElementById('data').textContent),el=id=>document.getElementById(id);
+rows.forEach((r,i)=>el('q').add(new Option(r.noun+' · 问法 '+(r.frame+1)+' · '+r.rival_text.trim()+(r.primary?'（原竞争词）':'（另一问法竞争词）'),String(i))));
+for(let i=0;i<40;i++)el('head').add(new Option('H'+i,String(i)));
+function draw(){const r=rows[+el('q').value],mode=el('mode').value,h=+el('head').value,channel=mode==='channels',raw=channel&&el('field').value==='value';let names,v;
+el('picker').hidden=el('fieldPicker').hidden=!channel;
+if(mode==='sources'){names=['B39 入层','注意力头净写入','O 舍入','残差加法舍入','注意力后至输出','实测分差'];v=[r.incoming,r.net_heads,r.projection_round,r.addition_round,r.after_attention_to_final,r.margin];}
+if(mode==='profile'){names=['嵌入',...Array.from({length:40},(_,i)=>'B'+i+' 输出')];v=r.profile;}
+if(mode==='heads'){names=r.heads.map((_,i)=>'B39/H'+i);v=r.heads;}
+if(channel){v=raw?r.head_values[h]:r.channel_contributions[h];names=v.map((_,i)=>'H'+h+' / 通道 '+i);}
+el('info').textContent=r.prompt+'\n答词前位置 '+r.position+' · token ID '+r.token_id+'　'+r.target_text.trim()+' #'+r.target+' 减 '+r.rival_text.trim()+' #'+r.rival+'　原生分差 '+r.margin+(mode==='profile'?'\n所有层均按该题最终尺度读出。':'');
+const x=v.map((_,i)=>i),colors=v.map(n=>n<0?'#f1a26b':'#65d2df');
+const trace={type:'scatter3d',mode:mode==='profile'?'lines+markers':'markers',x,y:v.map(()=>0),z:v,text:names,hovertemplate:'%{text}　%{z}<extra></extra>',marker:{size:mode==='channels'?3:5,color:colors},line:{color:'#80b5c7'}};
+Plotly.react('plot',[trace],{uirevision:mode,paper_bgcolor:'#101723',font:{color:'#dfebf4'},scene:{xaxis:mode==='sources'?{tickvals:x,ticktext:names}:{title:mode==='heads'?'Head 编号':channel?'通道编号':'0 为嵌入，其后为逐块输出'},yaxis:{visible:false},zaxis:{title:raw?'原生值':'logit 分差'}},margin:{l:0,r:0,t:8,b:0}},{responsive:true,displaylogo:false});
+el('values').textContent=names.map((n,i)=>n+'　'+v[i]).join('\n');}
+for(const id of ['q','mode','head','field'])el(id).onchange=draw;draw();
+</script></html>

@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>B38 的红白写入</title>
+<style>body{max-width:1120px;margin:2rem auto;color:#20364a;font:16px system-ui}select{font:inherit;max-width:100%}label{display:inline-block;margin:.3rem .6rem .3rem 0}#plot{height:53vh}pre{white-space:pre-wrap}</style>
+<h1>B38 的红白写入</h1><label>原题 <select id="q"></select></label><label>部件 <select id="component"><option value="head">注意力头</option><option value="mlp">MLP 单元</option></select></label><label>发现组的筛选依据 <select id="role"><option value="difference">两名称的写入差</option><option value="shared">两名称的平均写入</option></select></label>
+<div id="plot"></div><label>原生编号 <select id="unit"></select></label><p id="number"></p><p id="gate"></p>
+<details><summary>两道原题与首 token</summary><pre id="source"></pre></details>
+<script>/*LIB*/</script><script type="text/plain">__LICENSE__</script><script type="application/json" id="data">__DATA__</script><script>
+const E=id=>document.getElementById(id),D=JSON.parse(E('data').textContent);
+const order=[...D.rows.keys()].sort((a,b)=>(D.rows[b].split==='index')-(D.rows[a].split==='index'));
+order.forEach(i=>{const r=D.rows[i];E('q').add(new Option([r.names[1],r.part,r.frame+1,r.split,r.shift?'平移':'主布局'].join(' · '),i))});
+function info(){const r=D.rows[Number(E('q').value)],p=r.parts[E('component').value],j=p.ids.indexOf(Number(E('unit').value));
+E('number').textContent='红减白写入 · 学名 '+p.arms[0][j]+' · 俗名 '+p.arms[1][j]+' · 差 '+p.difference[j]+' · 平均 '+p.shared[j];
+E('gate').textContent=p.gate_up_scale_round?['门变化','值变化','尺度变化','舍入余项'].map((n,k)=>n+' '+p.gate_up_scale_round[k][j]).join(' · '):'';
+E('source').textContent=r.prompts.map((v,i)=>v+'\n'+r.ids[i]+' · 首 token '+r.measured_first[i]).join('\n\n')+'\n'+r.source;}
+function paint(){const r=D.rows[Number(E('q').value)],part=E('component').value,role=E('role').value,p=r.parts[part],units=D.groups[part][role];
+const indices=units.map(u=>p.ids.indexOf(u)),prefix=part==='head'?'H':'U';
+E('unit').replaceChildren();units.forEach(u=>E('unit').add(new Option(prefix+u,String(u))));
+const tracks=[p.arms[0],p.arms[1],p.difference,p.shared],names=['学名','俗名','俗名减学名','平均'];
+Plotly.react('plot',tracks.map((v,i)=>({type:'scatter3d',mode:'markers',marker:{size:5},name:names[i],x:units.map((_,j)=>j),y:units.map(()=>i),z:indices.map(j=>v[j]),text:units.map(u=>prefix+u),hovertemplate:'%{text} · %{z}<extra>'+names[i]+'</extra>'})),
+{margin:{t:5,b:0,r:0,l:0},scene:{xaxis:{title:'原生编号',tickvals:units.map((_,i)=>i),ticktext:units.map(u=>prefix+u)},yaxis:{title:'统计量',tickvals:[0,1,2,3],ticktext:names},zaxis:{title:'红减白直接写入'}}},{responsive:true,displaylogo:false});info();}
+['q','role','component'].forEach(n=>E(n).onchange=paint);E('unit').onchange=info;paint();</script></html>
