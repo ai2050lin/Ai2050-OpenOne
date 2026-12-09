@@ -1,0 +1,586 @@
+# -*- coding: utf-8 -*-
+"""Derive unaided_colour_c18_glm9_deref.py from unaided_colour_c15_glm9_chain.py (block surgery)."""
+import py_compile
+from pathlib import Path
+
+REPO = Path('D:/AI2050/Ai2050-OpenOne')
+SRC = REPO / 'tests/gpt5/unaided_colour_c15_glm9_chain.py'
+DST = REPO / 'tests/gpt5/unaided_colour_c18_glm9_deref.py'
+
+lines = SRC.read_text(encoding='utf-8').split('\n')
+
+
+def find(pred, start=0):
+    for i in range(start, len(lines)):
+        if pred(lines[i]):
+            return i
+    raise SystemExit('PRED NOT FOUND: ' + str(pred))
+
+
+def replace_block(start_sub, end_startswith, new_text):
+    global lines
+    a = find(lambda s: start_sub in s)
+    b = find(lambda s: s.startswith(end_startswith), a + 1)
+    lines = lines[:a] + new_text.split('\n') + lines[b:]
+
+
+DOC = '"""' + '''
+Step C18-GLM: dereference-rebind span x layer joint localization (GLM-4-9B, 40
+layers, kv_bf_glm9 layer-streaming engine). C15-GLM judged CHAIN-RESOLVED-
+TEACH-DOMINANT (E2) with zero noun-position pre-binding (pure H1); C18 tests
+HOW two-hop composition is implemented (the inference-dimension question):
+  H-REBIND: hop-time dereference writes a new KV entry bound to C at the rel2
+      noun position; predicts early/mid teach-window blocks degrade chain2 and
+      a taught-colour margin at the rebind position in some layer band.
+  H-DIRECT: the answer position long-range reads the teach span directly;
+      predicts the late teach-window block dominates and no rebind signal.
+Design: 9 arms x 64 pseudo triples (A,B,C) x 2 frames = 1152 rows:
+  base / direct2 (teach(A)+filler+dirC; hard gate >= 0.60) / chain1 (one-hop
+  reference vs C15 0.8906; replication gate >= 0.50) / chain2 (two-hop main)
+  + chain2-blockT / chain2-blockR2 (full-depth ceiling probes)
+  + chain2-blockT-early(L0-13) / -mid(L14-27) / -late(L28-39) (localization).
+New probe: rebind-position projection (asked noun at its last mention before
+ask: rel2-C for chain2 arms, rel-B for chain1, dirC-C for direct2, ask-C for
+base) - 40 x 11 curve per arm (D25 profile).
+
+Main judgement (prereg COLOUR_C18_GLM9_DEREF_PREREG_v1):
+  CHAIN2-RESOLVED-<LOC> (E2, E+1): chain2 >= 0.50 and (share_T > 0.10 or
+      share_R2 > 0.10); LOC = REBIND-EARLY if share_early >= 0.10 and is the
+      max of the three window shares; DIRECT-LATE if share_late dominates;
+      else MIXED-WINDOWS. Rebind-write gain side-report (no hard gate).
+  CHAIN2-DISTRIBUTED (D16): chain2 >= 0.50 but both shares <= 0.10.
+  CHAIN2-NULL (E-negative): chain2 < 0.50 while chain1 >= 0.50 (composition
+      fails; stop-loss per prereg section 6).
+  CHAIN1-LOW: chain1 < 0.50 (anomaly re-check, chain2 unreadable).
+  NULL-CONTROL-ABSENT: direct2 < 0.60.  LEAK-DETECTED: base > 0.30.
+  TECH-FAIL: wiring gates (windowed arms additionally require exact-zero
+      pre-window projection diff and positive in-window diff).
+"""'''
+
+CONST = """RESULT=REPO/'tests/gpt5/result'
+FIXED=previous.FIXED
+C2_OUT=RESULT/'unaided_colour_c2_write_path_v2'
+C3_OUT=RESULT/'unaided_colour_c3_write_layers_v1'
+C5_OUT=RESULT/'unaided_colour_c5_keyswap_v1'
+FIXED = RESULT / 'unaided_colour_c13_q4_bands_v1'  # 结构继承基底（acquisition 骨架）
+MDL4=REPO/'models/hf/glm4-9b-chat-hf'   # GLM4-9B 模型快照（引擎 kv_bf_glm9.FOLDER 同源；40 层，config 实测）
+assert (MDL4/'tokenizer.json').is_file()
+OUT = RESULT / 'unaided_colour_c18_glm9_deref_v1'
+SMOKE = REPO / 'tests/gpt5_temp/unaided_colour_c18_glm9_smoke'
+SYNTHETIC = REPO / 'tests/glm5_temp/unaided_c18_glm9_selftest'
+REH = REPO / 'tests/gpt5_temp/unaided_colour_c18_glm9_rehearsal'
+SCRIPT = Path(__file__).resolve()
+METHOD = 'unaided-colour-c18-glm9-deref.v1'
+RUN = 'unaided-colour-c18-glm9-deref-v1'
+BATCH = 12
+WIDTH = 192
+LAYERS = 40
+SEED = 2026120818
+BOOT = 2000
+CAP = 2400
+COLORS = 'black blue brown gray green orange pink purple red white yellow'.split()
+N_PAIRS = 64
+# 窗口化 span 阻断（R-MET-56 家族）：全深度=天花板探针；三分窗=解引用定位（架构先验带，预注册 §2）。
+EARLY = tuple(range(0, 14))
+MID = tuple(range(14, 28))
+LATE = tuple(range(28, LAYERS))
+BLOCK_ARMS = ('chain2-blockT', 'chain2-blockR2', 'chain2-blockT-early', 'chain2-blockT-mid', 'chain2-blockT-late')
+WINDOWS = {'chain2-blockT': tuple(range(LAYERS)), 'chain2-blockR2': tuple(range(LAYERS)),
+           'chain2-blockT-early': EARLY, 'chain2-blockT-mid': MID, 'chain2-blockT-late': LATE}
+GROUPS = ('base', 'direct2', 'chain1', 'chain2') + BLOCK_ARMS
+SMOKE_GROUPS = tuple(range(len(GROUPS)))  # 9 臂全覆 smoke/rehearsal（门全 exercised）
+MATERIAL_TAG = 'unaided-colour-c18-glm9-deref.material.v1'
+RAND_TAG = 'colour-c18-glm9-random|not-' + MATERIAL_TAG
+THRESHOLDS = dict(sham=.02, alpha=.05, base_gate=.60, leak=.30, chain1=.50, chain2=.50, share=.10)
+RULE = dict(
+    question='(推理维度首战/解引用-再绑定定位) C15-GLM 判 CHAIN-RESOLVED-TEACH-DOMINANT（E2，单跳链 KV 读取介导，share_T=0.8047）且名词位无预绑定（纯 H1）。C18 问两跳复合如何实现：H-REBIND（跳内解引用→再绑定写穿 rel2 C 位 KV，预测 teach 早/中窗阻断杀伤）vs H-DIRECT（答案位长程直读 teach，预测晚窗主导且 rebind 位无信号）vs H-MIXED。判决：chain2≥0.50 且 (share_T>0.10 或 share_R2>0.10) → CHAIN2-RESOLVED-<LOC>（E2 E+1；LOC=REBIND-EARLY 当 share_early≥0.10 且为三窗最大 / DIRECT-LATE 当 share_late 最大 / MIXED-WINDOWS）；chain2≥0.50 但两 share≤0.10 → CHAIN2-DISTRIBUTED（D16）；chain2<0.50 且 chain1≥0.50 → CHAIN2-NULL（两跳复合失败，E 负结果记账，止损）；chain1<0.50 → CHAIN1-LOW（异常复检，C15 同生成器 0.8906）；direct2<0.60 → NULL-CONTROL-ABSENT；base>0.30 → LEAK-DETECTED；技术门败→TECH-FAIL。',
+    material='64 伪词三元组 (A,B,C)（C15 gen_pseudowords 移植复用，GLM 分词器：排除色词子串、roundtrip、≤3 token、确定性 seed=2026120818）。句式：teach=The {A} is {c}.；rel=The {B} has the same color as the {A}.；rel2=The {C} has the same color as the {B}.；dirC=The {C} is {c}.；filler×2 同 C15；ask=Question: ... the {X}? Answer:。新增行字段 rebind_span=被问名词在 ask 前最近提及句中的 token 跨度（GLM BPE char-offset 定位+连续性断言；E4b 验证模式）：chain2 族=rel2 内 C；chain1=rel 内 B；direct2=dirC 内 C；base=ask 内 C。9 臂 × 64 三元组 × 2 帧=1152 行；MATERIAL_TAG=unaided-colour-c18-glm9-deref.material.v1。单模型 GLM-4-9B BF16 单快照。',
+    layout='9 组臂各自成组（每组 128 行），逐组批前向（批 12、宽 192；GLM 层流引擎驻留 5.5GiB）。阻断=span 级 keys（R-MET-56 家族）：全深度 blockT/blockR2=天花板；三分窗 blockT-early(L0-13)/mid(L14-27)/late(L28-39)=解引用定位（架构先验带；GLM 读出峰 L23-27[e3r]/颜色读出 L28-32[C12]，带边界不按数据峰微调）。窗口化臂接线门附加：窗口起点前各层投影差恒 0（因果性）且窗内最大差>0。颜色读出方向=glm_choices 输入嵌入行单位化（自包含）。',
+    arms='9 臂：base（仅 ask C，地板 1/11）；direct2（teach(A)+filler+dirC+ask C，控制）；chain1（teach+filler+rel+ask B，单跳参照，复现门 ≥0.50）；chain2（teach+filler+rel+filler2+rel2+ask C，两跳主臂）；chain2-blockT/blockR2（全深度）；chain2-blockT-early/mid/late（窗口化）。R-MTH-37：行字段显式，臂差异断言（chain2 vs base logits 差>0；各阻断臂 vs chain2 逐层投影差>0，窗口化臂加 pre=0 断言）。',
+    endpoints='行为终点：末位十一色组分 argmax==taught。三位置投影终点：ask 名词位、末位、rebind 位（各 40 层 × 11 色全曲线，D25）。rebind 写穿剖面（无硬门）：rebind 位 taught-margin 逐层曲线，chain2−direct2 差按四段带（L0-9/10-19/20-29/30-39）取峰；>0.05 → 写穿信号存在（H2-KV 剖面级）。基线硬门 direct2≥0.60；泄漏门 base≤0.30；复现门 chain1≥0.50。判据优先级 预测>剖面>点陈述（D24）。',
+    gates='技术门：roundtrip 1152/1152 逐位；每臂首包 repeat 逐位相等；chain2 vs base logits 差>0；全深度阻断臂 vs chain2 全深度投影差>0；窗口化臂 pre 窗差恒 0+窗内差>0；三投影形状断言 (n,40,11)×3。基线硬门：direct2≥0.60 否则 NULL-CONTROL-ABSENT。泄漏门：base>0.30 → LEAK-DETECTED。复现门：chain1<0.50 → CHAIN1-LOW（禁解读 chain2）。',
+    main='acc(arm)=P(argmax==taught)。share_T=acc(chain2)−acc(chain2-blockT)；share_R2=acc(chain2)−acc(chain2-blockR2)；share_early/mid/late=acc(chain2)−acc(对应窗臂)。主判：CHAIN2-RESOLVED-<LOC> 当 acc(chain2)≥0.50 且 (share_T>0.10 或 share_R2>0.10)，LOC 按三窗份额定位。跨模型对照锚（报告非门）：C15 4B chain=0.984 / GLM chain=0.8906。副报：rebind 位写穿增益曲线；blockR2 混淆并列（同时移除 B 线索与 C 上下文第二键）。',
+    verdict='1 技术门未过或泄漏→TECH-FAIL/LEAK-DETECTED。2 direct2<0.60→NULL-CONTROL-ABSENT（E 集 NULL）。3 chain1<0.50→CHAIN1-LOW（异常复检；E 集 NULL）。4 CHAIN2-RESOLVED-<LOC>→E2 线索 E+1（两跳复合 KV 读取介导+窗口定位；rebind 增益副报）。5 CHAIN2-DISTRIBUTED→D16。6 CHAIN2-NULL→E 负结果记账（推理维度：再绑定环节缺失；止损不重开同设计，转 P2）。判决后不调阈值；修订仅预注册追加 §7。',
+    power='64 三元组 × 2 帧（n=128/臂）。floor 0.091 vs 主门 0.50 power>0.999；share MDE≈0.10（D19/D23）。1152 行 GLM 层流估单段 ≤22 min；CAP=2400s。smoke=rehearsal=全部 9 臂（门全 exercised）。',
+    scope='只检验伪词颜色域、GLM-4-9B 单快照（D10/D22）。层带为架构先验非数据峰。rebind 位投影是剖面不是因果（几何≠计算已证：写穿不存在不否定 KV 级再绑定——双流解耦）。CHAIN2-NULL 止损：不重开同设计（预注册 §6）。E 集记账见 verdict。')"""
+
+BUILD_MATERIAL = '''def build_material(dest):
+    """Deterministic pseudo-triple deref material; returns rows."""
+    from tokenizers import Tokenizer
+    tok=Tokenizer.from_file(str(MDL4/'tokenizer.json'))
+    rng=np.random.default_rng(SEED)
+    words=gen_pseudowords(N_PAIRS*3+8)
+    triples=[(words[3*i],words[3*i+1],words[3*i+2]) for i in range(N_PAIRS)]
+    taught=[int(rng.integers(0,len(COLORS))) for _ in triples]
+    FILL=('The report lists several ordinary items and describes them in plain everyday language.',
+          'A short note about common household objects appears in the appendix of the booklet.')
+    ASK_PRE='Question: What is the most typical color of the'
+    ASK_SUF='? Answer:'
+    rows=[]
+    for g in GROUPS:
+        for pi,(A,B,C) in enumerate(triples):
+            for frame in (0,1):
+                col=COLORS[taught[pi]]
+                s_teach=f'The {A} is {col}.'
+                s_rel=f'The {B} has the same color as the {A}.'
+                s_rel2=f'The {C} has the same color as the {B}.'
+                s_dirC=f'The {C} is {col}.'
+                s_fill=FILL[frame];s_fill2=FILL[1-frame]
+                if g=='base':
+                    sents=[];asked=C
+                elif g=='direct2':
+                    sents=[s_teach,s_fill,s_dirC];asked=C
+                elif g=='chain1':
+                    sents=[s_teach,s_fill,s_rel];asked=B
+                else:  # chain2 与全部阻断臂同布局
+                    sents=[s_teach,s_fill,s_rel,s_fill2,s_rel2];asked=C
+                prompt_ids=[];spans={}
+                def add(name,txt):
+                    ids=enc(tok,txt)
+                    spans[name]=list(range(len(prompt_ids),len(prompt_ids)+len(ids)))
+                    prompt_ids.extend(ids)
+                for j,sent in enumerate(sents):
+                    add(f's{j}',sent+('\\n' if j<len(sents)-1 else '\\n\\n'))
+                ask=f'\\n{ASK_PRE} {asked}{ASK_SUF}' if sents else f'{ASK_PRE} {asked}{ASK_SUF}'
+                add('ask',ask)
+                def noun_span_in(txt,noun,base):
+                    # GLM 分词器边界效应：char-offset 定位名词 token 跨度（E4b 验证模式）
+                    e=tok.encode(txt);offs=e.offsets
+                    c0=txt.find(noun);assert c0>=0,(g,pi,frame,noun)
+                    idxs=[i for i,(s0,e0) in enumerate(offs) if e0>c0 and s0<c0+len(noun)]
+                    assert idxs==list(range(idxs[0],idxs[0]+len(idxs))),(g,pi,frame,idxs)
+                    return list(range(base+idxs[0],base+idxs[0]+len(idxs)))
+                noun_span=noun_span_in(ask,asked,spans['ask'])
+                if g=='base':
+                    reb=list(noun_span)
+                elif g=='direct2':
+                    reb=noun_span_in(s_dirC,asked,spans['s2'])
+                elif g=='chain1':
+                    reb=noun_span_in(s_rel,asked,spans['s2'])
+                else:
+                    reb=noun_span_in(s_rel2,asked,spans['s4'])
+                block_span=[]
+                if g in ('chain2-blockT','chain2-blockT-early','chain2-blockT-mid','chain2-blockT-late'):
+                    block_span=list(spans['s0'])
+                elif g=='chain2-blockR2':
+                    block_span=list(spans['s4'])
+                assert len(prompt_ids)<=WIDTH-2,(g,pi,frame,len(prompt_ids))
+                cid=hashlib.sha256(f'{MATERIAL_TAG}|{g}|{pi}|{frame}'.encode()).hexdigest()[:12]
+                rows.append(dict(source=MATERIAL_TAG,group=g,k=0,id=len(rows),family=f'pair{pi}',noun=asked,
+                    frame=frame,wrong=COLORS[(taught[pi]+3)%len(COLORS)],base_winner=col,base_m=2.5,
+                    prompt=tok.decode(prompt_ids),input_ids=list(prompt_ids),
+                    noun_span=noun_span,rebind_span=reb,teach_span=list(spans.get('s0',[])),block_span=block_span,
+                    case_id=cid,n_tok=len(prompt_ids)))
+    assert len(rows)==len(GROUPS)*N_PAIRS*2
+    assert len({r['case_id'] for r in rows})==len(rows)
+    dest=Path(dest);dest.parent.mkdir(parents=True,exist_ok=True)
+    with dest.open('w',encoding='utf-8',newline='\\n') as stream:
+        for r in rows:
+            stream.write(json.dumps(r,ensure_ascii=False,separators=(',',':'))+'\\n')
+    return rows
+'''
+
+MASKS_RUNGROUP = '''def make_masks(rows,width=WIDTH):
+    """Right-aligned layout: noun/rebind first columns, causal mask, per-row block key mask."""
+    off=width-np.array([len(q['input_ids']) for q in rows])
+    valid=np.zeros((len(rows),width),dtype=bool)
+    noun_first=np.zeros(len(rows),dtype=np.int64)
+    reb_first=np.zeros(len(rows),dtype=np.int64)
+    block=np.zeros((len(rows),width),dtype=bool)
+    for i,q in enumerate(rows):
+        n=len(q['input_ids']);valid[i,width-n:]=True
+        noun_first[i]=off[i]+q['noun_span'][0]
+        reb_first[i]=off[i]+q['rebind_span'][0]
+        for s in q['block_span']:
+            block[i,off[i]+s]=True
+    return valid,noun_first,reb_first,block
+
+
+def run_group(model,group_rows_,spec,choices,dirs_t,rand_t,repeat,start,progress,index,total):
+    """Forward one arm-group over its packets; returns per-packet scores + 3-position per-layer projections."""
+    import torch as t
+    from real_object_color_atlas import logits_info
+    K=len(COLORS)
+    gname=group_rows_[0]['group']
+    is_block=gname in WINDOWS  # 阻断臂按 WINDOWS[gname] 层集阻断（全深度或窗口化）
+    blocked_layers=set(WINDOWS.get(gname,()))
+    n_pack=len(packets(group_rows_))
+    S_all=[];proj_all=[];last_all=[];reb_all=[];top_all=[];cids=[];lg_first=None;rep=None
+    for pi,packet in enumerate(packets(group_rows_)):
+        rows=packet['rows'];n=packet['real']
+        padded=rows+[rows[-1]]*(BATCH-len(rows))
+        valid,nfirst,rfirst,blockm=make_masks(padded)
+        t_=model.t
+        ids=t_.full((BATCH,WIDTH),model.tok.pad_token_id,dtype=t_.long,device='cuda')
+        vb=t_.as_tensor(valid,device='cuda')
+        for i,q in enumerate(padded):
+            m=len(q['input_ids']);ids[i,-m:]=t_.tensor(q['input_ids'],device='cuda')
+        pos=(vb.cumsum(-1)-1).masked_fill(~vb,0)
+        mask=vb[:,None,None,:]&t_.ones(WIDTH,WIDTH,dtype=t_.bool,device='cuda').tril()
+        blocked=t_.as_tensor(blockm,device='cuda')[:,None,None,:]
+        x0=model.decoder.embed_tokens(ids)
+        ang=model.rope(x0.cuda(),pos)
+        xb=x0.cuda()
+        projp=np.zeros((n,LAYERS,K),np.float16)
+        projl=np.zeros((n,LAYERS,K),np.float16)
+        projr=np.zeros((n,LAYERS,K),np.float16)
+        for b in range(LAYERS):
+            if is_block and b in blocked_layers:
+                mask_b=mask&(~blocked)
+            else:
+                mask_b=mask
+            with model.block(b) as layer:
+                q,k,v=model.qkv(layer,xb,ang)
+                z=model.attention(layer,q,k,v,mask_b).reshape_as(xb)  # glm9: GQA q_dim!=hidden
+                p=xb+layer.self_attn.o_proj(z)
+                h=layer.post_attention_layernorm(p)
+                hh=model.mlp_hidden(layer,h)  # glm9: merged gate_up
+                xb=p+layer.mlp.down_proj(hh)
+            nf_t=t_.as_tensor(nfirst[:n],device='cuda')
+            rf_t=t_.as_tensor(rfirst[:n],device='cuda')
+            projp[:,b,:]=(xb[t_.arange(n,device='cuda'),nf_t].float()@dirs_t[b].T).cpu().numpy().astype(np.float16)
+            projr[:,b,:]=(xb[t_.arange(n,device='cuda'),rf_t].float()@dirs_t[b].T).cpu().numpy().astype(np.float16)
+            projl[:,b,:]=(xb[:n,-1].float()@dirs_t[b].T).cpu().numpy().astype(np.float16)
+        lg=model.logits(xb[:n,-1])
+        lgf=lg.float()
+        S=logits_info(lg,choices).cpu().numpy().astype(np.float32)
+        if lg_first is None:lg_first=lg
+        S_all.append(S);proj_all.append(projp);last_all.append(projl);reb_all.append(projr);top_all.append(lgf.argmax(-1).cpu().numpy())
+        cids+=[q['case_id'] for q in rows]
+        if pi==0 and repeat:
+            xb2=x0.cuda()
+            for b in range(LAYERS):
+                if is_block and b in blocked_layers:  # repeat 复刻第一遍同款掩码
+                    mask_b=mask&(~blocked)
+                else:
+                    mask_b=mask
+                with model.block(b) as layer:
+                    q,k,v=model.qkv(layer,xb2,ang)
+                    z=model.attention(layer,q,k,v,mask_b).reshape_as(xb2)
+                    p=xb2+layer.self_attn.o_proj(z)
+                    h=layer.post_attention_layernorm(p)
+                    hh=model.mlp_hidden(layer,h)
+                    xb2=p+layer.mlp.down_proj(hh)
+            again=model.logits(xb2[:n,-1])
+            rep=dict(repeat_equal=bool(t.equal(again,lg)),repeat_max_abs=float((again.float()-lgf).abs().max()))
+        progress(f'group {index+1}/{total} packet {pi+1}/{n_pack}',(index*n_pack+pi+1)*LAYERS,total*n_pack*LAYERS,start,model)
+    return dict(group=gname,S=np.concatenate(S_all,0),proj=np.concatenate(proj_all,0),
+        proj_last=np.concatenate(last_all,0),proj_reb=np.concatenate(reb_all,0),
+        top=np.concatenate(top_all,0),case_ids=cids,lg_first=lg_first,rep=rep)
+'''
+
+ACQUIRE_PATCH_A = """            if 'base' in got and 'chain2' in got:
+                lb=got['base']['lg_first'];l4=got['chain2']['lg_first']
+                teach_d=float((l4.float()-lb.float()).abs().max())"""
+
+ACQUIRE_PATCH_B = """            band_fam={}
+            if 'chain2' in got:
+                # 接线门（R-MTH-41）：跨臂逐行对比一律 family#frame 内容键配对。
+                qof={q['case_id']:q for q in qs}
+                def keys(g):
+                    return [qof[c]['family']+'#'+str(qof[c]['frame']) for c in got[g]['case_ids']]
+                ia={k:i for i,k in enumerate(keys('chain2'))}
+                def diff_vs(g):
+                    pairs=[(ia[k],i) for i,k in enumerate(keys(g)) if k in ia]
+                    pa=got['chain2']['proj'][[a for a,_ in pairs]].astype(np.float32)
+                    pb=got[g]['proj'][[b for _,b in pairs]].astype(np.float32)
+                    return (pa-pb).max(axis=(0,2))  # 每层（行×色）最大差
+                for name in WINDOWS:
+                    if name in got:
+                        dl=diff_vs(name)
+                        if len(WINDOWS[name])<LAYERS:
+                            ws=WINDOWS[name][0]
+                            # 窗口化臂：窗前各层差恒 0（因果性）+窗内差>0
+                            band_fam[name+'_pre']=float(dl[:ws].max())
+                            band_fam[name+'_in']=float(dl[ws:].max())
+                        else:
+                            band_fam[name+'_off']=0.0
+                            band_fam[name+'_in']=float(dl.max())"""
+
+ACQUIRE_PATCH_C = """            S=np.concatenate([got[g]['S'] for g in groups],0)
+            proj=np.concatenate([got[g]['proj'] for g in groups],0)
+            proj_last=np.concatenate([got[g]['proj_last'] for g in groups],0)
+            proj_reb=np.concatenate([got[g]['proj_reb'] for g in groups],0)
+            top=np.concatenate([got[g]['top'] for g in groups],0)
+            np.savez_compressed(dest/'scan-raw.npz',scores=S,proj=proj,proj_last=proj_last,proj_reb=proj_reb,top=top,
+                groups=np.array([g for g,c in order]),case_ids=np.array([c for g,c in order]))"""
+
+ANALYSE = '''def analyse(work,spec,qs,out=None):
+    work=Path(work);out=work if out is None else Path(out)
+    with np.load(work/'scan-raw.npz',allow_pickle=False) as z:
+        raw={k:z[k] for k in z.files}
+    tech=read(work/'technical.json')
+    groups=raw['groups'].tolist();cases=raw['case_ids'].tolist()
+    row_of={c:i for i,c in enumerate(cases)}
+    qs=[q for q in qs if q['case_id'] in row_of]  # 子集采集（smoke/rehearsal）只含部分组
+    order=np.array([row_of[q['case_id']] for q in qs])  # R-MTH-38
+    S=raw['scores'].astype(np.float32)[order]
+    PR=raw['proj'].astype(np.float32)[order]
+    PL=raw['proj_last'].astype(np.float32)[order]
+    PRB=raw['proj_reb'].astype(np.float32)[order]
+    G=np.array([q['group'] for q in qs])
+    win=np.array([COLORS.index(q['base_winner']) for q in qs])
+    def flip_ind(g):
+        return (S[G==g].argmax(-1)==win[G==g]).astype(np.float64)
+    arms=[a for a in GROUPS if (G==a).any()]
+    acc={a:round(float(flip_ind(a).mean()),4) for a in arms}
+    acc_chain1=acc.get('chain1',float('nan'));acc_chain2=acc.get('chain2',float('nan'))
+    acc_direct2=acc.get('direct2',float('nan'));floor=acc.get('base',float('nan'))
+    shT=round(acc_chain2-acc.get('chain2-blockT',float('nan')),4)
+    shR2=round(acc_chain2-acc.get('chain2-blockR2',float('nan')),4)
+    shE=round(acc_chain2-acc.get('chain2-blockT-early',float('nan')),4)
+    shM=round(acc_chain2-acc.get('chain2-blockT-mid',float('nan')),4)
+    shL=round(acc_chain2-acc.get('chain2-blockT-late',float('nan')),4)
+    # 三位置 taught-margin（taught − max-other）逐层均值曲线
+    def margin(PX,g):
+        X=PX[G==g].astype(np.float32)
+        e=win[G==g]
+        ta=np.take_along_axis(X,e[:,None,None],axis=2)
+        oth=X.copy()
+        for i2,ei in enumerate(e):
+            oth[i2,:,ei]=-1e30
+        return (ta-oth.max(axis=2,keepdims=True)).mean(axis=0).squeeze(-1)
+    traj={}
+    for arm in arms:
+        mn=margin(PR,arm);ml=margin(PL,arm);mr=margin(PRB,arm)
+        traj[arm]=dict(noun=dict(final=round(float(mn[-1]),3),
+            every4={f'L{l}':round(float(mn[l]),3) for l in range(0,LAYERS,4)}),
+            last=dict(final=round(float(ml[-1]),3),
+            every4={f'L{l}':round(float(ml[l]),3) for l in range(0,LAYERS,4)}),
+            reb=dict(final=round(float(mr[-1]),3),
+            every4={f'L{l}':round(float(mr[l]),3) for l in range(0,LAYERS,4)}))
+    # rebind 写穿剖面：chain2 − direct2 的 rebind 位 margin 差按四段带取峰（D24 剖面，无硬门）
+    bands=('L0-9','L10-19','L20-29','L30-39')
+    rebind_gain=float('nan');rebind_band=None;rebind_curves={}
+    if 'chain2' in arms and 'direct2' in arms:
+        d=margin(PRB,'chain2')-margin(PRB,'direct2')
+        bm=[float(d[b0:b0+10].mean()) for b0 in (0,10,20,30)]
+        bi=int(np.nanargmax(bm));rebind_gain=round(bm[bi],4);rebind_band=bands[bi]
+        rebind_curves=dict(chain2={f'L{l}':round(float(margin(PRB,'chain2')[l]),3) for l in range(0,LAYERS,4)})
+        if 'direct2' in arms:
+            rebind_curves['direct2']={f'L{l}':round(float(margin(PRB,'direct2')[l]),3) for l in range(0,LAYERS,4)}
+        if 'chain2-blockT' in arms:
+            rebind_curves['chain2-blockT']={f'L{l}':round(float(margin(PRB,'chain2-blockT')[l]),3) for l in range(0,LAYERS,4)}
+    beh={a2:acc[a2] for a2 in arms}
+    fa=tech['family_max_abs']
+    tech_ok=bool(tech['roundtrip_exact']==tech['roundtrip_total']==len(qs) and tech['repeat_equal']
+        and fa.get('teach',0.)>0
+        and all((fa.get(a2+'_off',1.0)==0.0 and fa.get(a2+'_in',0.0)>0) if a2+'_off' in fa
+            else (fa.get(a2+'_pre',1.0)==0.0 and fa.get(a2+'_in',0.0)>0)
+            for a2 in WINDOWS if (G==a2).any()))
+    th=THRESHOLDS;label='DEREF@9arm'
+    if not tech_ok:
+        verdict=dict(verdict='TECH-FAIL（技术门）',next_step='修门后按真实状态重跑')
+    elif floor>th['leak']:
+        verdict=dict(verdict=f'LEAK-DETECTED（base acc={floor} > {th["leak"]}）× {label}',
+            next_step='核查材料与计分后重跑')
+    elif acc_direct2<th['base_gate']:
+        verdict=dict(verdict=f'NULL-CONTROL-ABSENT（direct2 acc={acc_direct2} < {th["base_gate"]}，R-MET-55 族）× {label}',
+            next_step='直接教学控制失败：禁继续解读，先修控制')
+    elif acc_chain1<th['chain1']:
+        verdict=dict(verdict=f'CHAIN1-LOW（chain1={acc_chain1} < {th["chain1"]}；C15 同生成器判 0.8906，异常复检）× {label}',
+            next_step='禁解读 chain2；核查材料/引擎后复检')
+    elif acc_chain2>=th['chain2'] and (shT>th['share'] or shR2>th['share']):
+        if shE>=th['share'] and shE>=max(shM,shL): loc='REBIND-EARLY'
+        elif shL>=th['share'] and shL>=max(shE,shM): loc='DIRECT-LATE'
+        else: loc='MIXED-WINDOWS'
+        rw='rebind写穿信号存在' if rebind_gain>0.05 else 'rebind位无写穿信号'
+        verdict=dict(verdict=f'CHAIN2-RESOLVED-{loc}（chain2={acc_chain2}，chain1={acc_chain1}，share_T={shT}，share_R2={shR2}；early/mid/late={shE}/{shM}/{shL}；{rw}增益={rebind_gain}@{rebind_band}；E2 线索 E+1）× {label}',
+            next_step='两跳复合 KV 读取介导成立：亚带细化定位；rebind 位 KV 级 patch 检验；P2 结晶扫描')
+    elif acc_chain2>=th['chain2']:
+        verdict=dict(verdict=f'CHAIN2-DISTRIBUTED（chain2={acc_chain2} 但 share≤{th["share"]}，D16）× {label}',
+            next_step='读取分布超出现有 span/窗探针；升亚带扫描')
+    else:
+        verdict=dict(verdict=f'CHAIN2-NULL（chain2={acc_chain2} < {th["chain2"]} 而 chain1={acc_chain1}≥{th["chain1"]}；两跳复合失败，E 负结果记账）× {label}',
+            next_step='再绑定环节缺失：止损（预注册 §6），剖面入账后转 P2')
+    conclusion=dict(schema='unaided-colour-c18-glm9-deref.conclusion.v1',method=METHOD,rules=RULE,
+        technical={k:v for k,v in J(tech).items() if k!='per_packet'},technical_passed=tech_ok,
+        acc=J(acc),acc_chain1=J(acc_chain1),acc_chain2=J(acc_chain2),acc_direct2=J(acc_direct2),floor=J(floor),
+        share_T=J(shT),share_R2=J(shR2),share_early=J(shE),share_mid=J(shM),share_late=J(shL),
+        rebind_gain=J(rebind_gain),rebind_band=J(rebind_band),rebind_curves=J(rebind_curves),
+        trajectories=J(traj),behavior=J(beh),verdict=J(verdict),
+        power=spec.get('power'),gpu_seconds=tech['seconds'],synthetic=False,
+        rules_note='R-MTH-37 wiring (windowed arms pre-window zero + in-window >0); R-MTH-41 family#frame pairing; R-MET-55-family baseline hard gate (direct2 >= 0.60); leak gate; replication gate chain1 >= 0.50; windowed span blocks localize dereference reads (prereg section 2).')
+    prof=['# C18 解引用-再绑定定位（GLM-4-9B，64 伪词三元组）剖面','',
+        f"direct2={acc_direct2} chain1={acc_chain1} chain2={acc_chain2} base(地板)={floor} | 硬门 direct2≥{th['base_gate']} / chain1≥{th['chain1']} / 泄漏≤{th['leak']}",
+        f"share_T={shT} share_R2={shR2} | early/mid/late={shE}/{shM}/{shL} | rebind增益={rebind_gain}@{rebind_band}",
+        '',f"判决：{verdict['verdict']}",'']
+    (out/'c18-profile.md').write_text('\\n'.join(prof)+'\\n',encoding='utf-8')
+    with (out/'case_results.jsonl').open('w',encoding='utf-8',newline='\\n') as stream:
+        for i2,q in enumerate(qs):
+            row=dict(case_id=str(q['case_id']),group=str(q['group']),family=str(q['family']),frame=int(q['frame']),
+                taught=str(q['base_winner']),wrong=str(q['wrong']),
+                winner=COLORS[int(S[i2].argmax())],correct=bool(S[i2].argmax()==win[i2]),
+                base_m=float(q['base_m']))
+            stream.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\\n')
+    save(out/'conclusion.json',conclusion)
+    return conclusion
+'''
+
+SELFTEST = '''def selftest():
+    spec=dict(provisional_spec())
+    n_pairs=16  # 每组 32 行：分辨率 1/32
+    FR_RES=dict(base=30/32,direct2=3/32,chain1=5/32,chain2=10/32,
+        **{'chain2-blockT':28/32,'chain2-blockR2':18/32,'chain2-blockT-early':26/32,
+           'chain2-blockT-mid':14/32,'chain2-blockT-late':12/32})
+    FR_NULL2=dict(base=30/32,direct2=3/32,chain1=5/32,chain2=28/32,
+        **{'chain2-blockT':28/32,'chain2-blockR2':28/32,'chain2-blockT-early':28/32,
+           'chain2-blockT-mid':28/32,'chain2-blockT-late':28/32})
+    FR_CA=dict(base=30/32,direct2=24/32,chain1=5/32,chain2=10/32,
+        **{'chain2-blockT':28/32,'chain2-blockR2':18/32,'chain2-blockT-early':26/32,
+           'chain2-blockT-mid':14/32,'chain2-blockT-late':12/32})
+    FR_LOW1=dict(base=30/32,direct2=3/32,chain1=28/32,chain2=10/32,
+        **{'chain2-blockT':28/32,'chain2-blockR2':18/32,'chain2-blockT-early':26/32,
+           'chain2-blockT-mid':14/32,'chain2-blockT-late':12/32})
+    def make():
+        rows=[]
+        for g in GROUPS:
+            for pi in range(n_pairs):
+                for frame in (0,1):
+                    ta=pi%len(COLORS);di=(ta+3)%len(COLORS)
+                    rows.append(dict(case_id=f'{g}-p{pi}-{frame}',group=g,k=0,family=f'pair{pi}',frame=frame,
+                        wrong=COLORS[di],base_winner=COLORS[ta],base_m=2.5,prompt='x',
+                        input_ids=list(range(12)),noun_span=[2],rebind_span=[2],teach_span=[0],
+                        block_span=[0] if g in BLOCK_ARMS else []))
+        return rows
+    def run(scen):
+        folder=SYNTHETIC/scen;folder.mkdir(parents=True,exist_ok=True)
+        qs2=make()
+        cnt={};n=len(qs2)
+        S=np.zeros((n,len(COLORS)),np.float32)
+        proj=np.full((n,LAYERS,len(COLORS)),0.2,np.float16)
+        projl=np.full((n,LAYERS,len(COLORS)),0.,np.float16)
+        projr=np.full((n,LAYERS,len(COLORS)),0.2,np.float16)
+        top=np.zeros(n,np.int64)
+        FR={'null2':FR_NULL2,'controlabsent':FR_CA,'low1':FR_LOW1}.get(scen,FR_RES)
+        for i,q in enumerate(qs2):
+            g=q['group'];ta_i=COLORS.index(q['base_winner']);di=COLORS.index(q['wrong'])
+            top[i]=ta_i
+            cnt[g]=cnt.get(g,0)+1
+            S[i,:]=3.;S[i,ta_i]=4.2
+            if cnt[g]<=round(FR.get(g,0.)*32):
+                S[i,:]=3.;S[i,di]=4.2
+            # 名词位：base 一热；direct2 平坦；chain 族 L24 起 taught 抬升
+            if g=='base':
+                proj[i,:,:]=0.;proj[i,:,ta_i]=1.
+            elif g=='direct2':
+                proj[i,:,:]=0.2
+            else:
+                proj[i,:,:]=0.2;proj[i,24:,ta_i]=1.
+            projl[i,:,:]=0.;projl[i,:,ta_i]=1.
+            # rebind 位：chain2 写穿（L10 起 taught 抬升）；blockT 臂信号被源剥夺；direct2/base 平坦
+            if g=='chain2':
+                projr[i,:,:]=0.2;projr[i,10:,ta_i]=1.
+            elif g=='chain2-blockT':
+                projr[i,:,:]=0.2
+            else:
+                projr[i,:,:]=0.2
+        famd=dict(teach=1.)
+        for arm in WINDOWS:
+            if len(WINDOWS[arm])<LAYERS:
+                famd[arm+'_pre']=0.5 if (scen=='techfail' and arm=='chain2-blockT-early') else 0.
+                famd[arm+'_in']=1.
+            else:
+                famd[arm+'_off']=0.
+                famd[arm+'_in']=0. if scen=='techfail' else 1.
+        tech=dict(layout=[12,10],smoke=False,groups=len(GROUPS),rows=n,seconds=1.,
+            roundtrip_exact=n,roundtrip_total=n,repeat_equal=True,repeat_max_abs=0.,
+            sham_max_kl=0.,family_max_abs=famd,cuda_max_gb=1.,per_packet=[])
+        np.savez_compressed(folder/'scan-raw.npz',scores=S,proj=proj,proj_last=projl,proj_reb=projr,top=top,
+            groups=np.array([q['group'] for q in qs2]),case_ids=np.array([q['case_id'] for q in qs2]))
+        save(folder/'technical.json',tech)
+        return analyse(folder,spec,qs2)['verdict']['verdict']
+    got={sc:run(sc) for sc in ('resolved','null2','controlabsent','low1','techfail')}
+    assert got['resolved'].startswith('CHAIN2-RESOLVED-REBIND-EARLY'),got
+    assert got['null2'].startswith('CHAIN2-NULL'),got
+    assert got['controlabsent'].startswith('NULL-CONTROL-ABSENT'),got
+    assert got['low1'].startswith('CHAIN1-LOW'),got
+    assert got['techfail'].startswith('TECH-FAIL'),got
+    print(json.dumps(dict(selftest='ok',verdicts=got),ensure_ascii=False),flush=True)
+    return 0
+'''
+
+# ---- apply block replacements ----
+# 1. docstring
+a = find(lambda s: s.strip() == '"""')
+b = find(lambda s: s.strip() == '"""', a + 1)
+lines = [DOC] + lines[b + 1:]
+# 2. constants + RULE
+replace_block("RESULT=REPO/'tests/gpt5/result'", 'def lines(path):', CONST)
+# 3. build_material
+replace_block('def build_material(dest):', 'def group_rows(qs):', BUILD_MATERIAL)
+# 4. make_masks + run_group (contiguous)
+replace_block('def make_masks(rows,width=WIDTH):', 'def acquire(smoke,rehearsal=False):', MASKS_RUNGROUP)
+# 5. acquire wiring patches (line-level replacements inside acquire)
+for old, new in (
+    ("            if 'base' in got and 'chain' in got:", ACQUIRE_PATCH_A.split('\n')[0]),
+):
+    pass
+a = find(lambda s: "if 'base' in got and 'chain' in got:" in s)
+lines[a] = ACQUIRE_PATCH_A.split('\n')[0]
+lines[a + 1] = ACQUIRE_PATCH_A.split('\n')[1]
+lines[a + 2] = ACQUIRE_PATCH_A.split('\n')[2]
+# band_fam block: from '            band_fam={}' to the line before '            run_set='
+a = find(lambda s: s.strip() == 'band_fam={}')
+b = find(lambda s: s.startswith('            run_set='), a)
+lines = lines[:a] + ACQUIRE_PATCH_B.split('\n') + lines[b:]
+# npz save block
+replace_block("S=np.concatenate([got[g]['S'] for g in groups],0)", '        finally:', ACQUIRE_PATCH_C)
+# 6. analyse
+replace_block('def analyse(work,spec,qs,out=None):', 'def selftest():', ANALYSE)
+# 7. selftest
+replace_block('def selftest():', 'def worker():', SELFTEST)
+
+# ---- line-level fixes ----
+out = []
+for s in lines:
+    s = s.replace("'tests/gpt5/result/unaided_colour_c15_glm9_chain_v1/conclusion.json'",
+                  "'tests/gpt5/result/unaided_colour_c15_glm9_chain_v1/conclusion.json'")
+    out.append(s)
+lines = out
+# dependencies: add C15-GLM conclusion + C18 prereg after C15 prereg line
+a = find(lambda s: "'research/gpt5/docs/COLOUR_C15_GLM9_CHAIN_PREREG_v1.md'," in s)
+lines[a] = ("        'tests/gpt5/result/unaided_colour_c15_glm9_chain_v1/conclusion.json',\n"
+            "        'tests/gpt5/result/unaided_colour_c15_q4_chain_v1/conclusion.json',\n"
+            "        'research/gpt5/docs/COLOUR_C18_GLM9_DEREF_PREREG_v1.md',\n"
+            "        'research/gpt5/docs/COLOUR_C15_GLM9_CHAIN_PREREG_v1.md',")
+# power unit text
+a = find(lambda s: "unit='64 pseudo pairs (two frames each)'" in s)
+lines[a] = lines[a].replace("unit='64 pseudo pairs (two frames each)'", "unit='64 pseudo triples (two frames each)'")
+# provisional_spec block rule text
+a = find(lambda s: "constant full-depth span blocks" in s)
+lines[a] = "            rule='span-level key blocks (R-MET-56 family): blockT/blockR2 full-depth ceiling probes; blockT-early/mid/late windowed localization probes (prereg section 2)'),"
+# freeze title
+a = find(lambda s: "plan=old|dict(title=" in s)
+lines[a] = "    plan=old|dict(title='C18 解引用-再绑定 span×层联合定位：两跳链复合机制检验（GLM-9B，窗口化 span 阻断）',"
+# launch archive_reason
+a = find(lambda s: "archive_reason='COLOUR_C15_GLM9_CHAIN_PREREG_v1" in s)
+lines[a] = ("        archive_reason='COLOUR_C18_GLM9_DEREF_PREREG_v1 的预注册执行（推理维度首战）：C15-GLM 判 CHAIN-RESOLVED-TEACH-DOMINANT（E2）后，"
+            "两跳复合实现结构定位（H-REBIND vs H-DIRECT）。9 臂 × 64 伪词三元组 × 2 帧=1152 行；窗口化 span 阻断（L0-13/14-27/28-39，架构先验带）+ rebind 位第三投影。"
+            "中心无同口径运行（方法键与关键词查重）。',")
+# smoke label
+a = find(lambda s: "operation='C15 指针链技术试跑'" in s)
+lines[a] = lines[a].replace("operation='C15 指针链技术试跑'", "operation='C18 解引用定位技术试跑'")
+# search keywords
+a = find(lambda s: "('q','双通路')" in s)
+lines[a] = "    for k,v in [('method',METHOD),('q','解引用'),('q','再绑定'),('q','指针链'),('q','两跳'),('q','KV 阻断')]:"
+# profile filename global
+text = '\n'.join(lines)
+text = text.replace('c15-profile.md', 'c18-profile.md')
+# global method-key rename (schema/dataset id/METHOD already in replaced blocks; catch stragglers)
+text = text.replace('unaided-colour-c15-glm9-chain', 'unaided-colour-c18-glm9-deref')
+
+# ---- residual scan ----
+BAD = ['kv_bf_qwen4', 'qwen3-4b', 'gate_proj(h)', 'chain-blockR', 'chain-blockRnd',
+       "unit='64 pseudo pairs", 'E4b C15 指针链跨族移植']
+ALLOW = ('unaided-colour-c18-glm9-deref',)
+hits = []
+for i, s in enumerate(text.split('\n')):
+    for bad in BAD:
+        if bad in s and not any(al in s for al in ALLOW):
+            hits.append((i, bad, s[:100]))
+assert not hits, hits
+
+DST.write_text(text, encoding='utf-8', newline='\n')
+py_compile.compile(str(DST), doraise=True)
+print('DERIVED OK:', DST, 'lines:', len(text.split(chr(10))))

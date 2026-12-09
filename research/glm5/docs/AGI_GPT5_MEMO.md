@@ -1224,3 +1224,218 @@ python -m unittest -v tests.gpt5.test_prospective_evidence 通过 5 项，python
 ## Phase 3788: C6 双通路竞争：CTX-SATURATED × CONFOUND-WRITE，基线退化混杂（E-14）；KV 阻断层特异性实证 [2026-12-07 04:31]
 
 （索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3789: C7 双通路竞争 v2：CTX-WINS-DOSE × CTX-CAUSAL × REWRITTEN × SIG@L28-FB，签名窗阻断恢复先验（E2 线索，E+1） [2026-12-07 06:37]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3790: C8 双通路竞争 E3：CTX-WINS × CONFOUND-WRITE × SIG@L25-FB，跨模型迁移部分失败（行为复现/因果未复现，按 §4 预注册不消耗 E 名额） [2026-12-07 07:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3791: C9 4B 早层阻断假设轮：L2-6 窗检验写入端主导 [2026-12-07 07:26]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3792: C10 功效升级复跑：4B 早层窗 80 物（n_required=79 达标） [2026-12-07 07:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3793: C11 4B 早+晚联合窗混合通路正检验 [2026-12-07 07:56]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3794: 理论框架：复用四重机制、干扰律三因子与四阶段破解路线 [2026-12-07 07:58]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3795: C12 4B 全层阻断天花板探针：READ-EXHAUSTIVE E+1 [2026-12-07 08:11]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3796: 形式系统六元组：知识体系数学结构（H/D/C/A/G/I）与论文版落稿 [2026-12-07 08:25]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3797: C13 六带扫描读取分布图：MAP-SUPERADD 与反翻转带 [2026-12-07 08:27]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3798: I1 复用-干扰图谱第一刀：4属性族交叉注入迁移矩阵（DIAGONAL-WEAK，D16） [2026-12-07 09:57]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3799: I1 副终点修正：注入衰减均匀非色特异（离线再分析，零GPU） [2026-12-07 11:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3800: C13 离线轨迹再分析：带阻断效应窗起点锁定+名词位/行为双分离（C14 预测 sharpen，零GPU） [2026-12-07 11:46]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3801: C7 离线轨迹 v2：双位置解耦跨模型复现（14B 层纯净配对，block 恢复行为而名词位 rival-ward；sham 中层阻断加深服从；零GPU） [2026-12-07 12:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3802: C13 纠错读案例级精化：行为载体在答案位（P-NEG 修订） [2026-12-07 12:33]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3803: C12 案例级复算：逐案精确恢复与双流解耦闭环 [2026-12-07 12:39]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3804: I2a 正式判决 DOSE-CEILING + 冻结门可达性缺陷 [2026-12-07 16:18]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3805: C14 launch 层特异门缺陷：残差流下传播与因果上游修正 [2026-12-07 16:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3806: C14 正式判决 SAME-GEOMETRY + 亚带交错读取架构 [2026-12-07 17:11]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3807: C15 判决 CHAIN-RESOLVED-TEACH-DOMINANT：推理时动态指针链 [2026-12-07 17:22]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3808: C16 判决 TRANSFER-CONFIRMED：跨语言重键不重存 [2026-12-07 17:38]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3809: C17 判决 TECH-FAIL：吸引子实验三处设计缺陷与基线零吸引发现 [2026-12-07 17:55]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3810: C13b 成对带阻断 PAIR-INTERACTIVE [2026-12-07 21:19]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3811: C13c 三带臂 TRIPLE-INTERACTIVE+B3 亚带分解 [2026-12-07 21:44]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3812: C17b 校准轮 NULL-BASELINE-ABSENT+C17 判决勘误 [2026-12-07 23:40]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3813: C17c 校准终轮 NO-PHENOMENON+止损生效：G 通道挂起（14B×双格式零吸引） [2026-12-08 04:03]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3814: E4a C12 跨族移植 READ-EXHAUSTIVE：GLM-9B 上 KV 读取介导成立（翻转全恢复） [2026-12-08 04:55]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3815: E4b 双判决：C15 指针链 CHAIN-RESOLVED + C16 跨语言重键 TRANSFER-CONFIRMED 跨族成立（GLM-9B，双 E+1） [2026-12-08 06:13]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3816: C18 两跳链解引用-再绑定定位（GLM-9B）：CHAIN2-RESOLVED-MIXED-WINDOWS [2026-12-08 07:34]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3818: C19 两跳链亚带细化（GLM-9B）：CHAIN2-MIXED-CONFIRMED，亚带路线止损 [2026-12-08 08:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3819: P2b pythia-160m 结晶曲线全扫描：155 checkpoint 行为探针 [2026-12-08 09:08]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3820: P2c pythia 振荡带机制判别：FORMAT-DRIFT vs PATH-BROKEN（谷/峰 checkpoint 对照） [2026-12-08 09:23]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3821: P2d pythia 链峰复核：step25k/65k 双峰发射剖面与检索质量分解 [2026-12-08 10:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3829: P2j gamma dim-level localization: DIM-DRIFT (gap family 2/3 closed) [2026-12-08 17:17]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3830: P2k per-block writer localization: MIXED, activation flow excluded (nl-upstream family 1/3 closed) [2026-12-08 17:54]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3831: P2l counterfactual param/act decomposition: MIXED, co-evolution necessary (param family closed) [2026-12-08 18:05]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3832: P2m gamma-swap intervention: GAP-MOVES-ACC-FROZEN (E1), directed control absent (param-intervention family closed) [2026-12-08 18:24]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3833: P2n natural-language minimal replication: DOMAIN-DECORRELATED (E1), gap dynamics transfer (0.80) but behavioral coupling is domain-specific [2026-12-08 18:57]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3834: P2o amplified teaching: AMPLIFY-DEAD (D16), no base for modulation test at 160m NL (domain-gen family closed 2/3) [2026-12-08 20:12]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3836: C18a/C19a 翻译与润色重排实验线预注册：双校准脚本+预注册文档+selftest 四档全过 [2026-12-08 20:44]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3835: P2p pythia-410m natlang: SCALE-INVARIANT-WEAK (E1), strong coupling is colour-domain-specific (domain-gen family closed 3/3) [2026-12-08 21:45]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3837: P3a GLM-9B RMSNorm gain decomposition + gamma intervention: GAIN-CARRIES-UNCONTROLLED (E3), mechanism replicates cross-architecture [2026-12-08 22:44]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3839: 条件化齿轮组 v2 完整论文落盘：存储/检索/发射三层分解形式化（M2 七元组） [2026-12-09 00:10]
+
+（索引）正文在 `research/glm5/docs/AGI_GLM5_MEMO.md` 同号条目。
+
+
+## Phase 3838: P3b GLM-9B emission-site geometry probe: MIXED (D16), geometry arm-locked — near-perfect within-arm, transfer collapses [2026-12-09 02:14]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。

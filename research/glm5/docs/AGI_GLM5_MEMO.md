@@ -855,3 +855,367 @@ Vite 构建、7 项前端单测及 14 项 Chromium 验收通过。浏览器检�
 ## Phase 3788: C6 双通路竞争：CTX-SATURATED × CONFOUND-WRITE，基线退化混杂（E-14）；KV 阻断层特异性实证 [2026-12-07 04:31]
 
 （索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3789: C7 双通路竞争 v2：CTX-WINS-DOSE × CTX-CAUSAL × REWRITTEN × SIG@L28-FB，签名窗阻断恢复先验（E2 线索，E+1） [2026-12-07 06:37]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3790: C8 双通路竞争 E3：CTX-WINS × CONFOUND-WRITE × SIG@L25-FB，跨模型迁移部分失败（行为复现/因果未复现，按 §4 预注册不消耗 E 名额） [2026-12-07 07:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3791: C9 4B 早层阻断假设轮：L2-6 窗检验写入端主导 [2026-12-07 07:26]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3792: C10 功效升级复跑：4B 早层窗 80 物（n_required=79 达标） [2026-12-07 07:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3793: C11 4B 早+晚联合窗混合通路正检验 [2026-12-07 07:56]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3794: 理论框架：复用四重机制、干扰律三因子与四阶段破解路线 [2026-12-07 07:58]
+
+## Phase 3794 理论框架：复用四重机制、干扰律三因子与四阶段破解路线
+
+记录时间：2026-12-07 07:57（CST）。性质：理论框架条目（无新 GPU run），由用户提问「多种指针共用相同神经元如何功能独立、何时可有条件干预（多步推理/翻译）」触发，综合 C5–C11、E3 系列、CAP（3780）、W 线已有判决整理。
+
+### 1. 复用的四重机制（同一批坐标为何功能独立）
+
+1. **表示层复用——近正交子空间（已证）**：载体是分布式方向（E-11 单元级排除），高维空间容纳大量近正交方向；颜色表、重量轴、关系标签各占子空间，内积读出天然选择性。共享神经元 ≠ 共享语义：同一批坐标在不同投影基底下是不同的量。
+2. **层位复用/时序分频（已证）**：色峰 L20（ρ=0.914）、重量峰 L8（ρ=0.935）、C7 答位读取窗 L28–32。早层写入、中层携带、晚层读取，功能沿层维分开。表征峰 ≠ 杠杆点为直接后果。
+3. **条件化复用（E2 线索）**：C7 T4 词位扰动非定向（dom≤0.35），无跨属性串扰写错值；C8/C10 早晚混合通路。坐标的有效作用由门控输入与上下文键决定——「条件化齿轮组」的字面形态，仅线索级。
+4. **寻址复用/内容键（已证，检索态）**：CAP 64 对仅衰 1.8pp、抗干扰、位置无关。串扰条件=键相似；键可区分则检索不互扰。
+
+### 2. 干扰律（待定量，阶段一目标）
+
+串扰倾向 ≈ 子空间重叠 × 键相似度 × 容量占用。D 线损伤定律（覆盖率×集中度）为其行为端投影；三因子尚无独立定量测量，为图景最大空档。风险：族数增大后近正交近似可能失效，干扰律或存在相变。
+
+### 3. 有条件干预的实证基础
+
+两个干预原型：方向注入（早层写入窗，flip 0.331，PARTIAL-STEERABLE）；KV 阻断（签名窗、层/键特异，14B 恢复先验 0.90，4B 部分恢复）。共同规律：干预点=因果读写点而非表征峰；剂量响应决定判决等级（R-MET-49）；dom 签名可驱动阻断窗（R-MET-56）。缺口：从「事后测量」升级为「事前预测」干预层位与剂量。
+
+### 4. 多步推理与翻译（零直接证据的假设，须实验检验）
+
+- 多步推理 = 解引用-再绑定循环：第一跳检索结果在中间位置形成新可检索中间表示（临时指针入 KV），第二跳再取。检验：A→蓝、B→红链式问题 + 中间指针逐层扫描。风险：C8/C10 提示复合检索可能分布式而非链式。
+- 翻译 = 同构重键不重存：属性结构跨语言共享，翻译只换 surface 键。检验：双语最小对，A 语言教学 B 语言提问测属性值跨键迁移。
+
+### 5. 四阶段破解路线（大任务，不做小功能）
+
+1. **复用-干扰图谱**：固定 11 色表扩至 N 族，测子空间重叠 + 交叉扰动迁移矩阵，拟合干扰律三因子。
+2. **干预算子代数**：按表/轴/便签三结构分型整理注入与阻断算子；dom 签名预测干预点；验收=对未见属性族先预测后实测。
+3. **指针链实验**：链式多跳绑定 + 干预算子逐跳阻断/注入，验证解引用-再绑定循环，把 C7 单次检索因果升级为复合检索因果。
+4. **跨语言重键**：双语最小对测重键不重存；E4 跨族贯穿全阶段防 Qwen 特例。
+
+统一数学目标：**条件化键值代数 = 叠加子空间（存储）× 内容寻址软寻址（检索）× 定量干扰律（边界）× 键/层/剂量特异干预算子（控制）**。
+
+### 6. 严谨边界
+
+多步推理/翻译零直接证据；容量占用因子无表示端度量算法；近正交为近似、族数增大有相变风险；单坐标级归因仍是挂账（E3-C 仅方向级下界）。
+
+（正文完）
+
+
+## Phase 3795: C12 4B 全层阻断天花板探针：READ-EXHAUSTIVE E+1 [2026-12-07 08:11]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3796: 形式系统六元组：知识体系数学结构（H/D/C/A/G/I）与论文版落稿 [2026-12-07 08:25]
+
+## Phase 3796 形式系统六元组：知识体系数学结构（H/D/C/A/G/I）与论文版落稿
+
+记录时间：2026-12-07 08:25（CST）。性质：理论形式化条目（无新 GPU run），由用户追问「具体的数学结构是什么样的」触发，把 Phase 3794 框架压缩为可检验的数学形式系统；同轮产出完整论文版文件（见文末路径）。
+
+### 1. 六元组 M = (H, D, C, A, G, I)
+
+- **H 状态空间（已证）**：h ∈ R^d ≈ Σ_m P_m(h)，属性子空间 {S_m} 近正交叠加；层维错峰（色 L20 / 重量 L8 / 答位读取 L28–32）为频道错峰证据。
+- **D 属性字典（已证）**：离散族=方向表 {e_c}+argmax 读出；连续族=单轴 u_b+投影标量（held-out ρ=0.91–0.94）；关系族=标签集 Λ+匹配算子 M（三点二维）。
+- **C 实体稀疏码（已证）**：v_e = v_e^id + Σ α_{e,a}·e_c + Σ β_{e,b}·u_b。指针的最终数学形态=共享基底上的标量编码系数 α；载体分布式（E-11），写入窗 embedding/L0。
+- **A 内容寻址算子（已证）**：softmax(qKᵀ/√d)·V，自寻址；参数态（系数进稀疏码）与上下文态（KV 检索）行为等价、表示异形（DEVICE-DIFFERENT）；读取层位化（C7 L28–32）。
+- **G 条件化齿轮（E2 线索）**：齿轮=(σ,ρ,ω) 三元组；坐标有效作用=Σ_σ P(σ|h)·g_{σ,i}(h)；σ 函数形式未知=最大数学空档。
+- **I 干扰度量（待定量）**：I(a→b) ≈ 子空间重叠 × 键相似 × 容量占用；D 线损伤定律为行为端投影。
+
+### 2. 派生层次（假设级）
+
+类别隶属 m_k(e)=⟨v_e, e_k^cat⟩；层次=嵌套水平集 {e: m_k(e)≥θ_t}；包含链=匹配算子复合。类别与层次零存储涌现，为参数效率第三级来源（第一级子空间库 O(1) 复用、第二级每实体稀疏字段束）。
+
+### 3. 与已有数学的对应（如实定位）
+
+D+C=稀疏字典编码的分析版；A=联想记忆/现代 Hopfield 检索算子；复用=高维近正交叠加。新信息在组合方式（属性分型字典 × 自寻址 × 层位调度 × 干扰边界），为实测钉出，非套用现成框架。
+
+### 4. 立即可检验的预测
+
+1. 线性可加性：双属性实体读出近似可加，偏离量=子空间重叠直接测量；
+2. 干扰排序：重叠对（色-材质）串扰 > 近正交对（色-重量轴），先测重叠后测串扰做预测-验证闭环；
+3. 类别-感知串扰：注入类别方向应轻度翻转共享子空间的感知判断（派生层次假设第一刀）。
+
+### 5. 数学化空档
+
+子空间重叠度算法定义未定；齿轮条件谓词 σ 未知；容量度量 cap 无表示端算法；齿轮组合代数性质（交换/结合）未测——决定「多步推理=齿轮串接」能否成定理。
+
+### 6. 论文版落稿
+
+完整论文版写入 `research/glm5/docs/paper_conditioned_knowledge_math_v1.md`（含摘要、证据体系、六元组形式化、干扰律、派生层次、四阶段路线、严谨边界），供后续迭代与外发评审底稿。
+
+（正文完）
+
+
+## Phase 3797: C13 六带扫描读取分布图：MAP-SUPERADD 与反翻转带 [2026-12-07 08:27]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3798: I1 复用-干扰图谱第一刀：4属性族交叉注入迁移矩阵（DIAGONAL-WEAK，D16） [2026-12-07 09:57]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3799: I1 副终点修正：注入衰减均匀非色特异（离线再分析，零GPU） [2026-12-07 11:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3800: C13 离线轨迹再分析：带阻断效应窗起点锁定+名词位/行为双分离（C14 预测 sharpen，零GPU） [2026-12-07 11:46]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3801: C7 离线轨迹 v2：双位置解耦跨模型复现（14B 层纯净配对，block 恢复行为而名词位 rival-ward；sham 中层阻断加深服从；零GPU） [2026-12-07 12:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3802: C13 纠错读案例级精化：行为载体在答案位（P-NEG 修订） [2026-12-07 12:33]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3803: C12 案例级复算：逐案精确恢复与双流解耦闭环 [2026-12-07 12:39]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3804: I2a 正式判决 DOSE-CEILING + 冻结门可达性缺陷 [2026-12-07 16:18]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3805: C14 launch 层特异门缺陷：残差流下传播与因果上游修正 [2026-12-07 16:40]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3806: C14 正式判决 SAME-GEOMETRY + 亚带交错读取架构 [2026-12-07 17:11]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3807: C15 判决 CHAIN-RESOLVED-TEACH-DOMINANT：推理时动态指针链 [2026-12-07 17:22]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3808: C16 判决 TRANSFER-CONFIRMED：跨语言重键不重存 [2026-12-07 17:38]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3809: C17 判决 TECH-FAIL：吸引子实验三处设计缺陷与基线零吸引发现 [2026-12-07 17:55]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3810: C13b 成对带阻断 PAIR-INTERACTIVE [2026-12-07 21:19]
+
+run: unaided_colour_c13b_q4_pairblocks_v1（23 臂 × 3680 行，80 物 × 两框；Qwen3-4B，CUDA 峰值 5.48 GiB；四段链 QxN6Vj 全绿：smoke 503s→rehearsal 501s→launch 548s→readback 11 objects 校验 ✓）。
+
+目的：C13 MAP-SUPERADD（Σ share=1.163≫flip4=0.7125）之后，把可加性检验下沉到二阶——15 个成对臂（两带层集并集阻断）同 run 复测六单带份额，主判 Δ_ij=flip(ij)−[flip4−s_i−s_j]，逐对分型 ADD/COVER/REDUNDANT/MIXED（预注册 COLOUR_C13B_Q4_PAIRBLOCKS_PREREG_v1）。
+
+锚与门全部通过：base 先验一致率 0.9125≥0.60（R-MET-55 硬门）；flip4=0.7125 与 C13 归档逐位一致；单带 flip 复现 C13（B0=0.000/B4=0.050/B5=0.438）；B0B5 锚对照 C14 P3 SHARED-LATE-READS（|flip(05)−flip(B0)|=0≤0.05）✓；六单带层特异门（因果上游定义 off 逐位==0）+15 成对臂同款门全过；功效 achieved 0.807，n_required=79≤80。
+
+判决 PAIR-INTERACTIVE（E 集 +1）：单带份额 s_i={B0:0.7125, B1:−0.2625, B2:−0.2875, B3:0.0625, B4:0.6625, B5:0.275}，Σ=1.1625 精确复制 C13 的 1.163；但 15 对中 10 对 |Δ_ij|>0.1，可加性在二阶同样崩坏——ADD×5（B0B3 +0.06、B1B3 +0.05、B1B5 −0.01、B3B4 +0.05、B3B5 −0.09：近可加）、COVER×5（B0 与 B1/B2/B4/B5 全部 flip=0：B0 主导载入后其余带贡献被完全遮蔽，Δ 最大 +0.66）、REDUNDANT×3（B1B2 Δ=−0.775、B2B3 −0.375、B2B4 −0.20：负份额「纠偏」带功能重叠，双阻断远小于预测）、MIXED×2（B1B4 +0.19、B2B5 +0.18：超可加方向）。
+
+理论解读：读取端不是线性可加系统也不是简单主从，而是「载入主导（B0 屏蔽一切）+ 纠偏子网内冗余（B1/B2 高度重叠，与 C13 负份额=中层纠偏读取一致）+ 局部近可加对（含 B3 的三对）」的三区结构。B1B3、B3B4、B3B5 三对近可加暗示 B3 与载入/纠偏两区均近似独立——第三通路（C11 ADDITIVE-MIXED 的带内可加分量）的候选落点收窄到 B3。B0B5 flip=0 与 C14 亚带交错读取（B0b 主载体+晚带冗余读取）自洽。
+
+局限：⑴ 单模板单模型（Qwen3-4B 颜色任务），六带切分是 C13 实测签名窗，不是普遍架构主张；⑵ 成对臂为层集并集阻断，无法区分窗内读取重叠与跨带功能依赖；⑶ Δ 门 0.1 为预注册约定，MIXED 两对接近门限；⑷ 行为终点为 argmax 翻转率，未测分布级偏移。
+
+判决：PAIR-INTERACTIVE × PAIRS@6x6x15。下一步：① pairres 矩阵入算子代数 §7 作 r_ij 矩阵首行（B3 独立性假说→C13c：B3 亚带细分+三带臂验证可加三元组）；② C17b 现象存在性重设计；③ I2b 噪声底逐剂量标定后重开；④ E4 跨族 GLM-4-9B（单模型串行）。
+
+
+## Phase 3811: C13c 三带臂 TRIPLE-INTERACTIVE+B3 亚带分解 [2026-12-07 21:44]
+
+run: unaided_colour_c13c_q4_triads_v1（14 臂 × 2240 行；Qwen3-4B；四段链 BgWnQx 全绿 16 分钟零事故：smoke 310s→rehearsal 310s→launch 328s→readback 11 objects ✓；GPU 5.4 GiB）。
+
+目的：C13b PAIR-INTERACTIVE 三区结构中 B3 与载入区（B0）、纠偏区（B1/B2）均成对可加——B3 是 C11 第三通路带内可加分量的唯一候选落点。本轮 4 个三带臂（B0B3B4/B0B3B5/B1B2B3/B3B4B5）检验独立性外推，另设 B3a[18-20]/B3b[21-23] 亚带臂对照 C14。
+
+锚全部通过：flip4=0.7125 与单带 flip/份额第三次逐位复制（B0=0.000/B1=0.975/B2=1.000/B3=0.650/B4=0.050/B5=0.438）；base 一致率 0.9125≥0.60；层特异门 6 单带+2 亚带+4 三带全过；B0 主导外推锚（B0B3B5、B0B3B4 flip=0≤B0+0.05）✓。
+
+判决 TRIPLE-INTERACTIVE（E+1，4/4 臂 |Δ3|>0.1：COVER×3+REDUNDANT×1）：B0B3B4 flip=0（Δ3=+0.725）、B0B3B5 flip=0（+0.34）、B345 flip=0.05=flip(B4) 单独（+0.34）——**B4 联合覆盖 B3+B5 两带的全部读取贡献**；B1B2B3 flip=0.525（Δ3=−0.675，REDUNDANT）——B1B2 冗余深度不因 B3 加入破缺（对照成对 0.4875）。
+
+核心发现——B3「独立性」是消和假象（亚带分解）：B3a flip=0.9375（份额 **−0.225**，纠偏型负份额）、B3b flip=0.6875（份额 +0.025）；B3 的正份额 0.0625 全部由 B3b[21-23] 承载，B3a[18-20] 功能上属纠偏族（与 B1/B2 同型）。B3 与两区成对全 ADD 是 B3a 负份额与 B3b 正份额消和的巧合；s3a+s3b=−0.2≠s3=0.0625，亚带级可加同样失败。⇒ 修正 C14「B3a 二次载入」解读：B3a 不是二次载入而是纠偏读取；三区结构简化为「载入主导（B0>B4 半主导>B5）+ 纠偏冗余族（B1/B2/B3a）+ 残余正份额（B3b 微弱）」，不存在独立的第三通路带。
+
+理论解读：读取端层级覆盖结构进一步收紧——B4 可整带覆盖 B3+B5（B345=flip(B4)），B0 可覆盖一切；纠偏族内部高度冗余（B1B2B3 联合 0.525≪可加 1.2）。复合律没有干净的一阶/二阶/三阶展开：任何「份额直加」框架在亚带粒度即失效，读取端必须按「覆盖层级+纠偏族」的结构化算子建模，而非线性系数矩阵。
+
+局限：⑴ 亚带为常量等分，B3a/B3b 内部仍有未分辨结构；⑵ 三带臂并集阻断无法分离窗内重叠与功能依赖；⑶ 单模型单任务域。
+
+判决：TRIPLE-INTERACTIVE × TRIPLES@4（E 集 +1）。下一步：① C17b 现象存在性重设计（语法通道唯一缺口）；② I2b 噪声底逐剂量标定后重开；③ E4 跨族 GLM-4-9B。读取端图谱（C7→C13→C13b→C13c）宣告阶段性收敛：覆盖层级+纠偏族结构成型，转语法与跨族补证。
+
+
+## Phase 3812: C17b 校准轮 NULL-BASELINE-ABSENT+C17 判决勘误 [2026-12-07 23:40]
+
+C17b（unaided-colour-c17b-q4-agrcalib.v2，run-5szs1_5y）：吸引错误现象存在性校准轮，4 句式族扫描（V1=1PP 复制基线/V2=2PP/V3=3PP/V4=关系从句）×sg/pl + 填充句惰性 sham 探针，10 臂 × 51 名词 × 4 帧 = 2040 行，Qwen3-4B BF16 单快照。校准轮不占 E 名额（预注册声明）。
+
+判决 NULL-BASELINE-ABSENT（V1sg win=0.5882 < 0.60 硬门，R-MET-55 族；next_step=语法先验基线失败：禁继续解读，先修材料/计分）。technical_passed=True。三个实质发现：
+
+1. **四句式族全零吸引**：wrong_rate 全部 0.000（argmax 与 margin 双口径 gap 均为 0）。4B 在 1PP/2PP/3PP/关系从句全部模板下不产生任何吸引错误——比 C17 单模板更强的否定：语法通道的 attractor 干扰现象在 4B 的这批补全任务上不存在。保真方向 keep_rate 反而 pl 臂（0.76–0.84）系统性高于 sg 臂（0.50–0.59），方向与吸引预测相反。
+2. **填充句"惰性" sham 不惰性**：阻断前置填充句 span 使 keep 从 0.529→0.848（inert_gap=0.319 ≫ 门 0.05），INERT-SHAM-FAIL——填充句 span 是因果承重位，C17c 因果轮的 sham 候选作废，须另找惰性对照位。
+3. **基线本身弱**：sg 臂模型对 base_winner 的胜率仅 0.50–0.59（floor 0.091），任务区分度不足，即使有现象也会被稀释。
+
+**C17 判决勘误**（Phase 3809）：其 TECH-FAIL 实为门键幽灵 bug（技术门查 family_max_abs['teach2']，而采集端实写键为 teach/teach_en，幽灵键恒 0.0）——剔除幽灵门后 C17 全部技术锚实际通过，真实判决应为 NULL-BASELINE-ABSENT（attr-sg win<0.60），技术链路无缺陷。C17b v1 归档（错误 TECH-FAIL 标签）与 v2（正确判决）并存于中心，run-5szs1_5y 为正式版。
+
+**重跑三陷阱（本轮实测，入库候选）**：①链驱动器 state 不随 plan_sha 失效（陈旧 state 全 skip）；②结果目录首轮产物残留触发 smoke/launch 的 assert-not-exists 防残留门；③search 回执 write-once，方法版本 bump 后旧回执挡住新回执落盘（launch 读 proof KeyError）。配套教训：derive 类脚本 copyfile 必须置于全部 rep 之后或失败即回滚（copyfile 在断言前执行曾把目标覆盖成源脚本半成品）；selftest fixture 的键名必须由采集代码自身生成（R-MTH-42 盲区第三形态：本次 fixture 注入 teach2=1.0 与真实键 teach_en 不一致，四档自检未抓获幽灵键）。
+
+C17 线结论收敛：**4B 语法通道在补全任务上以局部句法为主**（主假设 H_LOCAL 成立路径），吸引现象需要更强的模板族或更大模型。下一步：C17c 升 qwen3-14b 复测同一校准（用户指令允许 14b，单模型串行纪律；14B 峰值 12 GiB）或改计分口径（top-k 而非 argmax、对比式提问）重修材料。E4 跨族（GLM-4-9B）保持队列。
+
+
+## Phase 3813: C17c 校准终轮 NO-PHENOMENON+止损生效：G 通道挂起（14B×双格式零吸引） [2026-12-08 04:03]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3814: E4a C12 跨族移植 READ-EXHAUSTIVE：GLM-9B 上 KV 读取介导成立（翻转全恢复） [2026-12-08 04:55]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3815: E4b 双判决：C15 指针链 CHAIN-RESOLVED + C16 跨语言重键 TRANSFER-CONFIRMED 跨族成立（GLM-9B，双 E+1） [2026-12-08 06:13]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3816: C18 两跳链解引用-再绑定定位（GLM-9B）：CHAIN2-RESOLVED-MIXED-WINDOWS [2026-12-08 07:34]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3818: C19 两跳链亚带细化（GLM-9B）：CHAIN2-MIXED-CONFIRMED，亚带路线止损 [2026-12-08 08:32]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3819: P2b pythia-160m 结晶曲线全扫描：155 checkpoint 行为探针 [2026-12-08 09:08]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3820: P2c pythia 振荡带机制判别：FORMAT-DRIFT vs PATH-BROKEN（谷/峰 checkpoint 对照） [2026-12-08 09:23]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3821: P2d pythia 链峰复核：step25k/65k 双峰发射剖面与检索质量分解 [2026-12-08 10:09]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3829: P2j gamma dim-level localization: DIM-DRIFT (gap family 2/3 closed) [2026-12-08 17:17]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3830: P2k per-block writer localization: MIXED, activation flow excluded (nl-upstream family 1/3 closed) [2026-12-08 17:54]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3831: P2l counterfactual param/act decomposition: MIXED, co-evolution necessary (param family closed) [2026-12-08 18:05]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3832: P2m gamma-swap intervention: GAP-MOVES-ACC-FROZEN (E1), directed control absent (param-intervention family closed) [2026-12-08 18:24]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3833: P2n natural-language minimal replication: DOMAIN-DECORRELATED (E1), gap dynamics transfer (0.80) but behavioral coupling is domain-specific [2026-12-08 18:57]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3834: P2o amplified teaching: AMPLIFY-DEAD (D16), no base for modulation test at 160m NL (domain-gen family closed 2/3) [2026-12-08 20:12]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3836: C18a/C19a 翻译与润色重排实验线预注册：双校准脚本+预注册文档+selftest 四档全过 [2026-12-08 20:44]
+
+### 实验线搭建（零 GPU 前向；本轮只交付预注册+脚本+selftest，GPU 轮按三小时纪律另行排期）
+
+**动机**：G 通道（语法吸引）三轮校准止损挂起后，行为入口白地中按用户指令优先搭建两条新线：C18 句子级翻译（C16 属性值级重键的句子级推广：翻译=KV 内容寻址+目标语言词池映射 vs 独立重编码管线）、C19 表层形式不变性（颜色线首次引入形式因子：同内容 F0 原式/F1 润色/F2 逆序重排，意义不变量=相对编码假设核心预测的首次正面检验）。均按 C17c 成熟路数：校准先行、纯基线无阻断臂、三轮止损预注册明示、校准轮不占 E 名额。
+
+**交付物**：
+1. `research/gpt5/docs/COLOUR_C18A_Q4_TRANSLATE_PREREG_v1.md` / `COLOUR_C19A_Q4_PARAFORM_PREREG_v1.md`（预注册）。
+2. `tests/gpt5/unaided_colour_c18a_q4_translate.py`：2 臂（z2e/e2z）× 4 帧 × 64 名词对 = 512 行；计分池 128 项（双语全单 token）；win=目标语言对象词，wrong=源语言对象词（copy 错误）；主判=锚 min acc≥0.60 且跨方向配对 conf margin Pearson ρ≥0.30 → TRANSLATION-CALIBRATED（冻结 C18b：阻断源对象 span KV vs 惰性对照）；ρ<0.30 → TRANSLATION-WEAK-ALIAS。
+3. `tests/gpt5/unaided_colour_c19a_q4_paraform.py`：6 臂（F0/F1/F2 × Q/A）× 96 对象（拉丁方 16 组×6，组内 6 色恰全）= 576 行；主判=末位 full hidden 几何不变量 geom_gap=cos_same−cos_diff≥0.05 → MEANING-INVARIANT-FOUND（冻结 C19b 跨形式内容 patching）；<0.05 → FORM-DOMINANT-GEOMETRY（E2 线索级负剖面）。
+
+**材料筛选实证（R-MET-55 族前置）**：分词池检查（`tests/gpt5_temp/check_c18_c19_pool_tokens.py` + round2 + 报告 txt）：英语词全单 token；中文词 20 个为 2–3 token（老鹰/篮子/小提琴/盘子等）全部排除——C17b 池外稀释教训前置规避。C18a 64 对、C19a 96 名词均硬编码+freeze 断言。
+
+**selftest 四档判决全覆盖（R-MTH-42，CPU 合成）**：C18a calibrated/weak/nullbase/techfail 全过；C19a invariant/formdom/nullbase/techfail 全过。材料构造实证：C18a 512 行 maxlen 17、span 查找通过；C19a 576 行 maxlen 53、问尾跨形式逐位同源+F2/F0 列表句多重集相等断言通过。
+
+**R-MTH-42 新增捕获（设计缺陷被 selftest 拦截，规则入库候选）**：C19a 初版几何口径为逐臂去均值——同臂 cos_diff 对受均值约束负偏、跨臂 cos_same 对无偏，纯噪声下 geom_gap 有 +0.13 级正空偏，门 0.05 会被空过（formdom 场景实测 0.44）。修正为全局去均值后空偏降到 0.035<门。**教训：余弦不变量门的中心化口径必须使配对类型在零假设下统计对称，selftest 必须含"应判负"的噪声场景**。另捕获：C18a selftest 帧数与 tech_ok 检查帧集不一致（合成 2 帧 vs 全局 4 帧）→ tech_ok 改为按数据实际出现帧集检查。
+
+**判决口径（两线同构）**：技术门（roundtrip 逐位/repeat 逐位/R-MTH-41 内容键配对 logits 差>0/布局同一性）→ 锚硬门（R-MET-55 族）→ 主判。校准轮不占 E 名额，E 账本记 NULL（D16 预注册档）；止损条款预注册明示（C18/C19 各 3 轮预算）。
+
+**下一步**：① 两脚本 search/freeze/smoke/rehearsal/launch/readback 四段链按串行纪律排期（单段预计 <3 分钟 GPU，远低于三小时线，可直接运行）；② E4 跨族（GLM-4-9B）仍为最高优先级，C18a/C19a 校准轮可在 E4 前后插入；③ 若校准过门，C18b（阻断源 span 因果轮）/C19b（跨形式 patching 因果轮）预注册凭本轮冻结。
+
+### E 集与账目
+
+- 本轮为工程+预注册轮，零 GPU 前向，E 集 +0（记 NULL，工程轮不占名额）。
+- 产物：`tests/gpt5/unaided_colour_c18a_q4_translate.py`、`tests/gpt5/unaided_colour_c19a_q4_paraform.py`、两份预注册文档、`tests/gpt5_temp/check_c18_c19_pool_tokens.py`（分词池筛选证据留档）。
+
+
+## Phase 3835: P2p pythia-410m natlang: SCALE-INVARIANT-WEAK (E1), strong coupling is colour-domain-specific (domain-gen family closed 3/3) [2026-12-08 21:45]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。
+
+
+## Phase 3837: P3a GLM-9B RMSNorm gain decomposition + gamma intervention: GAIN-CARRIES-UNCONTROLLED (E3), mechanism replicates cross-architecture [2026-12-08 22:44]
+
+**P3a（3837）GLM-9B final RMSNorm 成分分解+γ 干预：GAIN-CARRIES-UNCONTROLLED（E3 E+1），三层分解机制跨架构复现，跨模型复验家族 1/3。**
+问题：三层分解机制闭合链（P2i–P2m）全部在 pythia-160m（GPTNeoX LayerNorm 带 γ+β）上证得。GLM-4-9B（RMSNorm 无 β，40 层）跨架构复验三问：成分归属/维级分布/定向可控性。预注册 COLOUR_P3A_GLM9_RMSNORM_PREREG_v1：材料逐位复用 C21 归档（base+conflict-ask-en 两臂 256 行），E1=跨案例 margin 成分反事实归因+维级捕获，E2=γ 零近似干预（final norm 不在前向路径，λ∈{0.5,1,2} 解析梯度方向+shuffle×5+zoom），E3=剖面+干预+跨模型对照三要件。
+技术门全过：γ 语义硬门 'w'（直接乘 weight，mis_w=0.0625 ≪ mis_1pw=2.56，weight 均值 3.47 非 zero-init）；**锚 256/256 逐位**（winner 与 C21 case_results 全等）；en_win=0.84375 精确复现 C21 锚 0.8438；self 臂 0；rmsnorm 恒等式 0.078=1 ulp@logits±20（bf16 中间舍入地板，fp32 中间路径同距——语义由 probe 硬门保证，诊断归档 tests/gpt5_temp/p3a_diag.txt）；分解恒等式 rel<0.008。GPU 2m10s（一次前向，全部干预共享）。
+判决数字：E1 两臂一致 gain 载体完全主载——ρ_rmsfix=0.999/0.998（rms 冻结同步保持），ρ_Mfix=−0.168/+0.077（载体冻结同步崩溃），**比 P2i（0.73）更极端**；cap20/cap50=1.6%/3.7%（top50 维仅载 3.7%——极致分布式，比 P2j 的 53% 更分散）；split-half Jaccard=0.0（与 P2j 一致）。E2：directed Δmargin 均值 +6.4→+25.7 线性（frac_pos 0.617）——**margin 均值可定向推动，但 Δacc=−0.039~−0.047（负）**，不超 shuffle p95=0.082——margin 均值位移不转化为 winner 口径行为（taught−conflict 差值只是 22 列竞争的一个边际，dW 方向在其它 9 色上同投影）；shuffle Δacc 5 seed 稳定 +0.070~0.082（结构重排的正向小效应，与 P2m「结构效应>定向效应」平行但符号相反）。
+理论定位：三层分解的 ln 层机制**跨架构成立**——gain 载体主载（成分级）、极致分布式+时变不稳定（维级）、margin 均值可动但行为不可定向控（干预面）三点与 pythia 定性一致；定量上 GLM 分布更分散（3.7% vs 53%）、margin 更线性可推（RMSNorm 无 β 无 σ 交互）。E3 认定三要件齐备（E1 剖面+E2 干预+跨模型对照）。**「定向不可控」第三次实例化（P2m/pythia、P2p/规模、P3a/GLM）：发射行为的 acc 级控制是普遍缺失，margin 级均值控制可行——控制粒度比控制存在性更基本。**
+用词约束：E3 判决（D10 剖面/线索用词）；shuffle 零分布 n=5 且 Δacc 全正非对称（p95 由其估计，判别力受限如实声明）；directed Δacc 为负不称「损害」（D19）；winner 口径=22 列跨池 argmax 与 C21 逐位一致；去重重启混淆并列（GLM 单快照不涉及训练振荡，该混淆仅限 pythia 线）。
+方法教训：①GLM RMSNorm weight 语义必须实证（'w' vs '1+w' 两可，probe 硬门裁决）；②bf16 恒等式门必须按 ulp 地板校准（0.078@±20 scale），语义验证与数值验证分层设门。
+产物：tests/gpt5/result/unaided_colour_p3a_glm9_rmsnorm/（report+scan_results 含 top20 维与 γ top10 附报）。脚本 freeze2 .bak。E 账本累计：E1×6+E2×1+**E3×1（P3a）**。跨模型复验家族 1/3；第 2 轮候选=GLM 几何探针（P2f/h 跨架构）或 Qwen3-14B 第三架构。
+
+
+## Phase 3839: 条件化齿轮组 v2 完整论文落盘：存储/检索/发射三层分解形式化（M2 七元组） [2026-12-09 00:10]
+
+### 理论文档轮（零 GPU 前向）
+
+**交付**：`research/glm5/docs/paper_conditioned_knowledge_math_v2.md`——完整论文 v2，为 v1（paper_conditioned_knowledge_math_v1.md）的严格超集。
+
+**结构**：①存储侧（v1 三档形态/稀疏码/复用四重机制，E3，全部存活）；②机制闭合（C13b/c 亚带三区结构+不可加；C15 指针链 E4b；C16 重键 E4b；G 通道三轮 NO-PHENOMENON→语法硬齿轮；C20/C21 GLM 发射对照）；③发射侧三层分解（KV 内容寻址恒定层／参数先验三通道+ln 分解 gap=σ+gain+β+协同演化乘积 C=γ⊙x̂⊙dW+干预面定理（定向不可控）／几何被动印记层）；④训练动力学（失败谱系四分类、结晶=振荡锁定、P2n/o/p 域/规模边界：强耦合颜色微域专属、gap 动力学跨域泛化 ρ=0.80）；⑤形式系统扩展 M2=(H,D,C,A,G,I,E)，新增发射控制 E（振荡算子+时间维并入）；⑥统一图景与三大能力映射；⑦未决八项（非几何投递空洞、控制面负结果、gammabeta 反常、去重混淆、干扰律算法、跨族覆盖、G 通道边界、功效）；⑧四阶段议程更新（E4 跨族最高优先、非几何投递专项、派生层次+干扰律、C18a/C19a 已预注册）。
+
+**编号核对**：落笔前 grep 实证 C15=指针链（Phase 3807 CHAIN-RESOLVED-TEACH-DOMINANT）、C16=重键（3808 TRANSFER-CONFIRMED）、E4b=3815 跨族双确认、C13b/c=3810/3811——避免工作区索引缩写与账本正号混淆。
+
+**E 集**：+0（文档轮，不占名额，记 NULL）。
+
+**下一步**：E4 跨族（GLM-4-9B）全套复测仍为最高优先级；C18a/C19a 校准轮 GPU 四段链按串行纪律排期。
+
+
+## Phase 3838: P3b GLM-9B emission-site geometry probe: MIXED (D16), geometry arm-locked — near-perfect within-arm, transfer collapses [2026-12-09 02:14]
+
+（索引）正文在 `research/gpt5/docs/AGI_GPT5_MEMO.md` 同号条目。

@@ -690,11 +690,15 @@ def analyse(work,spec,qs,out=None):
         verdict=dict(verdict=f'NULL-BASELINE-ABSENT（base 一致率 {base_ok:.3f} < {th["base_gate"]}，R-MET-55）',
             next_step='自然语言题面仍未取回归档先验（E-14 复发信号）：禁同子空间直接再开；先修材料格式保真再议竞争')
     elif tier=='CTX-NULL':
-        r8=np.flatnonzero(G=='near-k8');o8=obj[r8]
-        d8=np.array([r8[o8==o] for o in sorted(set(o8.tolist()))])
-        d8d=d8[rng.integers(0,len(d8),size=(spec['bootstrap'],len(d8)))].reshape(spec['bootstrap'],-1)
-        boot=bootstat(f['near-k8'],d8d)
-        verdict=dict(verdict=f'CTX-NULL（flip(k8)={flip8:.3f}, MDE d={boot["d"]}）× {siglabel}',
+        if f['near-k8'].size:
+            r8=np.flatnonzero(G=='near-k8');o8=obj[r8]
+            d8=np.array([r8[o8==o] for o in sorted(set(o8.tolist()))])
+            d8d=d8[rng.integers(0,len(d8),size=(spec['bootstrap'],len(d8)))].reshape(spec['bootstrap'],-1)
+            boot=bootstat(f['near-k8'],d8d)
+            mde=f'MDE d={boot["d"]}'
+        else:
+            mde='MDE NA（本采集子集无 near-k8，正式跑补全）'
+        verdict=dict(verdict=f'CTX-NULL（flip(k8)={flip8:.3f}, {mde}）× {siglabel}',
             next_step='错误教学不翻转先验（E 集记 NULL）：检查教学强度上限，再决定是否换域')
     else:
         verdict=dict(verdict=f'{tier} × {necessity} × {rewrite} × {siglabel}',

@@ -1,7 +1,7 @@
 {
  "schema": "rule_ledger.v1",
- "version": "v14",
- "updated_at": "2026-12-07T04:31:00Z",
+ "version": "v17",
+ "updated_at": "2026-12-07T07:20:00Z",
  "model_scope": "Qwen3-4B（第 1–128 条）；Qwen3-14B 原生 BF16（新增各条在 scope.model 与 model_snapshot 写明）",
  "policy": "一条规则只在给定模型 + 给定口径下成立；口径不变时不重复测。retest.status=block 表示已有足够证据，再测属于重复劳动；need_n 表示结论方向已知但样本不足，重测必须上到该题量才可能改变判定；allow 表示从未做过或口径已变。",
  "rules": [
@@ -7439,7 +7439,56 @@
    "source_phase": "3788",
    "rule": "题面格式迁移保真门（R-MET-53 的根因升级）：复用归档先验（base_winner/基线 M）的任何新题面格式，base 臂必须复现归档胜出色一致率 ≥0.60，否则按「先验未在场」处理——竞争/压制类判决记退化（NULL），不得按 CTX-WINS 记 E+1。C6 实证：归档自然语言物名格式（边际 10+）在 mid 引用格式下坍缩为 80/80 全 blue（边际 0.93），先验完全不在场；W5 颜色腿 INTRA-FAIL 同根。「BASELINE-WEAK 线索」级别门升格为硬门。",
    "why": "平凡胜利（对缺席对手）污染排除集名额，且禁闭子空间的依据失真。"
+  },
+  {
+   "id": "R-MET-56",
+   "topic": "方法",
+   "status": "confirmed",
+   "added": "2026-12-07",
+   "source_phase": "3789",
+   "rule": "KV 阻断窗必须由实测时间签名驱动（签名前置设计）：先采 base+near 臂，逐层 dom[b]=干预臂词位投影 argmax==目标色行占比，onset=dom≥0.50 持续 3 层首层；dom 未达阈（词位不被支配）→ fallback 落归档知情窗且判决标签强制携带 SIG@L*-FB。sham 对照必须同键异层（真实阻断路径），blockrnd 控 span 特异性。C7（Phase 3789）实证：签名窗 L28–32 阻断恢复先验 0.90，同键异层 sham 完全无效（flip 1.0），blockrnd 不变——三重对照定位读取端因果。C6 拍脑袋选 B28–32 + 基线缺席 → CONFOUND-WRITE 假象（E-14）。",
+   "why": "阻断窗位置是竞争类判决的成败手；无签名依据的窗位选择会把读取端因果误判为写入端混杂。"
+  },
+  {
+   "id": "R-MET-57",
+   "topic": "工程纪律",
+   "status": "confirmed",
+   "added": "2026-12-07",
+   "source_phase": "3790",
+   "rule": "跨模型复跑（换模型快照）的脚本，freeze 从归档协议继承 acquisition 时必须显式覆盖 model_snapshot/tokenizer_sha256 为新快照值——否则冻结协议里埋着旧模型的哈希，launch 快照断言（只在 launch 执行）必然拦截。C8（Phase 3790）实证：14B 继承字段未覆盖，smoke/rehearsal 全绿后 launch 10s 即挂；修复+脚本 sha 变化还须连带重跑 rehearsal（时效校验含 script_sha）。同时新增 tokenizer 同源断言（base 臂 input_ids 与原型归档逐位一致）作为换快照复跑的标准前置。",
+   "why": "快照字段是深层继承，selftest/smoke 都测不到，只在 launch 暴露；连带重跑浪费链周期。"
+  },
+  {
+   "id": "R-MTH-42",
+   "name": "判决门可达性必须在预注册期实跑",
+   "desc": "预注册的每个门（行为门/技术门/层特异门）必须在 freeze 前用合成数据实跑完整门路径（含 launch 断言），验证键名存在与条件可达（I2a 门 1.45>1.0、C14 门 KeyError 两例）。残差流系统的层特异门须用因果上游定义（l<band[0] diff==0），带下游 diff>0 属预期传播。",
+   "date": "2026-12-07",
+   "phase": 3805,
+   "source": [
+    "Phase 3804",
+    "Phase 3805"
+   ]
+  },
+  {
+   "id": "R-MTH-43",
+   "name": "selftest fixture 键名必须由采集代码生成",
+   "desc": "selftest 注入的合成 technical/family_max_abs 等键名须从 acquire 汇总代码动态提取或断言键集一致，禁止手写 fixture 键（C17b v1：fixture 注 teach2=1.0 而实写键为 teach_en，四档自检全过仍漏幽灵门键，TECH-FAIL 假判决）。R-MTH-42 盲区第三形态。",
+   "date": "2026-12-07",
+   "phase": 3812,
+   "source": [
+    "Phase 3812"
+   ]
+  },
+  {
+   "id": "R-OPS-13",
+   "name": "同 method 重跑三陷阱清单一",
+   "desc": "方法版本 bump 或重 freeze 后重跑前必须：①删链驱动器 state 文件（state 不随 plan_sha 失效，陈旧 state 四段全 skip）；②归档结果目录首轮产物七件套（run-location/scan-raw/technical/conclusion/case_results/readback/profile.md），否则 assert-not-exists 防残留门 5-8 秒失败；③重跑 search 写新查重回执（search 写盘 write-once，旧回执挡新键，launch 读 proof KeyError）。配套：derive 类脚本 copyfile 须置于全部 rep 之后或失败即回滚（C17b 曾被覆盖成源脚本半成品）。",
+   "date": "2026-12-07",
+   "phase": 3812,
+   "source": [
+    "Phase 3812"
+   ]
   }
  ],
- "updated": "2026-12-05 10:52 颜色线 B2–C4（Phase 3767–3774）方法/判据教训六条入库（MEMO 候选编号映射：R-MET-49→R-MET-45、R-MET-50→R-MET-46、R-MET-51→R-MET-47、R-MET-53→R-MET-48、R-MTH-52→R-MTH-35、R-MTH-54→R-MTH-36） | 2026-12-07 R-MET-53/54（Phase 3786/3787） | 2026-12-07 R-MTH-41/R-MET-55（Phase 3788）"
+ "updated": "2026-12-05 10:52 颜色线 B2–C4（Phase 3767–3774）方法/判据教训六条入库（MEMO 候选编号映射：R-MET-49→R-MET-45、R-MET-50→R-MET-46、R-MET-51→R-MET-47、R-MET-53→R-MET-48、R-MTH-52→R-MTH-35、R-MTH-54→R-MTH-36） | 2026-12-07 R-MET-53/54（Phase 3786/3787） | 2026-12-07 R-MTH-41/R-MET-55（Phase 3788） | 2026-12-07 R-MET-56（Phase 3789） | 2026-12-07 R-MET-57（Phase 3790）"
 }
