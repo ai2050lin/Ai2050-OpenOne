@@ -20,7 +20,7 @@
 13. **参与层只证伪，不改事实。** 通过研究集群参与层工作的任何代理（直播席位、planner、红队，见第 6.1 节第 24 条与第 14.3 节）不得经参与层修改 Registry 或研究记录；机器检验「通过」只表示「未被证伪」。任务范围和资源预算内，预计总运行时间不超过三小时的 GPU 测试可直接运行。预计超过三小时的 GPU 测试须先进入 `proposed`，经研究者授权后运行。已启动的测试如预计需要超过三小时，应在累计运行达到三小时前暂停，并在取得授权后继续。同一台 GPU 机器一次只跑一个模型，多个模型串行执行。
 
 14. **项目规范与状态同步。** 目标、数据、界面、流程和测试的分项验收见 [项目规范](design/PROJECT_STANDARD.md)。新增公共数据格式同时登记版本、编码、权限和校验入口。总览从已发布研究记录、执行队列与数据目录分别取值，展示读取时间及缓存来源；缺测不得折算为零，覆盖率和任务完成数不得折算为整体破解率。界面和状态协议改动须一同验证现有导航、权限及失败恢复。
-15. **研究记录编号只有一个入口。** 向任何现役 MEMO 追加记录前，先用 `python tools/memo_phase.py next --title "标题"` 取号，再用 `python tools/memo_phase.py append --phase N --body 正文.md --target gpt5` 落盘；禁止手工取号。正文写入 `research/gpt5/docs/AGI_GPT5_MEMO.md`，其余现役 MEMO 由工具写一行索引，不重复写正文。同一编号只对应一条内容；`python tools/memo_phase.py check` 报告撞号时不得覆盖旧记录，由撞号方在尾部的下一空闲号重申并写明改号原因。
+15. **研究记录编号只有一个入口。** 向现役 MEMO 追加记录前，先用 `python tools/memo_phase.py next --title "标题"` 取号，再用 `python tools/memo_phase.py append --phase N --body 正文.md --target glm5` 落盘；禁止手工取号。正文只写入 `research/glm5/docs/AGI_GLM5_MEMO.md`（2026-12-09 起的唯一现役研究记录；`research/gpt5/docs/AGI_GPT5_MEMO.md` 为冻结历史档案，只读不再追加），不向其他 MEMO 写「（索引）正文在…」占位，禁止两个 MEMO 互相引用。**记录格式（2026-12-09 用户指令）**：条目标题用二级标题 `## Phase xxxx: 标题 [yyyy-MM-dd HH:mm]`，条目内部小节用三级标题 `###`。同一编号只对应一条内容；`python tools/memo_phase.py check` 报告撞号时不得覆盖旧记录，由撞号方在尾部的下一空闲号重申并写明改号原因。
 
 ## 1. 项目使命与研究边界
 

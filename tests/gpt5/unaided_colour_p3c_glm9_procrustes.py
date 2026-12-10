@@ -116,13 +116,14 @@ def winner_cols(lg, choices):
 # ---------- Procrustes machinery (CPU fp64) ----------
 
 def centroids(X, y, classes):
-    """X (n,d), y labels; returns (k,d) row-form centroid matrix in `classes` order."""
+    """X (n,d), y labels; returns (k,d) row-form centroid matrix in `classes` order.
+    Means computed in float64 regardless of input dtype (projection-consistency gate)."""
     d = X.shape[1]
-    C = np.zeros((len(classes), d))
+    C = np.zeros((len(classes), d), dtype=np.float64)
     for j, c in enumerate(classes):
         m = y == c
         assert m.sum() > 0, c
-        C[j] = X[m].mean(axis=0)
+        C[j] = X[m].astype(np.float64).mean(axis=0)
     return C
 
 
@@ -199,28 +200,46 @@ def perm_null(Xa, ya, Xb, yb, classes, n_perm, seed):
 
 
 def run_align_test(Xa, ya, Xb, yb, classes, n_perm, seed):
-    """Full cross-arm pipeline for one direction and one layer (LOO primary)."""
+    """Full cross-arm pipeline for one direction and one layer (LOO primary).
+    All computations run inside the joint centroid subspace (dim <= 2k): the
+    4096-dim complement is context noise common to both arms' samples, and the
+    4096-dim Procrustes problem is underdetermined there (11 anchors, 4096^2
+    free params) — projecting removes both the cost and the ambiguity."""
     Ca = centroids(Xa, ya, classes)
     Cb = centroids(Xb, yb, classes)
-    dd = [float(np.linalg.norm(Ca[i] - Ca[j])) for i in range(len(classes)) for j in range(i)]
-    R_full = procrustes_R(Ca, Cb)
-    tech = dict(min_centroid_gap=round(min(dd), 6), ortho_err=round(ortho_err(R_full), 12))
+    # joint centroid subspace basis: rows of [Ca;Cb] live in R^d; svd's Vt rows
+    # give an orthonormal basis of that row space (dim <= 2k)
+    _, sc, Vt = np.linalg.svd(np.concatenate([Ca, Cb], axis=0), full_matrices=False)
+    r = int((sc > sc.max() * 1e-10).sum())
+    assert r <= 2 * len(classes), r
+    P = Vt[:r]                                         # (r, d) orthonormal rows
+    assert ortho_err(P) < 1e-6, 'basis not orthonormal'
+    Xa_p = Xa @ P.T                                    # (n, r)
+    Xb_p = Xb @ P.T
+    Ca_p, Cb_p = Ca @ P.T, Cb @ P.T
+    assert np.abs(Ca_p - centroids(Xa_p, ya, classes)).max() < 1e-6, 'projection must preserve centroids'
+    dd = [float(np.linalg.norm(Ca_p[i] - Ca_p[j])) for i in range(len(classes)) for j in range(i)]
+    R_full = procrustes_R(Ca_p, Cb_p)
+    tech = dict(min_centroid_gap=round(min(dd), 6), ortho_err=round(ortho_err(R_full), 12), subspace_dim=r)
     # full-centroid acc (profile only: carries self-inclusion bias)
-    full_a, _ = nn_centroid_acc(Xa @ R_full, ya, Cb, classes)
-    pre_a, _ = nn_centroid_acc(Xa, ya, Cb, classes)           # unaligned a->b
-    loo_a = loo_aligned_acc(Xa, ya, Cb, classes)              # PRIMARY a->b
-    pre_b, _ = nn_centroid_acc(Xb, yb, Ca, classes)
-    Rr = procrustes_R(Cb, Ca)
-    full_b, _ = nn_centroid_acc(Xb @ Rr, yb, Ca, classes)
-    loo_b = loo_aligned_acc(Xb, yb, Ca, classes)              # PRIMARY b->a
-    # sanity: random-orthogonal corruption then realignment should restore ~1.0
+    full_a, _ = nn_centroid_acc(Xa_p @ R_full, ya, Cb_p, classes)
+    pre_a, _ = nn_centroid_acc(Xa_p, ya, Cb_p, classes)       # unaligned a->b
+    loo_a = loo_aligned_acc(Xa_p, ya, Cb_p, classes)          # PRIMARY a->b
+    pre_b, _ = nn_centroid_acc(Xb_p, yb, Ca_p, classes)
+    Rr = procrustes_R(Cb_p, Ca_p)
+    full_b, _ = nn_centroid_acc(Xb_p @ Rr, yb, Ca_p, classes)
+    loo_b = loo_aligned_acc(Xb_p, yb, Ca_p, classes)          # PRIMARY b->a
+    # sanity: random-orthogonal corruption then realignment to OWN original
+    # configuration must restore the *same* NN results as the unrotated data
+    # (rigidity check; the gate is rotation-invariance, not absolute acc —
+    # absolute NN acc has its own classification ceiling on noisy samples)
     rng = np.random.default_rng(seed + 9)
-    d = Xa.shape[1]
-    Q = np.linalg.qr(rng.normal(size=(d, d)))[0]
-    Xaq = Xa @ Q
+    Q = np.linalg.qr(rng.normal(size=(r, r)))[0]
+    Xaq = Xa_p @ Q
     Cq = centroids(Xaq, ya, classes)
-    Rq = procrustes_R(Cq, Cb)
-    san, _ = nn_centroid_acc(Xaq @ Rq, ya, Cb, classes)
+    Rq = procrustes_R(Cq, Ca_p)
+    san, _ = nn_centroid_acc(Xaq @ Rq, ya, Ca_p, classes)
+    san_base, _ = nn_centroid_acc(Xa_p, ya, Ca_p, classes)
     # split-half same-arm baseline (stratified odd/even within each class)
     seen = {}
     idx1, idx2 = [], []
@@ -229,19 +248,20 @@ def run_align_test(Xa, ya, Xb, yb, classes, n_perm, seed):
         seen[lab] = c + 1
         (idx1 if c % 2 == 0 else idx2).append(i)
     idx1, idx2 = np.array(idx1), np.array(idx2)
-    C1 = centroids(Xa[idx1], ya[idx1], classes)
-    C2 = centroids(Xa[idx2], ya[idx2], classes)
+    C1 = centroids(Xa_p[idx1], ya[idx1], classes)
+    C2 = centroids(Xa_p[idx2], ya[idx2], classes)
     Rs = procrustes_R(C1, C2)
-    sh, _ = nn_centroid_acc(Xa[idx2] @ Rs, ya[idx2], C2, classes)
-    sv = np.linalg.svd(Ca.T @ Cb, compute_uv=False)
-    rms_real = float(np.linalg.norm(Ca @ R_full - Cb) / np.sqrt(len(classes)))
-    nl = perm_null(Xa, ya, Xb, yb, classes, n_perm, seed)
+    sh, _ = nn_centroid_acc(Xa_p[idx2] @ Rs, ya[idx2], C2, classes)
+    sv = np.linalg.svd(Ca_p.T @ Cb_p, compute_uv=False)
+    rms_real = float(np.linalg.norm(Ca_p @ R_full - Cb_p) / np.sqrt(len(classes)))
+    nl = perm_null(Xa_p, ya, Xb_p, yb, classes, n_perm, seed)
     return dict(pre=dict(a2b=round(pre_a, 4), b2a=round(pre_b, 4)),
                 full=dict(a2b=round(full_a, 4), b2a=round(full_b, 4)),
                 loo=dict(a2b=round(loo_a, 4), b2a=round(loo_b, 4)),
                 null=nl,
                 rms_real=round(rms_real, 4),
-                sanity_randrot=round(san, 4), split_half=round(sh, 4),
+                sanity_randrot=round(san, 4), sanity_base=round(san_base, 4),
+                split_half=round(sh, 4),
                 sigma=sv.round(4).tolist(), tech=tech)
 
 
@@ -367,7 +387,8 @@ def run(model, rows, choices, smoke=False):
         Xb, yb = store['conflict-ask-en'], np.array([r['taught'] for r in sub_by_arm['conflict-ask-en']])
         res[layer_name] = run_align_test(Xa, ya, Xb, yb, classes, nperm, SEED + (0 if layer_name == 'L39' else 1))
         assert res[layer_name]['tech']['ortho_err'] < ORTHO_TOL, res[layer_name]['tech']
-        assert res[layer_name]['sanity_randrot'] >= 0.9, (layer_name, res[layer_name]['sanity_randrot'])
+        assert abs(res[layer_name]['sanity_randrot'] - res[layer_name]['sanity_base']) <= 0.02, \
+            (layer_name, res[layer_name]['sanity_randrot'], res[layer_name]['sanity_base'])
     # archive raw activations (采一次多次分析)
     OUT.mkdir(parents=True, exist_ok=True)
     if not smoke:

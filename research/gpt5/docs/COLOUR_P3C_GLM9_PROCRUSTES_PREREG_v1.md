@@ -40,3 +40,4 @@ P3b 门缘重开属 D16 预注册档（同子空间允许）；本轮判决非 D
 3. **P3b 一致性硬门（≤0.01）删除**：P3b transfer 为 logistic 口径、P3c pre 为 NN 质心口径，属不同读出族，不可硬门；改为 tech 内并列记录（p3b_transfer_logistic vs p3c_pre_nn）。
 4. 判决树中 acc 一律指 LOO acc；新增剖面 rms_real（对齐后质心构型残差）与 σ 谱并列。
 5. **主检验重构为双终点**（selftest 二次否决）：LOO-acc 对置换-yb 零分布仍 1.0——根因是 Procrustes **行对应保持**：对齐保证 Ca[j]R 落在 Cb_perm[j] 附近的刚体最优位，样本类内结构使 NN 命中行对应位，acc 高与「共享结构」无关（纯噪声即复现）。最终口径：**(A) 构型级** rms_real vs 置换-yb RMS p95（真共享形状 ⟺ 残差显著小）；**(B) 样本级** LOO acc vs **行打乱对照** p95（打乱 Ca 行对应后对齐——对应关系假象被破坏，chance=1/11）。判决树：NOT-ROTATION=双不显著；ROTATION-ACCOUNTS=双显著且 LOO≥0.60；ROTATION-PARTIAL=双显著但 LOO<0.60；其余 MIXED。合成自检：真旋转 loo=1.0/rms=0.057≪23.9、独立结构 loo=0.109、纯噪声 loo=shuf=0.0909=chance。
+6. **联合子空间化**：全部计算限于两臂质心联合子空间（维 r≤22，SVD 基 P，正交性门 1e-6，投影保质心断言 1e-6）。理由：4096 维 Procrustes 11 锚欠定（4096² 自由度）且子空间外分量=两臂共同上下文噪声（D15 先扣无关方向）； smoke 实测 4096² fp64 SVD 每次数十秒 × LOO×置换不可行。硬伤预告第 1 条（欠定）由此解决；技术门新增 subspace_dim 记录。

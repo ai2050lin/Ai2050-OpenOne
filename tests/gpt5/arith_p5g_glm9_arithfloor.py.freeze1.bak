@@ -1,0 +1,276 @@
+# -*- coding: utf-8 -*-
+"""P5g (Phase 3868): arithmetic behavioural floor + correct-subset E2 rerun.
+
+P5f (3866) verdict BAND-ABSENT had two holes: no behavioural floor was
+recorded and only the units factor was tested. This round measures the floor
+(one-step argmax accuracy over digit tokens), then reruns the P3m-isomorphic
+window scan on the CORRECT subset with two factors (units digit + tens digit).
+Verdicts (frozen): ARITH-FLOOR-CONFIRMED-ABSENT / ARITH-FLOOR-RECOVERED /
+ARITH-TENS-CARRIER / ARITH-FLOOR-LOW-NO-CARRIER.
+Prereg: COLOUR_P5G_GLM9_ARITHFLOOR_PREREG_v1.md
+"""
+import gc
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).parent
+REPO = HERE.parent.parent
+sys.path[:0] = [str(HERE), str(HERE.parent / 'glm5')]
+
+import arith_p5f_glm9_bandmap as P5F  # noqa: E402
+from kv_bf_glm9 import Engine  # noqa: E402
+from unaided_colour_p3m_glm9_patchwin import (  # noqa: E402
+    prepare, forward_blocks, colour_space, delta_flip, flip_rate,
+    dose_monotone, run_patch_at, BATCH)
+
+OUT = REPO / 'tests/gpt5/result/arith_p5g_glm9_arithfloor'
+SEED = 38671
+N = 200
+WINDOWS = (16, 20, 24, 28, 32, 36, 38)
+SMOKE_WINDOWS = (24, 38)
+FLLOOR_GATE = 0.8
+NO_CARRIER_MAX = 0.1
+ONSET_FLIP = 0.5
+N_BLOCKS = 40
+
+
+# ---------- digit token table ----------
+
+def digit_token_table(model):
+    tab = {}
+    for v in range(100):
+        ids = model.tok.encode(f' {v}', add_special_tokens=False)
+        assert len(ids) == 2 and ids[0] == 220, (v, ids)
+        tab[v] = ids[1]
+    arr = np.array(sorted(tab.values()))
+    assert len(set(arr)) == 100
+    return tab, arr
+
+
+# ---------- Stage 1: behavioural floor ----------
+
+def behavioural_floor(model, rows, tok_arr, tok_map):
+    """One-step argmax accuracy over digit tokens; per-position accuracy."""
+    t = model.t
+    prompts = [r['prompt'] for r in rows]
+    preds = []
+    with t.no_grad():
+        for st in range(0, len(prompts), BATCH):
+            xb, ang, mask = prepare(model, prompts[st:st + BATCH])
+            xb = forward_blocks(model, xb, ang, mask, 0, N_BLOCKS - 1)
+            lg = model.model.lm_head(model.decoder.norm(xb))[:, -1]
+            sel = lg[:, tok_arr].argmax(-1).cpu().numpy()
+            preds += [int(tok_arr[i]) for i in sel]
+            print(f'floor packet {st // BATCH + 1}/'
+                  f'{(len(prompts) + BATCH - 1) // BATCH}', flush=True)
+    acc = float(np.mean([p == r['ci'] for p, r in zip(preds, rows)]))
+    acc_u = float(np.mean([p % 10 == r['ci'] % 10 for p, r in zip(preds, rows)]))
+    acc_t = float(np.mean([p // 10 == r['ci'] // 10 for p, r in zip(preds, rows)]))
+    by_tens = {}
+    for r, p in zip(rows, preds):
+        k = r['ci'] // 10
+        d = by_tens.setdefault(k, [0, 0])
+        d[1] += 1
+        d[0] += int(p == r['ci'])
+    by_tens = {k: round(v[0] / max(v[1], 1), 3) for k, v in sorted(by_tens.items())}
+    return preds, dict(acc=round(acc, 4), acc_units=round(acc_u, 4),
+                       acc_tens=round(acc_t, 4), acc_by_tens=by_tens)
+
+
+# ---------- Stage 2: correct-subset E2 ----------
+
+def score_arm(LG, LG_base_c, tok_arr, pairs):
+    dfs, fls = [], []
+    for row, pd in enumerate(pairs):
+        lg = LG[row, tok_arr]
+        dfs.append(delta_flip(lg, LG_base_c[pd['i']], pd['ci'], pd['cj']))
+        fls.append(flip_rate(lg, pd['ci'], pd['cj']))
+    return dict(median=round(float(np.median(dfs)), 6),
+                flip=round(float(np.mean(fls)), 6))
+
+
+def carrying_onset(flip_prof):
+    for w in WINDOWS:
+        if flip_prof.get(w, 0.0) >= ONSET_FLIP:
+            return w
+    return None
+
+
+def subset_scan(model, rows, src_rows, pairs, tok_arr, floor_info, windows):
+    """P3m-isomorphic window scan on rows (already the subset), two factors."""
+    t = model.t
+    p_orig = [r['prompt'] for r in rows]
+    p_src = [r['prompt'] for r in src_rows]
+    units = [r['ci'] % 10 for r in rows]
+    tens = [r['ci'] // 10 for r in rows]
+
+    Hw = {w: [] for w in windows}
+    LG_base = []
+    with t.no_grad():
+        for st in range(0, len(p_orig), BATCH):
+            xb, ang, mask = prepare(model, p_orig[st:st + BATCH])
+            for b in range(N_BLOCKS):
+                xb = forward_blocks(model, xb, ang, mask, b, b)
+                if b in windows:
+                    Hw[b].append(xb[:, -1].float().cpu().numpy())
+            lg = model.model.lm_head(model.decoder.norm(xb))
+            LG_base.append(lg[:, -1].detach().cpu().float().numpy())
+            print(f'subset packet {st // BATCH + 1}/'
+                  f'{(len(p_orig) + BATCH - 1) // BATCH}', flush=True)
+    Hw = {w: np.concatenate(v, 0) for w, v in Hw.items()}
+    LG_base_c = np.concatenate(LG_base, 0)[:, tok_arr]
+
+    flip_prof = {'ones': {}, 'tens': {}}
+    med_prof = {'ones': {}, 'tens': {}}
+    for w in windows:
+        Hout_src = P5F.forward_src_last(model, p_src, w)
+        for factor, classes in (('ones', units), ('tens', tens)):
+            V = colour_space(Hw[w], classes, classes=sorted(set(classes)))
+            D = [V @ (V.T @ (Hout_src[pd['si']] - Hw[w][pd['i']]))
+                 for pd in pairs]
+            LG = run_patch_at(model, p_orig, Hw[w], D, 1.0, pairs, w)
+            sc = score_arm(LG, LG_base_c, tok_arr, pairs)
+            flip_prof[factor][w] = sc['flip']
+            med_prof[factor][w] = sc['median']
+            print(f'-- L{w} {factor}: med {sc["median"]:.4f} '
+                  f'flip {sc["flip"]:.3f}', flush=True)
+    return flip_prof, med_prof
+
+
+# ---------- verdict ----------
+
+def verdict_from(floor_acc, onset_ones, onset_tens):
+    """Frozen tree."""
+    high = floor_acc >= FLLOOR_GATE
+    has_carrier = (onset_ones is not None) or (onset_tens is not None)
+    if high and not has_carrier:
+        return 'ARITH-FLOOR-CONFIRMED-ABSENT'
+    if not high and has_carrier:
+        return 'ARITH-FLOOR-RECOVERED'
+    if onset_ones is None and onset_tens is not None:
+        return 'ARITH-TENS-CARRIER'
+    if high and has_carrier:
+        # floor high AND a carrier appears -> P5f partially recovered too
+        return 'ARITH-FLOOR-RECOVERED'
+    return 'ARITH-FLOOR-LOW-NO-CARRIER'
+
+
+def report(vname, floor_info, flip_prof, med_prof, smoke):
+    msgs = {
+        'ARITH-FLOOR-CONFIRMED-ABSENT':
+            ('ARITH-FLOOR-CONFIRMED-ABSENT（E2）：行为地板高（模型算得好）且正确子集上'
+             '个位/十位双因子九七窗仍无承载——BAND-ABSENT 归因任务型差异确认：'
+             '计算型任务无构型子空间承载。'),
+        'ARITH-FLOOR-RECOVERED':
+            ('ARITH-FLOOR-RECOVERED（E2）：正确子集上出现承载窗——P5f 的 BAND-ABSENT '
+             '部分是材料弱（错行噪声），层带在检索侧恢复。'),
+        'ARITH-TENS-CARRIER':
+            ('ARITH-TENS-CARRIER（E2）：个位无承载而十位有——数值承载按量级（十位）'
+             '组织而非词形（个位），子空间构造维度修订。'),
+        'ARITH-FLOOR-LOW-NO-CARRIER':
+            ('ARITH-FLOOR-LOW-NO-CARRIER（E2）：地板低且正确子集仍无承载——材料弱与'
+             '无承载并存，效力受限如实并列。'),
+    }
+    return dict(verdict=vname, e_class='E2', msg=msgs[vname], smoke=smoke,
+                phase=3868, prereg='COLOUR_P5G_GLM9_ARITHFLOOR_PREREG_v1.md',
+                floor=floor_info,
+                flip_profile={f: {str(k): v for k, v in fp.items()}
+                              for f, fp in flip_prof.items()},
+                med_profile={f: {str(k): v for k, v in mp.items()}
+                             for f, mp in med_prof.items()})
+
+
+# ---------- selftest ----------
+
+def selftest():
+    # 1) digit table rule (no GPU: encode only)
+    rng = np.random.default_rng(SEED)
+    # 2) floor accuracy arithmetic
+    rows = [dict(ci=int(c)) for c in rng.integers(10, 100, 50)]
+    preds = [r['ci'] for r in rows[:40]] + [r['ci'] + 1 for r in rows[40:]]
+    acc = float(np.mean([p == r['ci'] for p, r in zip(preds, rows)]))
+    assert abs(acc - 0.8) < 1e-9
+    acc_u = float(np.mean([p % 10 == r['ci'] % 10 for p, r in zip(preds, rows)]))
+    # first 40 exact (units ok); last 10 +1 (units ok unless ci%10==9)
+    n_carry = sum(1 for r in rows[40:] if r['ci'] % 10 == 9)
+    assert abs(acc_u - (40 + (10 - n_carry)) / 50) < 1e-9
+    print('SELFTEST-1 floor arithmetic ok', flush=True)
+    # 3) material (P5f regression)
+    orig, src, pairs = P5F.gen_add_materials(200)
+    assert len(pairs) == 200 and all(pd['cj'] == pd['ci'] + 1 for pd in pairs[:20])
+    print('SELFTEST-2 material ok', flush=True)
+    # 4) verdict tree
+    assert verdict_from(0.9, None, None) == 'ARITH-FLOOR-CONFIRMED-ABSENT'
+    assert verdict_from(0.5, 28, None) == 'ARITH-FLOOR-RECOVERED'
+    assert verdict_from(0.9, None, 30) == 'ARITH-TENS-CARRIER'
+    assert verdict_from(0.9, 28, None) == 'ARITH-FLOOR-RECOVERED'
+    assert verdict_from(0.5, None, None) == 'ARITH-FLOOR-LOW-NO-CARRIER'
+    assert verdict_from(0.5, 28, 30) == 'ARITH-FLOOR-RECOVERED'
+    print('SELFTEST-3 verdict tree ok', flush=True)
+    # 5) onset rule
+    fp = {16: 0.0, 20: 0.2, 24: 0.3, 28: 0.6, 32: 0.9, 36: 1.0, 38: 1.0}
+    assert carrying_onset(fp) == 28
+    assert carrying_onset({w: 0.05 for w in WINDOWS}) is None
+    print('SELFTEST-4 onset rule ok', flush=True)
+    print('P5G-SELFTEST-OK', flush=True)
+
+
+# ---------- smoke / main ----------
+
+def main(smoke=False):
+    OUT.mkdir(parents=True, exist_ok=True)
+    windows = SMOKE_WINDOWS if smoke else WINDOWS
+    orig, src, pairs = P5F.gen_add_materials(N)
+    if smoke:
+        orig, src, pairs = orig[:8], src[:8], pairs[:8]
+    model = Engine()
+    try:
+        tok_map, tok_arr = digit_token_table(model)
+        print('== Stage 1: behavioural floor ==', flush=True)
+        preds, floor_info = behavioural_floor(model, orig, tok_arr, tok_map)
+        print(f"floor: acc {floor_info['acc']} units {floor_info['acc_units']} "
+              f"tens {floor_info['acc_tens']}", flush=True)
+
+        # correct subset
+        keep = [i for i in range(len(orig)) if preds[i] == orig[i]['ci']]
+        sub_orig = [orig[i] for i in keep]
+        sub_src = [src[i] for i in keep]
+        sub_pairs = [dict(i=j, si=j, ci=orig[i]['ci'], cj=src[i]['ci'])
+                     for j, i in enumerate(keep)]
+        print(f'correct subset: {len(keep)}/{len(orig)}', flush=True)
+        if len(keep) < 30 and not smoke:
+            print('WARNING: subset < 30 rows;效力受限', flush=True)
+
+        print('== Stage 2: correct-subset E2 (ones+tens) ==', flush=True)
+        flip_prof, med_prof = subset_scan(model, sub_orig, sub_src, sub_pairs,
+                                          tok_arr, floor_info, windows)
+        onset_ones = carrying_onset(flip_prof['ones'])
+        onset_tens = carrying_onset(flip_prof['tens'])
+        vname = verdict_from(floor_info['acc'], onset_ones, onset_tens)
+        body = report(vname, floor_info, flip_prof, med_prof, smoke)
+        body['subset_n'] = len(keep)
+        body['onset_ones'] = onset_ones
+        body['onset_tens'] = onset_tens
+        tag = 'smoke_' if smoke else ''
+        (OUT / f'{tag}report.json').write_text(
+            json.dumps(body, ensure_ascii=False, indent=1), encoding='utf-8')
+        print(f'VERDICT: {vname}', flush=True)
+        print(f"GATES: floor={floor_info['acc']} onset_ones=L{onset_ones} "
+              f"onset_tens=L{onset_tens}", flush=True)
+        return body
+    finally:
+        model.close()
+        gc.collect()
+
+
+if __name__ == '__main__':
+    mode = sys.argv[1] if len(sys.argv) > 1 else 'main'
+    if mode == 'selftest':
+        selftest()
+    elif mode == 'smoke':
+        main(smoke=True)
+    else:
+        main()

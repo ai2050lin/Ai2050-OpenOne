@@ -5,17 +5,18 @@
 （2026-11-29/30 实测：3599、3619、3649 各出现两条不同内容的记录）。
 
 做法：
-  1. 取号时先拿文件锁，再对「三份现役 MEMO 的全部标题 + 预留账本」取最大号加一，
+  1. 取号时先拿文件锁，再对「现役 MEMO 的全部标题 + 预留账本」取最大号加一，
      把预留写进 research/phase_allocations.jsonl 后才放锁。
   2. 落盘时在锁内再核对一次：号已被别人用掉就中止，重新取号。
-  3. 正文写到 --target 指定的文件；其余两份现役 MEMO 各追加一行索引（只含号、
-     标题、时间和正文位置），这样只扫单个文件的旧式写法也不会再撞号。
+  3. 正文只写到 --target 指定的文件。2026-12-09 起研究记录唯一现役文件是
+     research/glm5/docs/AGI_GLM5_MEMO.md；默认不再向其他 MEMO 写索引占位
+     （「（索引）正文在…」的跨文件引用已废止）。确需补索引时显式加 --stub。
 
 用法（仓库根目录）：
   python tools/memo_phase.py check
   python tools/memo_phase.py next --title "标题"
   python tools/memo_phase.py append --phase N --body 正文.md --target glm5
-  python tools/memo_phase.py append --phase N --body 正文.md --target glm5 --no-stub
+  python tools/memo_phase.py append --phase N --body 正文.md --target glm5 --stub
 
 正文文件里的 {N} 会替换成编号。标题行由本工具生成（## Phase N: 标题 [yyyy-mm-dd hh:mm]），
 正文文件不要再写标题行。
@@ -35,7 +36,6 @@ ROOT = Path(__file__).resolve().parents[1]
 LIVE = {
     'glm5': 'research/glm5/docs/AGI_GLM5_MEMO.md',
     'gpt5': 'research/gpt5/docs/AGI_GPT5_MEMO.md',
-    'glm5mirror': 'research/glm5/docs/AGI_GPT5_MEMO.md',
 }
 ALLOC = ROOT / 'research' / 'phase_allocations.jsonl'
 LOCK = ROOT / 'research' / '.phase_alloc.lock'
@@ -224,7 +224,7 @@ def cmd_append(args) -> int:
         payload = ('\n' + heading + '\n\n' + text + '\n').encode('utf-8')
         _append_bytes(target_path, payload)
         written = [target_path.as_posix()]
-        if not args.no_stub:
+        if args.stub:
             written += _write_stubs(args.phase, title, ts, args.target)
     # 磁盘回读：标题在文件里只出现一次，且本次写入的全部字节都在文件里
     raw = target_path.read_bytes()
@@ -263,7 +263,10 @@ def main() -> int:
     p.add_argument('--body', required=True)
     p.add_argument('--target', default='glm5', choices=list(LIVE))
     p.add_argument('--title', default='')
-    p.add_argument('--no-stub', action='store_true')
+    p.add_argument('--stub', action='store_true',
+                   help='显式要求时才向其他 MEMO 追加索引占位（默认不写，2026-12-09 起）')
+    p.add_argument('--no-stub', action='store_true',
+                   help='已废弃的兼容开关：默认就不写索引占位，此开关无效果')
     p = sub.add_parser('stub')
     p.add_argument('--phase', type=int, required=True)
     p.add_argument('--title', required=True)
