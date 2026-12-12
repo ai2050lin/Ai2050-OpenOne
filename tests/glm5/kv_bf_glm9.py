@@ -52,6 +52,7 @@ class Engine:
         self.heads = cfg.num_attention_heads
         self.groups = cfg.num_attention_heads // cfg.num_key_value_heads
         self.width = cfg.hidden_size
+        self.inter = cfg.intermediate_size
         self.bytes = 0
         for name in ('model.embed_tokens', 'model.norm', 'lm_head'):
             mod = self.model.get_submodule(name)
