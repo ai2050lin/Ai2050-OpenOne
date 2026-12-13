@@ -80,8 +80,9 @@ def loo_lambda(X, Y):
             e = float(np.mean(errs))
             if e < best:
                 best, best_l = e, lam
-        if best_l < max(grid) * 10 - 1e-12 and max(grid) < LAM_MAX:
-            grid = [max(grid) * 10]           # endpoint hit: extend
+        # extend ONLY when the optimum sits on the top endpoint
+        if max(grid) < LAM_MAX and best_l >= max(grid) - 1e-12:
+            grid = [max(grid) * 10]
             continue
         break
     return best_l
@@ -168,9 +169,11 @@ def run_pipeline(mat, states, lr2, tok, smoke=False):
                       + [S[f'E|{a["e"]}|{a["c"]}'] for a in fit_attr])
 
     lam = loo_lambda(X_fit, all_fit)
+    print('stage: base loo done', lam, flush=True)
     xm, W, ym = ridge_fit(X_fit, all_fit, lam)
     dbar = all_fit.mean(0)
     m32, c32 = pca_basis(all_fit, PCA_B3)
+    print('stage: bases done', flush=True)
 
     # class operators: 2-entity mean (C1u) + first-entity (C1_single)
     dhat_isa_2, dhat_isa_1 = {}, {}
@@ -203,6 +206,7 @@ def run_pipeline(mat, states, lr2, tok, smoke=False):
 
     Xa = design([a['c'] for a in fit_attr], [a['p'] for a in fit_attr])
     lam_a = loo_lambda(Xa, d_attr_fit)
+    print('stage: attr loo done', lam_a, flush=True)
     xma, Wa, yma = ridge_fit(Xa, d_attr_fit, lam_a)
 
     def m1_attr(c, w):
