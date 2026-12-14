@@ -47,7 +47,7 @@ P3967 ALL-PASS（五门），Θ(方向项) 从单点对照升级为地形刻画�
 # 定稿（S6 收口，P3968, 2026-12-12）
 
 > 全部数字自动聚合自 3962-3967 的 report.json（tests/gpt5/result/p3968_s6_theory_closure/
-> MASTER_TABLE.md），12 项交叉校验 ALL-CHECKS-PASS；GLM 锚 NAT=4.0336、d(KO16)=−0.1078
+> MASTER_TABLE.md，唯一现役位置，2026-12-14 工程债登记），12 项交叉校验 ALL-CHECKS-PASS；GLM 锚 NAT=4.0336、d(KO16)=−0.1078
 > 在 3954/3955/3963/3967 四处逐位一致。
 
 ## 1. 四构件最终形式
@@ -66,7 +66,7 @@ P3967 ALL-PASS（五门），Θ(方向项) 从单点对照升级为地形刻画�
   GLM KOd16@36 → −0.108→+0.146（清偿移除），Qwen KOd16@37 → +0.139→+0.210（伤害叠加）；
   随机单元组双模型均无效应（3967/3966）。
 
-## 2. 跨模系数总表（摘要，详见 MASTER_TABLE.md）
+## 2. 跨模系数总表（摘要，详见 tests/gpt5/result/p3968_s6_theory_closure/MASTER_TABLE.md）
 
 | 量 | GLM4-9B | Qwen3-14B |
 |---|---|---|

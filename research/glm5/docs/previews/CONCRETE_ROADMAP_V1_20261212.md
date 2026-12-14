@@ -21,7 +21,7 @@
 | 6 | P4004 (T2) | 未见组合预测第一次考试 | 1 轮 GPU | 3-4 天准备 |
 | 7 | P4005+ (T3) | 三域材料扩张采集 | 2-3 轮 GPU | 随后 |
 
-工程债（LEDGER 死链、MASTER_TABLE、双标题 bug）穿插在等待 GPU 的空档清偿，不单独立 Phase。
+工程债（LEDGER 死链、MASTER_TABLE、双标题 bug）已于 2026-12-14 清偿（双标题=tools/memo_phase.py 修复；LEDGER 死链=docs/CLAIM_LEDGER.md stub；MASTER_TABLE 位置=tests/gpt5/result/p3968_s6_theory_closure/）；研究债（P6p 反向、复合律零命中、P3998 三问）转入 previews/DEBT_REGISTER.md。
 
 ---
 

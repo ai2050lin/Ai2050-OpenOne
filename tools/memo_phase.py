@@ -18,8 +18,9 @@
   python tools/memo_phase.py append --phase N --body 正文.md --target glm5
   python tools/memo_phase.py append --phase N --body 正文.md --target glm5 --stub
 
-正文文件里的 {N} 会替换成编号。标题行由本工具生成（## Phase N: 标题 [yyyy-mm-dd hh:mm]），
-正文文件不要再写标题行。
+正文文件里的 {N} 会替换成编号。标题行由本工具生成（## Phase N: 标题 [yyyy-mm-dd hh:mm]）。
+正文首行若自带同号 Phase 标题（判决标题写法），则以正文标题为准生成唯一标题行；
+否则正文不要再写标题行（2026-12-14 起双标题 bug 已修，历史条目仍需手工清理）。
 """
 from __future__ import annotations
 
@@ -209,14 +210,25 @@ def _write_stubs(phase: int, title: str, ts: str, skip: str) -> list[str]:
 def cmd_append(args) -> int:
     target = LIVE[args.target]
     body = Path(args.body).read_text(encoding='utf-8').replace('\r\n', '\n').strip('\n')
+    # 正文自带同号标题时采用其标题（判决标题优先于预留标题），不再生成第二条——
+    # 修复 2026-12-12 起的「双标题」工程债（历史 4152-4163 均需手工清理）。
+    first = body.split('\n', 1)[0].strip()
+    m = re.match(r'^#{1,4} Phase[ _-]?%d(?:-[0-9a-zA-Z]+)?[:：.]\s*(.+?)\s*\[[^\]]*\]\s*$'
+                 % args.phase, first)
+    body_title_from_body = None
+    if m:
+        body_title_from_body = m.group(1).strip()
+        body = body.split('\n', 1)[1].strip('\n') if '\n' in body else ''
     with Lock():
         taken = [(line, p) for num, line, p, _ in all_headings() if num == args.phase]
         if taken:
             raise SystemExit('Phase %d 已被使用，中止落盘：%s' % (args.phase, taken))
         ts = datetime.now().astimezone().strftime('%Y-%m-%d %H:%M')
-        title = args.title or next((r['title'] for r in reservations() if r.get('phase') == args.phase), '')
+        title = (body_title_from_body
+                 or args.title
+                 or next((r['title'] for r in reservations() if r.get('phase') == args.phase), ''))
         if not title:
-            raise SystemExit('缺标题：用 --title 或先经 next 预留')
+            raise SystemExit('缺标题：正文首行带同号标题、或用 --title、或先经 next 预留')
         heading = '## Phase %d: %s [%s]' % (args.phase, title, ts)
         text = body.replace('{N}', str(args.phase)).replace('{TS}', ts)
         target_path = ROOT / target
