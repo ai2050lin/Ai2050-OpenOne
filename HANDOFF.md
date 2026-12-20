@@ -1,862 +1,1402 @@
-# HANDOFF — GLM5 可解释性研究交接（2026-12-17 01:56）
+# 研究交接 · 第一阶段只做百万物体颜色知识
 
-> 面向下一个接手的 agent。读完全文即可继续工作，无需回溯历史对话。
-> 注：本文件曾于 2026-12-14 22:15 因 `open('w')` 先截断后校验的事故被清空后重建；权威记录 `research/glm5/docs/AGI_GLM5_MEMO.md` 未受影响。
+更新于 2026-12-20 10:22 · [P4435 阶段方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L859) · [P4438 历史复核](research/gpt5/docs/AGI_GPT5_MEMO.md#L994) · [P4439 物名直读](research/gpt5/docs/AGI_GPT5_MEMO.md#L1074) · [P4440 跨问法与部位反例](research/gpt5/docs/AGI_GPT5_MEMO.md#L1183) · [P4441 单矩阵局部写入界](research/gpt5/docs/AGI_GPT5_MEMO.md#L1252) · [P4442 公式勘误](research/gpt5/docs/AGI_GPT5_MEMO.md#L1341) · [P4443 跨题保护](research/gpt5/docs/AGI_GPT5_MEMO.md#L1356) · [P4444 单列与门控](research/gpt5/docs/AGI_GPT5_MEMO.md#L1394) · [P4445 舍入歧义与采集方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L1460) · [P4446 整体保护与单参数筛选](research/gpt5/docs/AGI_GPT5_MEMO.md#L1508) · [P4447 加法解释与保护冲突](research/gpt5/docs/AGI_GPT5_MEMO.md#L1564) · [P4448 五处局部写入复算](research/gpt5/docs/AGI_GPT5_MEMO.md#L1611) · [P4449 保护冲突判据与归档断点](research/gpt5/docs/AGI_GPT5_MEMO.md#L1684) · [P4450 西瓜的最小保护冲突](research/gpt5/docs/AGI_GPT5_MEMO.md#L1751) · [P4451 截断与负漂移](research/gpt5/docs/AGI_GPT5_MEMO.md#L1839) · [P4452 西瓜三道保护题](research/gpt5/docs/AGI_GPT5_MEMO.md#L1905) · [P4453 原始色词分数和 B34](research/gpt5/docs/AGI_GPT5_MEMO.md#L1970) · [P4454 第 9998 号单元因果检验](research/gpt5/docs/AGI_GPT5_MEMO.md#L2053) · [P4455 白色首词与上投影来源](research/gpt5/docs/AGI_GPT5_MEMO.md#L2114) · [P4456 共享白色效应和调分反例](research/gpt5/docs/AGI_GPT5_MEMO.md#L2192) · [P4457 完整乘积和新题反例](research/gpt5/docs/AGI_GPT5_MEMO.md#L2272) · [P4458 内外互换和 9998 路径](research/gpt5/docs/AGI_GPT5_MEMO.md#L2340) · [P4459 共同九项与颜色干扰](research/gpt5/docs/AGI_GPT5_MEMO.md#L2440) · [P4460 单元通道与保护失败](research/gpt5/docs/AGI_GPT5_MEMO.md#L2542) · [P4461 部位与物名传递](research/gpt5/docs/AGI_GPT5_MEMO.md#L2644) · [P4462 同白互换与后续校正](research/gpt5/docs/AGI_GPT5_MEMO.md#L2770) · [P4463 物名嵌入与条件寻址方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L2880) · [P4464 双名称与 9998 交换](research/gpt5/docs/AGI_GPT5_MEMO.md#L2956) · [P4465 全位置干预与误伤预测](research/gpt5/docs/AGI_GPT5_MEMO.md#L3026) · [P4466 九列下界与多列寻址](research/gpt5/docs/AGI_GPT5_MEMO.md#L3099) · [P4467 同属干扰与前文回读](research/gpt5/docs/AGI_GPT5_MEMO.md#L3178) · [P4468 嵌入与回读方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L3276) · [P4469 物名回读与 9998](research/gpt5/docs/AGI_GPT5_MEMO.md#L3335) · [P4470 分层头与跨科检验](research/gpt5/docs/AGI_GPT5_MEMO.md#L3394) · [P4471 早层分支与联合复原](research/gpt5/docs/AGI_GPT5_MEMO.md#L3493) · [P4472 原生单元](research/gpt5/docs/AGI_GPT5_MEMO.md#L3580) · [P4473 单题寻址](research/gpt5/docs/AGI_GPT5_MEMO.md#L3698) · [P4474 同色复原](research/gpt5/docs/AGI_GPT5_MEMO.md#L3844) · [P4475 同属异色与 9998](research/gpt5/docs/AGI_GPT5_MEMO.md#L3958) · [P4476 双名称定位与单列读出](research/gpt5/docs/AGI_GPT5_MEMO.md#L4056) · [P4477 近邻误配与局部保护](research/gpt5/docs/AGI_GPT5_MEMO.md#L4149) · [P4478 最坏干扰与整句定位](research/gpt5/docs/AGI_GPT5_MEMO.md#L4227) · [P4479 物名读入与 9998 恢复](research/gpt5/docs/AGI_GPT5_MEMO.md#L4349) · [P4480 逐层预报与单元复原](research/gpt5/docs/AGI_GPT5_MEMO.md#L4444) · [P4481 输入行与三名称](research/gpt5/docs/AGI_GPT5_MEMO.md#L4540) · [P4482 共享部位与跨名称](research/gpt5/docs/AGI_GPT5_MEMO.md#L4627) · [P4483 浅中层分段方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L4698) · [P4484 中性前缀与条件读取](research/gpt5/docs/AGI_GPT5_MEMO.md#L4753) · [P4485 整名与异名救援](research/gpt5/docs/AGI_GPT5_MEMO.md#L4808) · [P4486 个体差和门控](research/gpt5/docs/AGI_GPT5_MEMO.md#L4889) · [P4487 部位复用与物种差](research/gpt5/docs/AGI_GPT5_MEMO.md#L4974) · [P4488 单题与物名内容](research/gpt5/docs/AGI_GPT5_MEMO.md#L5066) · [P4489 物名 V 来源与上游干预](research/gpt5/docs/AGI_GPT5_MEMO.md#L5153) · [P4490 独立定位与精度复核](research/gpt5/docs/AGI_GPT5_MEMO.md#L5262) · [P4491 花果交叉与异名校正](research/gpt5/docs/AGI_GPT5_MEMO.md#L5376) · [P4492 固定物名与 9998](research/gpt5/docs/AGI_GPT5_MEMO.md#L5490) · [P4493 单元、末位与异名干预](research/gpt5/docs/AGI_GPT5_MEMO.md#L5605) · [P4494 身份与颜色响应](research/gpt5/docs/AGI_GPT5_MEMO.md#L5704) · [P4495 物名传播与剂量](research/gpt5/docs/AGI_GPT5_MEMO.md#L5819) · [P4496 大扰动的非线性与变色预警](research/gpt5/docs/AGI_GPT5_MEMO.md#L5919) · [P4497 B11 单元干预与跨名识别](research/gpt5/docs/AGI_GPT5_MEMO.md#L6046) · [P4498 同色近邻和花果选择](research/gpt5/docs/AGI_GPT5_MEMO.md#L6130) · [P4499 查询竞争与末段读取](research/gpt5/docs/AGI_GPT5_MEMO.md#L6248) · [P4500 早期名称投影和同色误认](research/gpt5/docs/AGI_GPT5_MEMO.md#L6348) · [P4501 物种与部位的交叉干预](research/gpt5/docs/AGI_GPT5_MEMO.md#L6409) · [P4502 花果部位来源与 B34 双向置换](research/gpt5/docs/AGI_GPT5_MEMO.md#L6487) · [P4503 B25 的部位词、值头与条件响应](research/gpt5/docs/AGI_GPT5_MEMO.md#L6569) · [P4504 固定部位信号与物种来源](research/gpt5/docs/AGI_GPT5_MEMO.md#L6633) · [P4505 更正前文交换与原始问答对照](research/gpt5/docs/AGI_GPT5_MEMO.md#L6716) · [P4506 末位、双头与后文值](research/gpt5/docs/AGI_GPT5_MEMO.md#L6805) · [P4507 上游预报与单元中介方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L6881) · [P4508 单元双向传递与早段预报](research/gpt5/docs/AGI_GPT5_MEMO.md#L6910) · [P4509 非白单元和上游写入](research/gpt5/docs/AGI_GPT5_MEMO.md#L6970) · [P4510 原位交换与异名](research/gpt5/docs/AGI_GPT5_MEMO.md#L7029) · [P4511 双头与受体分离](research/gpt5/docs/AGI_GPT5_MEMO.md#L7074) · [P4512 两层部位重读与近邻差异](research/gpt5/docs/AGI_GPT5_MEMO.md#L7125) · [P4513 部位权重与跨名验证](research/gpt5/docs/AGI_GPT5_MEMO.md#L7174) · [P4514 同属异色与位置复核](research/gpt5/docs/AGI_GPT5_MEMO.md#L7227) · [P4515 主色记录与跨名预测](research/gpt5/docs/AGI_GPT5_MEMO.md#L7280) · [P4516 改名预测与物种例外](research/gpt5/docs/AGI_GPT5_MEMO.md#L7335) · [P4517 原生分解与提前预测](research/gpt5/docs/AGI_GPT5_MEMO.md#L7388) · [P4518 两头配对与寻址](research/gpt5/docs/AGI_GPT5_MEMO.md#L7441) · [P4519 物名读取与共享响应](research/gpt5/docs/AGI_GPT5_MEMO.md#L7484) · [P4520 物名来源和跨名花色](research/gpt5/docs/AGI_GPT5_MEMO.md#L7529) · [P4521 异名信号与保护反例](research/gpt5/docs/AGI_GPT5_MEMO.md#L7608) · [P4522 理论复核与绑定方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L7682) · [P4523 跨名预报与干扰](research/gpt5/docs/AGI_GPT5_MEMO.md#L7723) · [P4524 新异名与干扰](research/gpt5/docs/AGI_GPT5_MEMO.md#L7762) · [P4525 同属异色与统一调分上限](research/gpt5/docs/AGI_GPT5_MEMO.md#L7811) · [P4526 跨名分差与误选预警](research/gpt5/docs/AGI_GPT5_MEMO.md#L7874) · [P4527 单名定位与扩库](research/gpt5/docs/AGI_GPT5_MEMO.md#L7936) · [P4528 扩库失位与换名](research/gpt5/docs/AGI_GPT5_MEMO.md#L8001) · [P4529 换名与两路误选](research/gpt5/docs/AGI_GPT5_MEMO.md#L8071) · [P4530 误选来源与保护上限](research/gpt5/docs/AGI_GPT5_MEMO.md#L8142) · [P4531 换名与竞争上限](research/gpt5/docs/AGI_GPT5_MEMO.md#L8222) · [P4532 轮换与同属反例](research/gpt5/docs/AGI_GPT5_MEMO.md#L8276) · [P4533 双侧换名](research/gpt5/docs/AGI_GPT5_MEMO.md#L8348) · [P4534 同属异色](research/gpt5/docs/AGI_GPT5_MEMO.md#L8404) · [P4535 竞争色与同色互换](research/gpt5/docs/AGI_GPT5_MEMO.md#L8449) · [P4536 三株分差](research/gpt5/docs/AGI_GPT5_MEMO.md#L8498) · [P4537 花色与行为上限](research/gpt5/docs/AGI_GPT5_MEMO.md#L8572) · [P4538 物种辨认与共同偏色](research/gpt5/docs/AGI_GPT5_MEMO.md#L8660) · [P4539 干预边界与方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L8716) · [P4540 双头阻断与救援](research/gpt5/docs/AGI_GPT5_MEMO.md#L8752) · [P4541 双头与名称前文](research/gpt5/docs/AGI_GPT5_MEMO.md#L8805) · [P4542 嵌入与首块因果检验](research/gpt5/docs/AGI_GPT5_MEMO.md#L8854) · [P4543 首块嵌入计算](research/gpt5/docs/AGI_GPT5_MEMO.md#L8916) · [P4544 浅层重复读取](research/gpt5/docs/AGI_GPT5_MEMO.md#L8977) · [P4545 物名全段读取](research/gpt5/docs/AGI_GPT5_MEMO.md#L9048)。两个目标都未解决。P4439 的直读恢复不能外推为稳定的部位选择或可改写的参数。
 
-## 0. 一句话现状
+**从[第 108 节 P4545 物名全段读取](#L1394)继续。** 查 final、baseline、effects、cross、contrast、tail。补物名前段单独传递与末片交互，补双名自然答对的颜色材料，保留 3 科 8 种。P4544 复用 routes、predict、rebuild、regen、length。P4543 复用 replay、heads、frame、formula、matched。P4542 复用 chain、endpoint、direction、preference、transfer。P4541 复用 source、early、windows、law 和 epochs。P4540 查 eval、pairs、literal、equal、mean，停三单元救援。P4539 查 proposal。P4538 查 queue、sources、anchor、switch、linked。P4537 查 repair、revised、collision、contrast、grouping_v2。P4536 查 precision、quartet、score、supply。P4535 查 bounds、matched、triples、aliases。P4534 查 coverage、assignment、specificity 与 supply。P4533 查 score、restricted、profiles、identity。P4532 查 rotation、samecolor、ceilings、recurrence。P4531 用 p4531_recover.arr31 读 recovered，勿重启 capture。P4530 查 ordering、envelope、trajectory、account、units。P4529 查 bounds、selectors、natural、trajectory、forecast。P4528 查 isolate、third、trace、rivals、normalize。P4527 查 competition、background、expansion、exposure、color 和 guard。P4526 查 profile、forecast、repanel、frontier 和 separation。留科 428 种的同属分差同名换序可预测，换名收益接近零。优先补拼写相似度打平或误导的强参考，检验超出词形的单名增益。停调同批误选阈值。P4525 查 contrast、ceiling、identity 和 guard。583 种中 1,316 对同属异色仅 1 对八问全中。11 组统一调分保住原稳定种时上限 1 对。下一步检验个体分差能否跨名预测，补双名无重叠的强参考。P4524 查 interference、mixed 和 matched，勿与该轮 480 种合计。P4523 查 forecast、boundary 和 alias_fixed。 先读 P4521 audit、views、reference、coverage、select。复用新增 48 对和两种繁缕的外部干扰反例，追踪跨名称目标与最坏干扰。暂不改权重。P4520 查 suffix、guard、forecast。P4519 查 attention、shared、guard、scale。P4518 查 route_fixed、controls、neighbors。P4517 查 matched、trace、added，复用 native。P4516 查 audit、behavior、matched、transfer、prefix、layers。复用 7 种纠正与 7 种反向案例。属名差能预报改名偏移，跨名个体增量未过门。P4515 查 audit、references、facts、named、residual、influence、challenge。Cornus 是候选，Linum 是偏误对照。暂不动参数。P4514 查 audit、corrected、paired、right。该轮同属异色两种名称两问法双物均对 0/85，先补可靠事实与例外对照。旧左补齐有长度相关误差，复用前核对同前缀。P4513 查 final、audit、reliability、names、common 和 test。第三问法已开封，三位置全层原场可复用。P4512 查 final、audit、specificity、response、limits，K/V 分解已做。 P4511 先查 final、complete、audit 和 basis_score，分离已完成。P4510 从 audit、comparison、prediction、consistency、profile 恢复。 P4509 依次查 field、secondary、split、scores、bridge，材料用 review。 P4507 已执行。读取 P4508 的 probe、cube、predict、identity、direct 和 guard，排除 contrast。复核 P4506 时读取其 的 replay（排除 entry）、suffix、cross、unit 和 counter，按物名供体索引。overlap 和 risk 依接收题索引，变换用 XOR 2。P4506、P4508 和 P4509 的离线范围分别记录，不作长期豁免。P4505 原题 plain 的原始数组及 report 结果。修正压力条件用 repair、compare，定位用 windows、alias。P4504 可用 routes、fixed、identity、risk，旧半段交换已更正。P4503 用 split、groups、bridge、partners、impact，排除 positions。P4502 用 keys、transfer、white，routes 读分数用 channel 汇总，block 未启动。P4501 复用 field、mix。P4500 用 replay，排除 intervene。P4499 复用 field、chain。P4498 用 aligned，排除 bridge。P4497 的 forecast 只用 dense 核准部分。P4496 用 finite2，排除满档 M。P4495 用 stream、paths。P4494 向量分数用 orientation。P4492 白色只读 hue，P4491 异名只读 matched。按功能划分浅中层，不设固定截止层。只做颜色。按用户要求跳过中心归档。保留[同色双向验收材料](tests/gpt5/result/p4439/guards/pairs.jsonl)。第 5、11 节仅保留原号恢复资料。
 
-**max_phase=4416（P4409-P4413 夜间队列闭环见下；P4414 THEORY_COMPOSITION_v3.61 落盘[律 2 v3.19：⑩ 写入接口=轴方向+⑪ 槽加性域+属性轴谱系登记，详见 MEMO Phase 4414]；P4415 SLOTINJ_DOSE_PASS_SPEC_PARTIAL_ADDITIVE_RND_HIGH[槽加性域因果确认 0.0383<0.15+L21→L39 线性传播无饱和+新发现状态×色传播耦合 −2.20/−2.89 对消方向=槽系第一对非独立轴候选，部分轴高度特异 <7%，详见 MEMO Phase 4415]）；**P4416 SAE C1 ×4 复训运行中[64000 步 ~9.5h，假说 A[预算不足]检验，用户 17:32 授权，预计 12-18 03:15，薄驱动 p4416_sae_c1_4x.py 覆盖 steps/res/PREREG sha 三项]；GPU 被 P4416 独占。现役理论 v3.61。**
-本轮（12-17 17:44）P4415（**`SLOTINJ_DOSE_PASS_SPEC_PARTIAL_ADDITIVE_RND_HIGH`**：GPU 2.0min——P4413 冻结原始态[sha 0faed5d4]重算 s/p/c 等级对比轴[level0−level1: 新鲜的−熟透的/皮−瓤/红−黄，PREREG v1.1 注记规避 PC1 符号任意]，L21 注入→19 层非线性→L39 读出[**同义反复守卫：L39 注入+线性读出=构造恒等禁用**]；G-DOSE PASS 3/3 严格单调近线性[s 2.02→4.09→8.25/γ 翻倍响应翻倍，无饱和=P4149 呼应]；G-SPEC PARTIAL 1/3：部分轴高度特异[p→s 0.19/p→c 0.07<7% 自身]，**状态×色交叉污染 s→c −2.20/c→s −2.89[负号=对消方向，槽系第一对非独立轴候选，与 P4413 色=耦合枢纽候选呼应]**；G-ADD ADDITIVE 0.0383<0.15=**槽加性域因果确认**[叠加扰动跨 19 层保持加性；P4413 观察 8.9%+P4411 接口=三角闭合]；G-RND HIGH med 0.773>10%×3.01[诚实解读=随机投影噪声量级~‖v‖/√W=own 17-25%，门偏严登记不构成实质威胁]；载体=36 留出实体句[葡萄/柠檬/梨/菠萝/芒果/枣×皮/瓤/核×红/绿]；v1.2 注记=PREREG 材料矛盾[3 色 vs 36 句]以 36 为准；selftest 5 项[st1 修正=anova_layer 只含主效应+两两交互，3/4 阶进残差，H−pred≡res 恒等；gate_spec 交叉数据源 bug 修复=交叉响应须取 cross_detail 非 med_drho]）。
-本轮（12-17 17:34）P4414（**`THEORY_COMPOSITION_v3.61`**：previews/THEORY_COMPOSITION_v3.61.md，律 2 升 v3.19——**⑩ 写入接口=轴方向**[P4411 候选定理级：min-L1 神经元实现≡轴注入 corr 1.0000，P4150/4156/4157/4158/4411 完整链，范围限定 L39×glm×类轴差]；**⑪ 槽加性域**[P4413，残差 8.9%+最大交互 7.4%，材料域限定]；**属性轴谱系登记**[类轴 P4246→属性轴[颜色 23× 因果可写]→槽轴三层共存、可分离、组合加性=「条件化齿轮组」齿轮间隙图谱第一版]；跨模型两极+Q3 普适强制两栏纪律[机制不变量 vs 模型属性]；SAE C 段登记工程链状态[假说 A 复训检验已授权]。方法规范增量：判决路径全链路 selftest+键名单一常量派生[ps/sp 事故]/先落盘再判决三生效+重放=合法复算/后台启动 cd+绝对路径铁律/dtype 转换纪律）。
-本轮（12-17 12:56）P4413（**`PSLOT_PART_HIT_STATE_HIT_BIND_ENTITY_PART_EDIT_ADDITIVE`**：270 网格四因素 ANOVA+六对置换——四门全过：G_PART HIT[部分主效应 0.1235≥0.03]、G_STATE HIT[状态 0.2220+state×color 置换显著，等长 3 字子网格 0.0742 仍显著=非长度混杂]、G_BIND ENTITY_PART[实体×部分 0.0320>实体×色 0.0279=结构属性优先绑定]、G_EDIT ADDITIVE[残差 0.0885<0.15，最大交互仅 7.4%]→**组合语义在 L39 写入域线性叠加为主**[实体轴+属性槽轴叠加+弱交互]，与 P4411 轴接口结论互证；部分×状态弱耦合置换显著[0.0231, E_obs 3.34e4>q999 3026]；事故三起均先落盘救回[batch_prep 8 倍数 bug v1.1 修复/采集后进程硬杀→npz 完整重放/判决路径 ps→sp 键名 v1.2 勘误]；诚实边界=材料域+L39 读出位+状态词时体未分离）。
-本轮（12-17 12:45）P4412（**`COLOR_AXIS_MODERATE_ORDER_HIT_INJECT_HIT_COORD_SEPARATE`**：GPU 21.1min[200 置换批前向占 20min]——四门全过：G-DIM AXIS_MODERATE[frac_color 0.1302/n90=5/PR 3.41 居中带]、G-ORDER ORDER_HIT[|rho| 0.410>q999 0.345，13 实体逐实体 rho 全正 0.03-0.77 中位 0.43]、G-INJECT HIT[典型色方向注入 d=3.142 vs 等范数形状/尺寸对照 0.136=**23.0×** 特异，p=0.005]、H4 COORD_SEPARATE[top-3 颜色轴 vs 13 冻结类轴 max|cos| 0.271<0.7 但>null_q95 0.041=结构化独立]→**颜色=自足属性坐标系**[n90=5×谱序跨实体一致×因果可写×与类轴族分离]，首个与 P4246 类轴同协议闭环的非类属性轴；v1.1 dtype 勘误[float32→bf16 lm_head]；size 网格 13×2 笔误登记；谨慎=词形差异混杂/单模型单层/谱序逐实体异质 0.03-0.77）。
-本轮（12-17 12:20）P4411（**`EDIT_DENSE_FLIP_PASS_SPEC_FAIL_INTERFACE_TIE`**：GPU 8.2min——min-L1 逆问题[Δh=μ_动物−μ_水果，FISTA 自写]三档 ε 无稀疏角[active 4302/4022/3750=全 DENSE]；FLIP_PASS[target 0.481/holdout 0.357]；SPEC_FAIL 但探针边际=跨句恒定加性位移[−50→+3 均匀平移]=轴边际全局坐标证据非破坏；**INTERFACE TIE d=0.000：min-L1 神经元实现≡质心轴注入行为恒等[corr 1.0000, 方向一致 1.0]**→L39 写入接口=轴方向本身，参数级齿轮独立接口干净否定；v1.1 勘误=名称修复+savez 提前判决前[首跑崩溃丢采集]；IN 臂 gate 非线性混杂登记；锚一阶 rel=0.0008）。
-本轮（12-17 12:00）P4410（**`HIERSTRIP_COMPRESSIBLE_FLAT_DISTANCE_MONOTONE`**：GPU 轻 51s——gemma3-4b L33 层级压缩三问[P4246 薄适配，G-A0 双采集逐位 dev=0 锚]：Q1s 4/5 COMPRESSIBLE[抽象概念败 v=0.0011]、Q2s 1/5 FLAT[仅动物]、Q3s DISTANCE_MONOTONE rho=−0.277 p=0.0015 n=153；**跨模型两极结构**：glm/qwen=INDEPENDENT_ENCODING×NESTED/MIXED×高 pc1_ev[0.677/0.862] vs gemma=COMPRESSIBLE×FLAT×pc1_ev 0.168；Q3s=三模型普适不变量第三次复制[|rho| 0.23-0.28]；可压缩≠可读性张力登记）。
-本轮（12-17 11:58）P4409（**`SAE_C_SEGMENTS_RECON_FAIL`**：GPU 9h39m——C1[qwen3-4b bf16 36L/2560H, k=32, 16000 步 32.78M tok] recon 0.8030<0.85 FAIL / dead 5.38%✅ / L0=64✅ / readout✅；C2[Qwen3-14B nf4 40L/5120H, k=64, 12000 步 24.59M tok] recon 0.6113<0.75 FAIL / dead 3.66%✅；**跨段对照=14B 比 4b 更差→排除 4b 特异，指向规格级原因**；候选归因 A=token 预算不足[32.8M/24.6M 对 8192 宽字典，C2 loss 末段仍降+readout 表层 token 模式]＞B=nf4 激活噪声[var 811.8=4b 的 3.1 倍，未分离]＞C=decoder 列冗余[C1 证据弱]；D 段 gemma 0.8810 过门→装置可达标，失败集中「更大模型×更低预算」象限；SAE 特征接入实验推迟至字典复训合格）。
-本轮（12-17 01:55）P4408（**`SAE_D_PIPELINE_VALID`**：GPU 中量 42m48s——P4318 D→C 链 D 段验收：自写 TopK 装置[非 SAELens]于窄域语料[110082 文本 12.5MB chars，诚实边界=管线验证非正式字典]；G-RECON 0.8810/G-DEAD 0.0569/G-L0 32.0 全过；v1.1 判决前勘误[readout=维度索引占位非 token id/checkpoint 两点]——判决前审查（训练中零 GPU 复核评估口径）纳入流程；v1.2 判决后勘误[EVAL_ROWS 4096/sha 对应声明 report=3633fe93 v1 原文]；C 段[qwen3-14b/4b 正式字典]需 50-200M 语料采集+特征→token 解码补全，proposed 待授权）。
-本轮（12-17 01:04）P4407（理论 v3.60：previews/THEORY_COMPOSITION_v3.60.md——⑧‴++ 剂量边界+豁免双层+⑨ rand 链总闭合[方向随机身份×句交互结构化]；分层混合家族四例；方法增量四条[同口径纪律/饱和禁用/判决表优先/守卫前置]）。
-本轮（12-17 00:42）P4403（**`EXEMPTION_INTERACTION_PROTECT`**：零 GPU——豁免双层结构：一般 dc2 行加法反事实二分类效度 0.8974/复合器 Spearman −0.8279 显著优于纯 mep −0.6552（Δρ=−0.173）；ks1 层加法规则失效[comp>0 仅 0.346 而实际 100% 幸存]+e_1>0 全 1.0+e med [5.73,9.31,0.45]=交互抬升专注幸存端点；v1.1 复合器口径勘误[deltanet→fullnet 统一]；与 G-ADD-FAIL 兼容=补偿存在且 argmax 大体不变）。
-上一轮（12-17 00:38）P4402（**`VACUUM_WINDOW_BOUND_1_2`**：零 GPU 四点复算——互毁份额 γ∈{1,2,4,8} 全 1.0=机制不变量；ks2 层 step1 逃逸率 g1 0.1923<g2 1.0=窗口下边界 γ∈(1,2) 指示层（同向端点抗性）；dc2 分层逃逸 γ=4 峰 0.1731>g8 0.1282+dc0 单调降 0.2372→0.1250=聚合 g8 回落为双构成熄灭非机制失效；分层先行纪律[聚合 γ=4 峰构成伪影精化]）。
-本轮（12-17 00:33）P4400（**`REPLICATION_ABSENT_MODEL_SPECIFIC`**：零 GPU——gemma sumM 统一逃逸口径[am∉{端点,dc}] g8 0/624、g4 0/624[非端点 4 行全落 dc=2 内容赢行]；pushM_g8 全步端点率 1.0；双模型对称锚 pushP@dc==EP 行端点率全 1.0=qwen/gemma 共通；v1.1 锚口径勘误[A2 拆 A2a 非端点==4/A2b 统一逃逸==0]；逃逸双 regime+竞争窗口=qwen 特异，机制归因开放）。
-上一轮（12-17 00:30）P4399（**`DOSE_THRESHOLD_LOWER_BOUND`**：GPU 极小 g1 四臂 ~12s——dc0 内容赢率四点单调 0.7115(g1)>0.6635(g2)>0.5865(g4)>0.3750(g8)=阈值下界<γ=1[描述性定位非真实阈值主张]；聚合逃逸 g1 0.3013<g2 0.3349<g4 0.3686 峰>g8 0.2532 谷形确认；pushM 端点率四点单调 0.6987<0.8526<0.9712<1.0 γ=1 深降=方向写入效率低剂量侧加速衰减；A1 冻结复算 11 键 dev max 4.6e-5 贴边过 5e-5）。
-上一轮（12-17 00:28）P4398（**`TEAR_VACUUM_COLLAPSE`**：零 GPU——dc2 撕裂行几何机制化：push Δ_2=−19.0 压死类 2、delta Δ_1=−12.2 压死类 1 互毁，类 0 Δs_0 中位 +0.44 旁观者相对胜出（定向预测 −5.50 被交互抬升补偿）；G-OPPOSE 1.0/G-ADD-FAIL 0.915/G-KS-STRAT {0.923,0.0,0.885} ks1 豁免/G-CTRL-SAME 0/78 四门全过；step2 ks 层衰减 {0.808,0.077,0.346}；**同义反复守卫**[端点压制净额≤−基线领先=argmax 代数重述弃用]；「撕裂」=真空塌缩非垂直分量非吸引子）。
-本轮（12-17 00:20）P4396（**`TAU_DESCRIPTIVE_TIE`**：零 GPU——τ=4 分割=描述性便利分割：5-fold CV LL 阶跃 −87.54 vs 连续 logistic −88.08 差 0.54<门 5、AIC 差 0.04、τ* 跨 5 折恒定但预测等价、Spearman 0.4189 CI[0.314,0.510]——禁「阈值机制」引用，⑦‴措辞收紧）。
-上一轮（12-17 00:14）P4395（**`ESCAPE_DOSE_NONMONO`**：GPU 极小 g2 采集 ~12s——剂量面补全：dc0 内容赢率剂量单调 0.3750(g8)<0.5865(g4)<0.6635(g2)；聚合类 0 逃逸率非单调 g4 峰 0.3686=dc 构成混杂（双 regime 漂移）；keep-ks 递增 0.41<0.47<0.48；pushM 端点 g2 失守 0.8526；γ=4=竞争窗口/γ=2=基线保持区；PREREG v1.1 dc 口径勘误连带 P4394）。
-上一轮（12-17 00:22 勘误定案）P4394（**`ESCAPE_REGIMESHIFT_THRESH` v1.2**：零 GPU——类 0 逃逸=双 regime：早步 dc2 反向撕裂（dc2 内容拉力指向类 2 与方向端点类 1 相斥，step1 逃逸行 dc2 份额 1.000）→晚步 dc0 内容赢（step4 份额 0.975、内容赢 0.750）；dc2 行内 mep 阈控 7.4×；pushM g8 dc0 行 0/208=非静态吸引子；类质心-轴 1 cos 0.852=基线读数结构非吸引子证据。**判决史：v1.0 ESCAPE_CONTENTWIN_MEPTHRESH 作废[dc=ks[wrong] 口径误用]→v1.1 MIXED_PARTIAL[门失配]→v1.2 定案[kd[wrong] 重标定]**；P4391 官方脚本口径正确未受影响）。
-本轮（12-16 23:59）P4393（**`THEORY COMPOSITION v3.57`**：律 2 升 v3.17——⑦‴+份额漂移因果化[基线边际阈控]；⑧‴+共现竞争精化[agree 共存/conflict 构成主导/第三态逃逸限定]；核心图景三层扩四问[写什么/推哪边/落谁家/独占还是分层——强吸引子均匀独占 vs 弱吸引子类分层+阈控漂移两极定案]；Oaxaca 三项分解入册）。
-上一轮（12-16 23:58）P4392（**`DIRDOM_UNIFORM_NO_STRATIFY gemma`**：零 GPU——gemma sum 臂逐 ks dirwin 极差 0.014/0（对照 qwen 类分层 0.87-0.95）=方向独占无类分层混合；agree 行 conwin=1.0；g4 内容逃逸登记=仅 pushP 侧 dc2 行 0.173 剂量依赖）。
-上一轮（12-16 23:56）P4391（**`CONTEST_PARTIAL qwen`**：零 GPU——sumP/sumM 反差通道定位：Oaxaca 分解 Δ=0.069=成分项 +0.170+非共有行 −0.114+率差项仅 +0.0096（13.9%≤25% 门）；agree 行 dirwin=1.0 全步全臂；G-CONFLICT-BINARY 败=sumM step1 36% 第三态逃逸（真实结构，二选一叙事限定）；PREREG 门 0.95 与标定 0.912 自相矛盾设计失误登记，形式判决维持）。
-上一轮（12-16 23:49）P4390（**`FLIPDRIVER_MARGIN_THRESH qwen`**：零 GPU——份额漂移因果化：ep 组内流失 22/30=73%、mep 阈 τ=4 分割 0.957 vs 0.600、流失 med 2.0 vs 保持 5.81、第三类行 0 端点、句级仅 3 翻转——**弱吸引子份额=基线读数×吸引子拉力竞争非句级随机**）。
-上一轮（12-16 23:39）P4388（**`WEAKATTR_SHARE_STRUCTURED 双模型`**：零 GPU——弱吸引子份额回归：逐 ks 端点率极差 0.87-0.95 置换 p=0；gemma「稳定混合 0.69」=(1.0+0.05+0.97)/3 精确类分层分解；qwen「漂移」=水果行跨步 0.29→0.04 非句级随机；gemma c_base ρ=−0.342 与 qwen ax2− bmargin ρ=−0.245 过门=残差级调制；**bootstrap 单侧重采事故修正**[CI 与点估计脱钩]）。
-上一轮（12-16 23:31）P4387（**`DIRECTION_DOMINATES gemma[g4 稳定]/SIGN_SPLIT qwen[探索性]`**：GPU 极小——共现竞争（「先推后叠」≡ 读出态级加法可交换，改述竞争）：sum 臂 gemma 落点归外加方向 0.9815/1.0、归内容 ≤1.4%（delta_only 0.551→共现塌 0）；qwen 0.55-0.61 vs 0.31-0.39 竞争、内容 delta 稀释方向纯度 1.0→0.80/0.62；范数记账 push/delta 4.4×/2.0×非等设计限定；锚 A1/A2 位级 dev=0 双模型）。
-上一轮（12-16 23:25）P4386（**`OFFAXIS_ALLORNONE_AX2HOLD qwen`**：GPU 极小仅 lm_head 提取——off-axis 通道定位：语义距离 ρ=−0.072/token 距离 ρ=−0.008 全败+距离四分位 donor_hit 0.826 vs 0.826 零效应量；轴2 主导行 donor_hit 0.8213≥0.60 过——**内容身份改写是开关不是旋钮**；次级 ρ(sem,|Δc2|)=+0.241 与类对身份异质（ks1_dc0 仅 0.485）登记；锚 A1[P4382 分组全等]/A2/A3 全过；PREREG v1.1 锚容差修订）。
-上一轮（12-16 23:11）P4384（**`PRED2_REFUTED 双模型[效应量修正]`**：零 GPU——MI 拆分：A 均匀剂量纯推方向 gemma MI 0.924>qwen 0.762 双高可读；B 行依赖位移方向 gemma MI/H_Y 0.035-0.150 vs qwen 0.418-0.480（7-14 倍反差）——「两种方向是不同对象」定案：gemma 方向可读性专属外加均匀方向、内容携带位移不可读；严格 ≈0 表述废止，引用必须带效应量）。
-上一轮（12-16 23:10）P4383（**`DRIFT_AMBIGUOUS qwen/STABLE_MIXED gemma`**：零 GPU——预测①：qwen 轴2 g8 majority [动,动,家,家] 变化 1 次（<2 门）份额 0.40-0.58、g4 变化 2 次达门=漂移性弱吸引子；对照轴0/轴1 份额恒 1.0 完美反差；gemma ax0+=固定混合态 0.69 恒定非漂移）。
-上一轮（12-16 23:10）P4382（**`PRED3_FAIL qwen/NOT_ESTIMABLE gemma`**：零 GPU——wrong 臂子轴分层：donor_kd 确定组 0.910 vs 非确定组 0.821 gap 0.089<0.15——**内容身份改写不依赖确定性轴通道**（轴2 上仍 0.82），P4380「轴位移=主要通道」解读再弱化为相关读数；gemma 唯一非确定端点零位移覆盖=NOT_ESTIMABLE 事实登记）。
-上一轮（12-16 23:04）P4380（**`MAPPING_WEAK 双模型+确定性子轴限定`**：GPU 每模型 ~12s——均匀剂量 γ=8 纯推臂 3 轴×2 符号端点：qwen 轴0/轴1 纯 ~1.0 但**轴2 0.46/0.57 无确定性吸引子**；gemma 5/6 纯、ax0+ 0.699——「全轴确定性」不成立；补充[exploratory]纯端点受限映射：qwen fullD 可预测 63.8%、命中 0.682、**wrong 臂命中 0.926**[错类 donor 改写主要由轴位移引导]；gemma 可预测 95.9% 但命中≈基线=方向-结果解耦；γ=4 复核臂落盘 raw 可复用）。
-上一轮（12-16 23:00）P4379（**`MAPPING_WEAK 双模型`**：零 GPU——换读内容→轴位移中介：自投影臂端点纯度不足[0.577/0.654<0.8]；补充剂量阈值化 qwen map_acc 0.585 vs 基线 0.345[+0.24]/gemma +0.04；off-axis 能量比 0.33/0.60；教训=自投影臂不能当纯轴推臂→催生 P4380）。
-上一轮（12-16 23:00）P4378（**`BIMOD_BASE qwen/BIMOD_UNRESOLVED gemma`**：零 GPU——rand 双峰残差三因子分解：F-BASE qwen 过门但非单调[Spearman 0.144 弱证据]；F-NLIN/F-PROTO 败——残差未闭合，新候选=全维基线位形/token 级读出非线性/方向×句交互；锚 coord_acc dev=6.97e-07）。
-本轮（12-16 22:50）P4376（**`WEAK_MIXED qwen/NORM_DOMINATED gemma`**：零 GPU——λ² 域「三轴协同 0.26」按 full 臂扰动范数四分位分层：gemma gaps[−0.057→0.181]=**范数伪影撤销协同**；qwen gaps[0.127→0.273] 低层残 0.13 弱方向成分——**无同剂量同范数意义下类对轴协同证据**）。
-上一轮（12-16 22:50）P4375（**`NO_GEO_PREDICTOR 双模型`**：零 GPU 探索性——rand 逐方向预测可用率与五件方向几何特征[三轴投影/pair cos/面内能量/dose_dir]全部 |ρ|<0.35[最高 0.17]——P4372 双峰残差排除第一族几何解释，来源登记=基线位形/读出非线性/原型偏差）。
-上一轮（12-16 22:50）P4374（**`CONTENT_IDENTITY qwen|SCATTER_DESTROYED gemma`**：GPU 每模型 ~11s——错类 donor 重放 qwen donor_kd=**0.869**/own_kd=**0.000**/samed 0.951 → **fullD 类改写完全由注入内容身份决定**[P4371 ORTH_GAIN trivial 解释因果对照定案]；gemma donor_kd 0.551 未达门不引用；锚=fullD am 位级 dev=0.0 双模型）。
-上一轮（12-16 22:41）P4372（**`MIXED_COORD_PARTIAL`**：零 GPU——rand 塌缩类第三族假设[联合三轴坐标+类原型]：qwen margin +0.142 CI[0.114,0.171] 过门但规则效度弱 0.669、逐方向双峰 0→0.99；gemma margin +0.094 CI[0.068,0.122] 贴门且效度强 0.915——P4370「双重无关」弱化为部分坐标可预测，机制开放）。
-上一轮（12-16 22:41）P4371（**`ORTH_GAIN+NO_SYN`**：GPU 每模型 ~11s——**P4369 跨相位两项声明勘误定案**：①「Δ=0.52 U_src 外干涉」=λ vs λ² 剂量标度混淆[P4340 flip_stats 实为 own 率+srcdm_c4 0.7355≈P4369 full_c1 0.7357 位级吻合]；②λ² 协同未获剂量匹配复验[gap 0.063/0.037<0.10]；fullD(λ 剂量全空间)own 0.99/0.46=**换读内容级 trivial 写入**[D=donor−recipient 态差，donor 含 kd 类内容；gen==kd_cls=0 排除 recipient 生成流字面 kd 词]——不作结构化写通路证据；锚 dev=0.0/0.0002/0.0025；符号定案=轴 ±=kd/ks 对称吸引子两侧）。
-上一轮（12-16 22:24）P4370（**`RANDDRIFT_STATE`**：rand 大剂量塌缩类机制——逐句 delta 对齐预测比常量基线更差[qwen 0.414<0.563/gemma 0.374<0.461]；P2=U_src 投影主轴+符号亦否定——rand 塌缩类与方向几何双重无关[后被 P4372 弱化]，机制开放）。
-上一轮（12-16 22:16）P4368（**`THEORY_COMPOSITION_v3.51`**：P4367 并入——同源定理+质心轴层级定案+律 2 补充条款[类方向控制全谱：受控注入→类改写→γ2 边界跨越→γ≥4 端点吸引子]）。
-上一轮（12-16 22:15）P4367（**`CENTROID_DOMINATED_GLOBAL_ZERO`**：v3.50 开放问题 5 闭环，零 GPU——全局 pooled_mu 精确零向量[对称材料结构性抵消，质心轴非全局对象]；类对分组质心谱=类对轴结构[qwen 动物↔家电 pair_mu cos 0.9908≈PCA1 同向量]；判决 CENTROID_DOMINATED 双模型；教训=unit() 零范数守门缺失[NaN 传播不崩溃]）。
-上一轮（12-16 22:12）P4366（**`THEORY_COMPOSITION_v3.50`**：P4363/P4364 并入——律 2 升 v3.11：摧毁 regime 附加条款[伪机会水平撤销]+主轴几何附加条款[类对连接轴]+G-SIGN 门测错维度登记）。
-本轮（12-16 22:10）P4365（**`REPORT_STANDARD_V1_DUAL_CALIBER`**：队列 25③闭环——previews/REPORT_STANDARD_v1.md：双口径原则[聚合=量/结构=机制，机制判决禁只依赖聚合]+PREREG 五元组强制+机制级 report 最低配置+9 条历史口径事故索引+判决命名纪律[门标签与实质冲突时形式判决不变+登记性解读]）。
-上一轮（12-16 22:09）P4364（**`MAIN_AXIS_FRAME_DIVERGENT_ENT_ROBUST`**：队列 25②闭环，零 GPU——跨实体 ROBUST[LOO min 0.977-0.999 全步过 0.95 门]/跨帧 DIVERGENT[qwen PCA1 0.896→0.38-0.43、gemma 0.727→0.19-0.22]/**类对身份闭合=主轴两端类与 P4363 吸引子逐模型精确一致**[qwen 轴0↔动物/家电 step0 cos 0.896、gemma 轴1↔动物/水果 0.62-0.69]；新定理级结构=主轴=类对连接轴；跨帧分化=生成态差分场重组[端点类身份不变→吸引子跨步稳定]；split-half 低值=σ1/σ2=1.20 近简并伪影；supp 补全三轴×类对矩阵）。
-上一轮（12-16 22:04）P4363（**`DESTRUCTION_REGIME_ATTRACTOR_CLOSED`**：队列 25①闭环，GPU 每模型 <11s——**摧毁 regime 定案=方向依赖确定性单类吸引子塌缩**：qwen 轴0 +γ≥4 全 4 步 100% 塌类2家电/−γ8 100% 塌类1动物；gemma 轴1 +γ8 100% 类1动物/−全档 100% 类0水果；**P4347「塌缩机会水平 1/3」=伪机会水平**[聚合 flip=1/3 来自 kd 边际均匀×固定吸引子，非均匀随机]；G-SIGN 败新解释=符号信息编码在塌缩目标类里[f门测错维度]；rand_c8 塌缩目标逐步漂移[开放]；A0/P4347 跨相位锚全 dev=0 位级；教训=聚合 own_rate 口径下「机会水平」判据必须先验 kd 边际+逐句 argmax 结构）。
-本轮（12-16 21:29）P4349（**`THEORY COMPOSITION v3.44`**：信息载体定形+三源记账+摧毁 regime 定界+律 2 v3.7 方法门槛四件套[新增符号对照]）。
-上一轮（12-16 21:28）P4348（**`USRC RANK SENSITIVITY`**：U8 匹配臂 ms8=0.323/0.326 vs top-3 0.218/0.230=rank 4-8 仅 +0.10[qwen PARTIAL_RANK/gemma RANK3_SUFFICIENT 判决异名同值，门界 0.10 过锐]；rand 干净 0.0-0.036；截断混杂闭合=主体损失在 top-3 内/读出侧）。
-上一轮（12-16 21:26）P4347（**`SYNTHETIC FIXED AXIS DOSE SWEEP`**：固定方向合成注入——双模型 RAND_FORCING_DOWNGRADE（rand@8× 击穿门）；关键结构=γ≥2 全部臂塌机会水平 1/3（摧毁 regime，±主轴/rand 同塌、G-SIGN 败）；低剂量合成零效应 vs P4346 D 导出单轴 0.477=信息在逐行带符号系数；教训=阶梯封顶 2×+report 逐步全表）。
-上一轮（12-16 21:23）P4346（**`INJECTION AXIS COMPOSION DECOMP`**：逐轴 ρ 弱[|ρ|max 0.19]=PARTIAL_AXIS_LOCUS；未设门强发现=轴间抵消干涉——单轴臂 0.477/0.273>全 3 轴臂 0.218/0.230（更小剂量更高翻转）；主轴模型特异 qwen 轴 0/gemma 轴 1；教训=dict 嵌套括号+report 键 str/int）。
-本轮（12-16 21:17）P4344（**`RESIDUAL GAP GEOMETRY LOCUS`**：零 GPU——margin 层内 ρ(flip@matched, s_i) qwen {−0.21,−0.12,−0.14,−0.05}/gemma {−0.39,−0.40,−0.20,−0.14} 零正相关、gemma pooled −0.30 显著负；cross-Gram U_late@U_src 主余弦仅中度降[qwen 0.91/0.88/0.73→0.79/0.49/0.35]；复现锚 dev≤6e-5；P4340 report 缺逐步表改用 gate 聚合锚[纪律缺口登记]；教训=嵌套推导式括号配对+report 必须含逐步全表）。
-本轮（12-16 21:13）P4343（**`THEORY COMPOSITION v3.42`**：生成态面三因子定形=①投影稀释②门槛抬升③部分几何偏移；判决史精化 几何切换→纯剂量→三因子连续过程；律 2 v3.5+方法门槛三件套）。
-上一轮（12-16 21:12）P4342（**`BASE MARGIN COVARIATE DECOMP`**：margin 四分位分层+LS——RESIDUAL_EFFICACY_LOSS 双模型一致，同边际 gap1=0.58/0.71、beta_is_late −0.20/−0.48=效能损失非边际假象；late 内 c50 随边际层 1.36→2.48=门槛效应真实但次要；修正 P4340「8× 完全恢复」为残差缺口 ~0.2；教训=valid 口径 ks 非 kd+逐步收集 valid 掩码维度）。
-上一轮（12-16 21:07）P4341（**`THEORY COMPOSITION v3.41`**：生成态面机制改写=投影稀释+门槛抬升，通道拓扑存活；律 2 v3.4+双量记账原则）。
-本轮（12-16 21:06）P4340（**`SRC DOSE MATCHED ARM GEN`**：逐行剂量匹配+阶梯 c∈{1,2,4,8}+f3_dm 同构+rand 对照——P4338 位级复现 dev 全 0.0；同剂量效能真实降 4×（qwen 0.808→0.22，与 base_med 翻倍方向一致）但 8× 剂量完全恢复步 0 水平 0.78≈0.808=U_src 通道存活、「几何切换」读法否定；剂量响应 ρ=1.0 全步 8/8；rand≤0.0145 干净；f3_gain +0.055/+0.034=F3_MIXED；律 2 生成态面修订=生成把类信息从 U_src 投影稀释+写入门槛抬升，非移出可写子空间；硬伤=base 边际协变量未分离/U_src 仅 top-3/c4 天花板；教训=报告组装前先统一 flip_ 键名）。
-本轮（12-16 20:58）P4339（**`THEORY COMPOSITION v3.40`**：律 2 四层定形=规则+机制+响应+**生成态面**（延续 token 实时改写状态帧族归属，qwen 生成态零反例）；端点 regime 前置条件（判决位/续写位/列举位分类后再判 flip）；维内符号×剂量结构分化；gemma 单步稳健×多步生成脆弱并存。开放问题：src_dm 剂量匹配臂/gemma 自然种子/生成步帧族归属分类/L0 坐标构成）。
-上一轮（12-16 20:56）P4338（**`GEN STATE RULE2 TEACHER FORCED`**：teacher-forced 贪婪生成检验律 2——qwen=RULE2_GEN_MAINTAINED（生成 吗？ 把状态在线切换进疑问帧族：src 0.808→0.026 死、f3 保持 0.677 活，律 2 生成态零反例+帧族几何=生成组织坐标）；gemma=GEN_ENDPOINT_INFO_DEATH（生成退化列举循环，flip_self 0.99→0.04 全面崩=多步生成几何脆弱）；硬伤=qwen dose_src 3.5× 降未做剂量匹配臂[下轮候选 src_dm]+gemma 生成质量差）。
-上一轮（12-16 20:35）P4337（**`UF3 U1 AXIS SIGN DOSE SWEEP`**：u1 剂量符号扫描——gemma H2 负剂量救回 0.039→0.431 超全三维 0.363=u1 反号分量即 H2 衰减主因；H4/H5 亦负优、H1/H3 正优（G-SIGN 0.065 险败=门设计教训）；qwen u1 正剂量单调 0→0.51 无符号翻转；u2 对照干净。维内角色分化精化为「维内符号×剂量结构分化」，跨模型双向互补[gemma 死轴 u1=qwen 活轴]；教训=符号类门应按帧计数）。
-上一轮（12-16 20:28）P4336（**`S6 ENDPOINT CONTAMINATION RECHECK`**：零重采全词表读出——S6 top1=说法/东西/逻辑（多候选名词续写位），类词名词化提权 10-100 倍（动物 rank 15 vs S3 181.5）但排序受「这种+名词」先验污染；qwen 崩溃=先验压弱类信息，gemma 提权弱端点不退化；S6 反例降权为混合 regime 反例，律 2 阈值面排除该帧后维持；教训=端点 regime 应先分类再设门+后台任务须全绝对路径）。
-上一轮（12-16 20:14）P4335（**`THEORY COMPOSITION v3.39`**：律 2 三层定形=规则面（v3.1 维持）+机制面（帧特异几何 L0 即分岔无中层开关，P4329）+响应面（qwen 阈值型/gemma 连续谱语义类型排序，P4331）；U_F3 维内角色分化（qwen u1u3+剂量门控/gemma u2u3+u1 反作用，P4330）；gemma 全深度弥散非加性定案（P4334）。开放问题：S6 复核/u1 机制/生成态检验/L0 坐标构成/仪器面分离）。
-上一轮（12-16 16:31-20:15）四相位：P4329（**`SENTENCE FINALITY LAYER ATTRIBUTION`：qwen CONCORDANT（L_geom=L_caus=0）/gemma DIVERGENT（门判据缺陷）——核心=帧特异写入几何从 L0（embedding）即分岔、全程保持，不存在中层换位开关**；G0 vs SRC 全层 top1 仅 14-24°、G5 全层 66-84°（qwen）；LOO 类读出两帧全程 0.84-1.0=信息在场变的只是几何；与 P4309 写入端坐标系自始独立在帧族层面复现。工程：kv_bf 流式加载→批维扫描（A=nl+1 副本单遍）+RESIDENT 运行时上调 40 倍提速；主角度公式事故（U1.T@U2 谱恒 [1,1,1]→角度恒 0）修复+45° 陷阱；gemma 批组成敏感须单副本批（group=1）；4 次链重启全部先落盘零损失）→P4331（**SUFFIX GRID：qwen RULE_QWEN_BREAK|GEMMA_GRADIENT**——qwen 10/11 帧全灭（0.013-0.070）除 S6 这种=0.1000 门界+退化帧（nv=100/self 0.55）；gemma 连续梯度 0.336-0.558 且内容后缀（这种/的时候）>标点/语气词，梯度非距离单调）→P4330（**UF3 DECAY：qwen DECAY_DOSE**（剂量匹配救回 H2 0.655→0.865，f3_dm 全帧 ≥0.70）**/gemma DECAY_AXIS**（u1 轴反作用 0.039，u2u3 对 0.539>全三维 0.363）——3 维充分是并集意义，维内角色分配模型特异）→P4334（**RES RECHECK：MODEL_PROPERTY**——gemma 残差弥散（eff_dim 175/Gini 0.165/top1% cell 5%）与 qwen 同型，且 early/mid 残差 0.50/0.60>late 0.277=全深度弥散非加性；P4325 维持）。
-本轮（12-16 15:33-16:30）六相位连环：P4322（**F3SUBSPACE_CONFIRMED/PARTIAL_STMTSHARE_DIM3**：换位确证+嵌套写入，F3 子空间超集性+3 维充分+几何分离 51-77°；base 位级锚 0.0e0）→P4323（**NORMCTRL_SURVIVES/PARTIAL**：逐行幅度匹配排伪影，超集属 3 维联合注入非主轴；qwen 全局扰动敏感新登记 rand@stmt 0.28-0.30）→P4324（**MAPPING_MIXED**：疑问标记不是触发因子[G4 反例]；簇规则缺陷登记）→P4325（**THREEFACT_FAMILY_DOMINANT**：家族捆绑 +0.349 ≫ 代际 +0.089 > 规模 −0.045；gemma res 0.353 离群=异结构；INV_EFFDIM3 极差 0.178 确证）→P4326（理论 v3.37）→P4327（**BLIND5_FAIL/PARTIAL**：⑤a/b 句号/类词中置 src 死亡证伪语态层版）→P4328（**理论 v3.38：律 2 v3.1=src 写通路存活 ⇔ 类词占据句尾 token 位置**，12 帧 0 反例 qwen；F3 簇重定义=非类词收尾帧族；盲预测记分①√②P③√④×⑤×）。勘误：P4324/P4327 report base_own_rate 分母 780 bug（nv/flip 正确，判决不受影响）。现役理论 v3.38；盲预测记分①√②P③√④×⑤×。
-P4319（**`M2 XMATERIAL`：qwen XM_FAIL / gemma XM_PASS 池化，结构化=载被子空间按帧族条件化**，GPU 8m39s+38s+零 GPU 重放）：源子空间（PCA3_SRC/CONF3_SRC 冻结零重采）×新材料（3 新帧×6 类对×26 新实体=468 对）。**陈述帧强迁移**（F1 算 0.808/0.948，F2 归入 0.657/1.000），**疑问帧（算不算…呢）塌缩跨模型复现**（pca3_src 0.013/0.117）且 full 翻转高（0.974/0.987）+base_own_rate 0.97+（读出位置伪影排除）+F3 delta 仍低维集中（top3 0.60-0.68）但**子空间换位**（src vs F3-ins 主角度 38-76° vs F1/F2 11-25°）；能量-行为分离二次确认。
-P4320（**`SCALE THIRD POINT`：Q4B/Q7B 均 ELEMFACT_DOMINANT_GEARS0_AXIS_NA**，GPU 22.2min+24.7min）：**k 槽 late eff_dim 2.91/2.95/2.97 跨三族三规模恒定=三维类条件不变量**；k 槽占比非规模单调（qwen 族内 4b 0.583>14b 0.538>7b 0.480），账本清晰度=家族×架构×配方属性；G-QE 四模型全过；ADDITIVE_FIELD 维持。
-P4321=理论 v3.36 落盘（previews/THEORY_COMPOSITION_v3.36.md：低维集中律 v2=帧族条件化载子空间+三维不变量；AX1 二次收窄、AX2 升 [C,C,C]）。工程：P45.batch_prep 潜伏 bug（mx%8==0 时 width 断言崩）本地化修复 batch_prep_safe（p4319/p4320 内置，冻结共享模块未动）+selftest 宽度陷阱。
-P4318=SAE 配置提案落盘。盲预测记分：①命中②PARTIAL③PASS④证伪。 P4301（`AXIOM_TABLE_7_COMPLETED_1FULLCLOSED_2NOSPLIT_4OPEN_GAPS`，零 GPU）：七公理存在性向量——AX1 [C,P,P]/AX2 [C,O,O]/AX3 [C,P,O]/AX4 [C,P,O]/AX5 [C,C,P]/**AX6 [C,C,C]**/AX7 [O,C,C]（交付=previews/MODE_ALGEBRA_AXIOMS_M1_v1.md）。P4302（**`GLMPROP_NOFLIP_AMP_RANDOK`**，GPU 1m49s）：**AX7 盲预测①命中三模型图景闭合**（qwen +1.071/gemma +0.920/glm +2.167 全无翻号——「传播翻号总在读出级」三模型规律；amp 谱 19.8≫1.30≫0.96 三档；垂直镜像 glm≈qwen 型，gemma 不镜像）。P4303（**`QWRITE_L1MIXED_MODENOSPEC_NA`**，GPU 53min+零 GPU replay）：**AX4 qwen 格维持 PARTIAL 且形态分化具体化**——L_write=39 与 glm 同，但集中度 MIXED 0.4716（glm 0.911）、写入场谱平坦 PR=0.000、绑定弱（k1 |bind|=0.054）、模式 KO 广谱非类特异（p=0.148，rand 臂 1% 惰性证明装置有效）——**「模式×支撑集门控合作」是 glm 形态非跨模型普适；读出/传播规律跨模型普适 vs 实现形态模型特异=新分化图景**。P4303 含 PREREG v1.1 仪器口径修正（P4285 G-CONS 门受 bf16 大数相消噪声支配：f32 重算基准恒等 3e-6 确证，主门改 L_write 层 f32 抽查）；main 分析段 KeyError 崩于 raw 落盘后（先落盘纪律生效零损失）→ replay stage 从 npz 重放判决。前轮：P4297（GPROP_NOFLIP_NOAMP_RANDOK）/P4299（实体单元修正）/P4300（LOO 0/3 模式承载=类属性）。P4304=理论 v3.32。P4305（**`ELEMFACT_DOMINANT_GEARS0_AXIS_DIVERGENCE`**）：qwen 全槽与 glm 逐字同格同分——AX2 qwen→C，账本形态跨模型复刻。P4306（**`GEMELEM_MIXED_GEARS0_AXIS_NA`**）：gemma 4b MIXED（主效应 .413/残差 .352）——AX2 定 [C,C,P]，规模梯度两点趋势。P4307（**`KDIR_0OF3_ALIGNED`**）：类词槽主效应方向与 unembedding 类词行三模型全正交——写入端/读出端坐标系分离。P4308=理论 v3.33 落盘（previews/THEORY_COMPOSITION_v3.33.md）+盲预测④冻结。P4309（**`TRANSFORM_NONLINEAR_CONFIRMED`**，零 GPU）：全层 cos 无中间层峰（9 词全 False；gemma 单调上升型）——**换算层线性分支证伪，写入端坐标系自始独立，读出竞争在 logit 域合成**。P4310（`KDIR_WRITING_DISTINCT`）：终止符混杂排除。P4311（`MODESET_PARTIAL`）：绑定组真实非独占。P4312（`BLIND3_PASS`）：盲预测③命中。P4313=理论 v3.34。P4314（`M2PRE_FAIL`）：构型特异性修正为低维承载。P4315（`OVERLAP_22deg_LOOPASS`）：主角度 2/3 同轴+LOO 泛化。P4316=理论 v3.35（低维集中律）。P4317（`AX3_NULL`）：第三轴归属开放+k 槽分离坐标系。**P4318=SAE 配置提案落盘（tests/glm5/p4318_sae_config_proposal.md：SAE 价值定位=可解释性/稀疏性非充分性；推荐 D→C 链=qwen3-1.7b 参考字典验证→14b/4b 正式字典 proposed；gemma-scope 无匹配版；盘点副产物=qwen3-4b/qwen2-7b/qwen3-1.7b 在盘，规模梯度第三点可直接排 GPU 相，磁盘余 144G）。盲预测记分：①命中②PARTIAL③PASS④证伪。**下一步=①M2 主检验 LOO 泛化框架（GPU 中量：跨材料低维子空间泛化——需另采材料态，PREREG 待写）②规模梯度第三点（GPU：qwen3-4b↔14b 族内+qwen2-7b 跨代，P4305/P4306 口径直接移植）③SAE 自训 D→C 链（待用户授权 proposed）④gemma 谱系采集（>3h 进 proposed 待授权）⑤旧账（P3998 三问等）。****唯一现役记录=`research/glm5/docs/AGI_GLM5_MEMO.md`。**
+- **目标一**　不在题面给颜色，解释参数如何支持物体、部位、状态的颜色分布，比较共享、直接记忆和例外修正。百万按可核验的不同物义计，问法、译名、部位、照片和生成样本均不扩充物义数。
+- **目标二**　同一基线分别改 A 保 B、改 B 保 A。新进程只加载合并后的权重副本和原分词器，换问法仍有效，保护同色近邻、同物其他部位和状态、其他颜色与相关非色事实。原模型只读。两项目标都通过独立复核后才评估其他目标。
+- **暂停**　多步推理、交换或换牌、语法、通用字典训练、其他属性及旧队列。现有给色实验仅作颜色研究的对照。旧文件的待跑、授权和机器占用信息不可作为当前状态。
 
+## 1. 开工和收尾
 
-## 1. 三线定位
+每轮同时核对 [AGENTS 第 0 节第 15、17、18 条](AGENTS.md#L33) 与本文件。规则和范围变化当轮同步两处，动态结论、阻塞和下一项在这里更新。证据细节按工作线记入 MEMO。GPT5 工作只追加 [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md)，取号和追加均显式指定 `--target gpt5`。只读 [GLM5 历史](research/glm5/docs/AGI_GLM5_MEMO.md#L24112)。保留[改版前完整交接](research/gpt5/docs/archive/HANDOFF_before_P4438_20261218.md)供核查旧路径、失败案例和附注，原队列已停用。
 
-- **T 线记分**：D4 ✅、D2 ✅、L2 CLOSED_WITH_REFRAME、D5 PARTIAL、T3 PARTIAL。
-- **理论现役**：`research/glm5/docs/previews/THEORY_COMPOSITION_v3.30.md`（残差场传播固有轴+PC0 三重身份；v3.29 全部维持）。
-- **定理清单现役**：`research/glm5/docs/previews/THEOREM_INVENTORY_v1_31.md`（…+T15 可计算化 P4271+盲预测闭环 P4272+矩阵级帧泛 P4274+移除签名修正 P4275+残差背景依赖/载体 P4277+载体因果确证 P4278+轴普遍性/线性载体否定 P4279+增益谱 P4281+跨模型移植/直通证伪 P4282/P4283；CLOSED 5+CR 5/OPEN 0/PARTIAL 4）。
-- **机器**：kv_bf_qwen14（Engine.logits=lm_head(norm(h))）、kv_bf_glm9；模型 `models/hf/Qwen3-14B`（eps 1e-6, batch 48）、`models/hf/glm4-9b-chat-hf`（eps 1.5625e-07, batch 72）。
-- **读出口径**：U = g[None,:]⊙W[cand_ids]（cand=PARENTS 首 token）；proj = (rmsn(h_arm)−rmsn(h_base)) @ W_eff.T，W_eff=g⊙W[cand]；max6=other 6 行 max；行为分离=配对差 med（same−rand）。
+**先查重。** 用[逐号索引](research/gpt5/docs/GLM5_PHASE_3794_4427_INDEX.md)搜编号、代号和判决，再核原文勘误、脚本与本地原件。依 [§6.2](AGENTS.md#L245) 向受信中心比对采集键和分析键。相同结论直接引用。换统计口径先复用原件，登记 `analysis_only`。仅当复核能改变判断、区分混杂或补足独立复现时才动用新预算。运行前固定模型身份、家族切分、读出、对照、阈值和功效。先查盘，单机 CUDA 单模型串行。归档须核对清单和读回，技术成功与科学审定分开。旧材料一律按已暴露处理。
 
-## 2. 纪律
+## 2. GLM5 P3794–4427 怎样复用
 
-- 五段式：memo_phase.py 取号 → PREREG 冻结 → selftest → freeze(sha256) → smoke → main → 判决 → MEMO append → HANDOFF 更新 → 工作日志。
-- 取号后第一步：从冻结 report/npz 核对门值量级（门常量口径须与 PREREG 主判据一致——配对差 med vs 中位数差）。
-- GPU 串行；≤3h 直接跑，超时进 proposed；capture 态一律 float32；供体态 fp32。
-- 脚本路径一律 `os.path.dirname(os.path.abspath(__file__))` 锚定。
-- memo_phase append 后核验 `grep -c "Phase XXXX" MEMO == 1`。
-- 门常量改动 = PREREG 修订登记（版本号+理由+判决稳健性），禁 gate-shopping。
+原文第 24112 行至区间末尾，634 个编号位中有 619 个独立二级标题号。674 个匹配标题中有 55 个同号双标题。理论、工程、计划和复算穿插，不能据此推算颜色实验数。15 个无独立标题号见索引。P3840 在 P3843 内重申，P3949 改 P3950。P4418 中止、P4419–4420 原计划暂停，P4423 的双部分任务实际见 P4426。
 
-## 3. 环境与机器
+### 已做过的通路研究与方法校准
 
-- Python：`C:/Users/Admin/.workbuddy/binaries/python/versions/3.11.9/python.exe`
-- 工作目录：`D:/AI2050/Ai2050-OpenOne`；脚本 `tests/glm5/`；产物 `tests/glm5/result/<phase>_<name>/`；临时补充脚本 `tests/glm5_temp/`。
-- 后台长任务禁 shell `&`（SIGHUP）；GPU 任务用 run_in_background。
+| 区间与复查锚点 | 关键发现 | 本阶段用法与停做条件 |
+|---|---|---|
+| P3794–3815 · C12、C13、I1、E4a | P3795、3803 中 Qwen3-4B 屏蔽错误教学片段后，80/80 回到原预测，原预测只有 73 个对。P3814 GLM 的误导翻转从 33.75% 降到 0。P3810–11 阻断多个层段有交互。P3798–99 注入对角自身偏弱。 | 仅解释**题面教学**依赖。先测无提示先验，保留随机跨度。单层效应不能直接相加，阳性对照太弱时停判。 |
+| P3816–3836 · C18–21、P2 | 链式任务、训练检查点、词面竞争和归一化。P3827 几何与答对率可分离，P3832 改增益可动分差却难改准确率。 | 仅沿用格式、词形和竞争答案校准。停止链式试验及训练史扫描。 |
+| P3837–3858 · P3 | P3838、3843 格式内可分与跨格式失配并存。P3855 GLM 在 198 对材料上做颜色子空间替换，L30 翻转 0.551，L36、L38 达 1，L38 最强对照 0.106。 | 保留晚层读出窗口做对照。人为提供反事实来源能改输出，仍未确定自然事实的位置。 |
+| P3859–3880 · P5 | P3860 前 256 个所选单元替换 0/990 翻转，P3864 扩至 2048 仍 0/1188。P3877 发现捕获误取嵌入，P3866、3868、3869、3871、3872、3874 受影响的承载判决作废。P3879 修后，材料 A 的 L32 颜色与联合子空间为 0.845、0.835，L36 均为 1。 | 单元选择法的负结果有范围。禁止只扩大相同名单，禁止复用损坏的捕获。查块前后位置、跨行方差、范数和零剂量。 |
+| P3881–3917 · 检索与比较任务交错 | P3891 重置词位可以强改注意力，翻转为零。P3895 同类替代亦有效。P3911 样本内插值作废，P3912、3917 检索位移留出预测两次 R² 约 0.92。 | 分开问物名身份、属性词类、响应传播与最后答案。不从检索几何推断权重地址。 |
+| P3900–4005 · 层级、首位置和补偿 | P3902、3943、3950–54 纠正位置、捕获及首位大激活解释。P3991 将 P3988 的参数对齐降为几何观察。 | 防止把首词、长度、格式或补偿通路当作物体知识。参数邻近还须独立干预。 |
+| P4006–4115 · 模板、范数与词法 | P4020 的类别任务中句框解释 62%–90% 差分方差。P4036 行为门失败。P4061、4070、4076 区分类别、个体与范数效应。P4092 未达材料门。 | 颜色问题另做留句式、等长、同范数和词面基线。禁止把类别结果直接算进颜色机制。 |
+| P4116–4236 · 头图谱、可读性与行为 | P4142 第二锁箱仅 1/4 族全过。P4161 核对头编号，P4197、4202、4222 提示读出、剂量及补空间会改变解释。 | 已开封材料只做诊断。独立报告状态、完整答案和保护损伤。 |
+| **P4237** · 参数地址 | 64 例、161 臂。40 层 K/V 的 80 个单层置换均未过门，四层联合也未给出单点地址。裸嵌入重置同时擦除了上下文加工。 | 停做相同的 asked/placebo 置换。限于已测材料和干预，不能排除所有单参数作用。新候选须预测具体未见损伤。 |
+| P4238–4328 · 层级与组织 | P4246 与 P4410 的层级可压缩性随模型变化。P4255 的实体链跨模型不一致。P4284、4305、4306 的四因素设计有迁移价值。P4327 换帧盲测失败或部分通过。 | 复用全因子拆分与独立留出。层级角度不能推出零存储成本。 |
+| P4329–4411、4416 · 生成和字典 | P4338、4354、4359、4400 说明给定状态、自由生成和第三候选竞争要分列。P4409、4416 重构未达门。P4411 的接口等价由 P4421–22 降级。 | 只沿用分层评分、随机对照与跨模型限制。停止扩字典和同读出自证。 |
 
-## 4. next 队列（按序）
+### 最接近两个目标的颜色实验
 
-### ① Q1 绑定参数级存储定位 ✅ P4237（判决 BINDING_DISTRIBUTED_CROSSLAYER，详见 MEMO Phase 4237）
-- 验收交付：绑定参数地址清单=**空**（K/V 键侧无单点地址）+ 重置因果账
-  （Stage0 双读出对照表 report_stage0.json）。
-- 后续可选升级（PREREG v1.2 预案）：低秩子空间重置协议（若需追击分布式子空间
-  结构）；或将键侧结论并入理论 v3.25。
+| 历史结果 | 纠错及采用结论 |
+|---|---|
+| [P4412](tests/glm5/result/p4412_color_axis/report_main.json) · GLM L39，13×8 显式给色 | 八个中心化色均值至多七维，90% 能量需五维，原低维门 ≤4 未过。典型色注入相对形状／尺寸对照约 23 倍，最大单轴余弦 0.271。P4438 保留共同变化，六色整体置换时 232/720 与观测同样或更极端。**统一谱序未获支持**，更不能据此给每个物体分配存储坐标。 |
+| [P4413](tests/glm5/result/p4413_part_state_slots/report_main.json)、4414、4421–22、4425、4427 · 6 实体×3 状态×3 部位×5 色 | 同一 270 句反复分析。主效应后剩 30.09%，含二阶后剩 8.85%。P4425 对齐未过更严格的槽标签置换门。[P4429](research/gpt5/docs/AGI_GPT5_MEMO.md#L53) 90 折留组合误差从加性 0.3380 降至全二阶 0.1865。真截断秩一 0.2284、秩二 0.2120，撤回无损说。已知实体留组合不等于留新物体。 |
+| [P4415](tests/glm5/result/p4415_slot_axis_inject/report_main.json) · 另六种水果的 36 句 | 块 21 后到 39 有 18 个后续块。特异性仅 1/3 通过，随机响应偏高。P4438 复得投影和偏差中位 3.83%，全向量交互残差除以两个单臂位移长度之和为 24.32%。两个量分母和空间各异。 |
+| [P4417](tests/glm5/result/p4417_obj_attr_edit/report_main.json)、4424 · 全局红改黑 | 54 条写红，基线首选红 47 条，均翻黑。0.001 来自近正交方向的投影比。P4438 在每句均施加一倍方向，原来唯一答对黄绿白的 153 条中，110 条转黑、4 条并列。只取跨次末态完全相同者，106/135 转黑。**仅保留为全局读出对照。** |
+| [P4426](tests/glm5/result/p4426_selective_bind_edit/report_main.json) · 同一西瓜两问 | 17 组四倍方向改瓤 12、保皮 11、共同 7，保护门失败。原偏置只改目标问。P4429 两问统一调分并留一实体校准，共同成功 13/17。已测部分选择性，尚未解决。 |
 
-### ② 理论 v3.25 ✅ P4238（详见 MEMO Phase 4238 + previews/THEORY_COMPOSITION_v3.25.md）
+后续只取与当前目标直接有关的订正。P4429 的 14 列规则能利用题面两色预测候选赢家，内部状态仍有大残差。P4431 的同色双向检验已跑，Qwen3-14B 由指定写入位置的 96/119 降至所测自动定位的 14/119。P4432–4434 的后续任务暂停。历史理论以 [v3.62 勘误](research/glm5/docs/previews/THEORY_COMPOSITION_v3.62.md) 约束 v5、v6 解读。八色固定时，已编号对象的直接列表也只需每项三比特。共享颜色方向、按对象检索和现场计算可以共存。
 
-### ③ 下一主线评估 ✅（2026-12-15 03:50，理论收敛检查完成）
+## 3. P4438 起点 · 无给色的同色对象
 
-**结论：理论未饱和，主线下轮=挂起项清账（选项 a），按「关闭 PARTIAL/OPEN 定理的边际价值」排序；选项 (b) 低秩子空间重置协议为清账后的新主线候选；(c) 收官整理过早。**
+复用 P3771 的 Qwen3-14B、CoDa 英文旧题，195 物名×2 问法。192 个符合原 Single、非独立色词和唯一人类众数筛选，141 个双问在 11 色中胜出，112 个还满足两问全词表首词落入目标词组。它们是开发候选。blueberry、whiteboard 等内含色词仍需审查。没有自由生成或部位事实认证。
 
-依据（THEOREM_INVENTORY v1.5 + 理论 v3.25 双账本核对）：
-- **swap/绑定线已收敛**（v3.25：七环+第八环，行为级+参数级双闭合；剩余升级=低秩子空间追击，可选非紧迫）。
-- **但定理账本未饱和**：INVENTORY v1.5 = CLOSED 4 / **OPEN 1（T12 gamma 谱）** / **PARTIAL 10**，每条带显式可证伪条件=结构化 backlog：
-  - T12 OPEN→统一口径复测即可判决（低成本）；
-  - T13 剩余开放（更大 null 下神经元特异消失？）→ **qwen 簇级 KO 跨模型第三点**直接关闭；
-  - T8 剩余开放（qwen/gemma 因果链移植）→ P3998 gemma 线相关（环境阻塞维持挂起）。
-- **清账顺序建议**：
-  1. **T12 gamma 谱统一口径复测**（OPEN 收口，零/小 GPU）；
-  2. **qwen 簇级 KO**（跨模型第三点，关闭 T13 开放项+写入链跨模型收口；GPU 中等）；
-  3. **账目批处理**（零 GPU 一次清）：LEDGER 死链 / MASTER_TABLE@p3968_s6 / 4119 撞号择期
-     / 挂起清单勘误（见 ④）；
-  4. 63 臂覆盖算子闭环：触发条件未满足（qwen 簇 KO 未做/第三模型未接/TENSE 垂直分量机制未解），维持挂起；
-  5. P3998：环境阻塞（SAELens venv 从未安装），维持挂起；
-  6. 清账完成后 → **(b) 低秩子空间重置协议立项**（P4237 PREREG v1.2 预案，与第八环衔接，v3.26 候选）。
+**西瓜示例。** 两问中西瓜的绿领先紫 10.43、12.84，黄瓜为 14.99、15.56。统一给紫加 13 就能让西瓜变紫且黄瓜仍绿。反向无法用同一类偏置只改黄瓜。112 个中有 110 个能配对，共 961 个同色物名对。每对枚举 10 个新色，9,610 种条件中 6,849 种在一个方向可走此捷径，2,761 种两方向都不可。共用物名，不能当成独立试验。这个计算用了已知分差，仅作为排除捷径的上界。
 
-### ⑤ 挂起项维持（2026-12-15 05:00 更新）
-- **本轮已清偿**：
-  - ~~T12 gamma 谱 OPEN~~ → P4239 收口 CLOSED_WITH_REFRAME（INVENTORY v1.6）；
-  - ~~qwen 簇级 KO~~ → P4240+P4241 完成（分布式否定跨模型第三点闭合）；
-  - ~~4119 撞号~~ → 双标题已清除（MEMO 34535 行）；~~LEDGER 死链~~ → 勘误注记；
-    ~~MASTER_TABLE 引用~~ → 确认已于 12-14 修复。
-- **维持挂起**：
-  - P3998（SAELens 6.x+gemma-3-4b；venv 从未安装=环境阻塞，待 gemma 线重启确认；
-    关闭 T8 qwen/gemma 移植开放项）；
-  - 63 臂 qwen 闭环（触发条件部分满足：qwen 簇 KO ✅——重评时确认其余两条件：
-    第三模型接入/TENSE 垂直分量机制）；
-  - qwen 全词表补采（可选降级）；F_cls qwen 列扩展（P4240 顺延）。
+**同一物体上同时核对两个结果。** 按原色和两问物名词元数分组，每组至少三个，剩 87 个物名、11 组。取既有 8 个头的输出，按组和问法分别中心化，平均余弦与另一问法匹配。表中身份须双向最近邻均正确，颜色须两问均为人类众数色组唯一胜者。
 
-### ⑥ 下轮建议（2026-12-16 09:45 更新）
-- **🆕 P4417 OBJECT_ATTR_EDIT 实体×属性定向编辑（用户授权立项 2026-12-17 17:54，PREREG v1 冻结于 tests/glm5/p4417_PREREG_v1.md；改号说明：原取号 4416 与 main agent SAE_C1_4X PREREG[17:46] 撞号让位）**：
-  Δh = 跨实体平均色差方向（黑−红，从 P4413 冻结态离线算+槽方向正交化）注入 L39 末列，dose {0.5,1,2}；
-  门：G-FLIP（留出 argmax 红→黑 ≥50%）+ G-SPEC（非色槽位移 ≤1/10 色槽）+ G-GLOBAL（18 组合位移 min/max ≥0.5）+ G-RAND（同范数随机臂 <1/5）。
-  判决 OBJEDIT_{GLOBAL_OK|NEEDS_LOCAL}_{LEAK_FREE|LEAK}_{FLIP_*}_{RAND_*}；预计 GPU ≤0.5h 零训练（3h 规则内可直接跑，但 SAE_C1_4X[4416] 独占 GPU 期间不排）。
-  材料：P4413 states_glm.npz 全场复用；selftest 需零向量注入 dev=0 + 当日重锚。
+| Qwen 已存干预 | 身份与颜色都对 | 仅身份对 | 仅颜色对 | 均未通过 |
+|---|---:|---:|---:|---:|
+| 不遮挡的重算对照 | 86 | 1 | 0 | 0 |
+| 全 40 层阻断答前位置对物名的直接读取 | 52 | 32 | 2 | 1 |
+| 同宽度随机遮挡一 | 86 | 1 | 0 | 0 |
+| 同宽度随机遮挡二 | 87 | 0 | 0 | 0 |
 
-- **🆕 P4413 PART_STATE_SLOTS 部分与状态槽析因（用户授权立项 2026-12-17 09:27，PREREG v1 冻结于 tests/glm5/p4413_PREREG_v1.md）**：
-  6 实体×3 部分（皮/瓤/核）×3 状态（新鲜/熟透/放久）×5 色词 = 270 句网格 + 90 无状态锚句 + 18 典型色锚；
-  预注册预测 P1 实体×部分>实体×颜色（部位绑定挂名词侧，G-QE 同构）、P2 状态×颜色显著（放久拉黑=属性版帧开关）；
-  门：G-PART/G-STATE/G-BIND/G-EDIT（加性重构残差 <15% → EDIT_ADDITIVE=OBJECT_ATTR_EDIT 的 Δh 全局书写；≥15% → EDIT_GEAR=须带实体×部分修正项）。
-  判决 PSLOT_{PART_*}_{STATE_*}_{BIND_*}_{EDIT_*}；预算 ≤1h GPU 零训练。
-  定位：OBJECT_ATTR_EDIT（西瓜瓤红→黑全物体特异性编辑）的前置——本相判决决定其 Δh 书写形式。
-  注意：gpt5 档案 Phase 3206/3210 果皮果肉选色为行为级旧工作，勿混淆引用其数值。
+这 32 个在不遮挡时颜色也都对。香蕉在其中，西瓜仍双问答对。B34 记录 64 列，按索引去重只有 51 个单元。阻断后其中的响应可双向辨认 54 个物名，24 个仍有问法答错。**最强混杂**是相同英文词元本身也能配对 87/87。以上只能区分物名可辨与正确取色，未定位参数存储，间接通路仍可用。
 
-- **🆕 P4412 COLOR_AXIS 颜色属性轴与连续属性维（用户授权立项 2026-12-17 08:53，PREREG v1 冻结于 tests/glm5/p4412_PREREG_v1.md）**：
-  13 实体×8 色词网格（104 句）+ 实体色坐标材料 + 形状/尺寸对照臂；门：G-DIM（颜色槽 eff_dim ≤4）+ G-ORDER（色谱排序 q999）+ G-INJECT（≥5× 对照臂）+ H4 双坐标系判别（颜色轴 vs 13 类轴 cos 分布）。
-  判决 COLOR_{AXIS_LOWDIM|FIELD_DIFFUSE}_{ORDER_*}_{INJECT_*}_{COORD_*}；诚实边界=单模型单相，8 色词离散刻度只支持"排序"不支持"连续度量"表述。
-  预计 GPU ≤0.5h 零训练（3h 规则内可直接跑）；材料复用 P4020 实体表 + P4246 类轴体系 + P4284 ANOVA 管线。
-  注意：历史 color_*（Phase 897-947/color_reuse/atlas/b39）为旧代冻结档案，方法论无 PREREG，勿混淆引用其数值。
+## 3.1 P4439 · 读得出物名，还选不准瓜瓤
 
-- **🆕 P4411 NEURON_EDIT_MINL1 参数级定向编辑（用户授权立项 2026-12-17 05:02，PREREG v1 冻结于 tests/glm5/p4411_PREREG_v1.md）**：
-  min-L1 逆问题求最小激活编辑（Δh=μ_动物−μ_水果，W_down L39，ε 三档）→ 神经元名单+幅度；
-  门：G-SPARSE（≤200/1.5%→SPARSE）+ G-FLIP（留出 ≥30%）+ G-SPEC（≥5× 随机臂）+ INTERFACE_{NEURON|AXIS|TIE}（A vs rank-3 合成轴 C 臂）。
-  H5 用户工作假设入册：机制精确到神经元、小模型粗糙致逆向受损——DENSE 判决不自动否定，跨规模判别（qwen3-14b 稀疏度对照）为后续。
-  预计 GPU ≤1h 零训练（≤3h 规则内可直接跑）；判决命名 EDIT_{SPARSE|INTERMEDIATE|DENSE}_{FLIP_*}_{SPEC_*}，DENSE+FLIP_FAIL 合法（=轴级编辑接口成立）。
+**材料。** P4438 的 112 个物名补充中英文对应词，人工暂列 13 个词面提示、11 个物义疑问和 2 个多色图案作校准。黄瓜含「黄」字，也移出主组。余下 86 个是已见开发物名。两种英语问法各换中英文物名，另加 7 个物名的 14 条部位／状态假设，共 400 题。标签来自原 CoDa 分组或人工假设，未独立确认译名或部位事实。仅测本地 Qwen3-14B CUDA BF16，未改权重。
 
-- **🆕 P4298 MODE_ALGEBRA_MINACTION 模式代数与最小性纲领（用户授权立项 08:48，PREREG v1 已冻结于 tests/glm5/p4298_PREREG_v1.md）**：
-  纲领性大任务（M1 公理化零 GPU / M2 最小性主检验=模型分解 vs SAE/PCA/随机基同精度比模式数 / M3 代数外推盲预测锁箱 / M4 干预通道接口闭合）。
-  **非插队项**：main agent 按进程自行分析排期；建议 M1（零 GPU 公理化+INVENTORY 升级）可随时插入空闲窗口，
-  M2 需 GPU 且依赖 SAE 基线配置，适合排在传播对照/跨模型复制窗口之后。
-  判决命名 MINACTION_{MODEL_WINS|PARTIAL|BASELINE_WINS}_{GEN_HIT|GEN_MISS}，BASELINE_WINS 为合法判决。
-  **⚠️ M1 输入提示**：P4300 模式稀疏性（9/11 类有模式）应纳入公理域定义（模式承载=类属性）。
-- ✅ 已完成（12-16 上午后段本轮）：P4297 gemma 传播对照（GPROP_NOFLIP_
-  NOAMP_RANDOK，**翻号读出级跨模型成立**+传播动力学分岔；锚 bit 级
-  BATCH 48→72 修复；p4297_gprop_trace/）；P4299 实体单元异质性+
-  构造性发现（VERT_ENTUNIT_EMIRROR_QSTABLE_RANDACT，**ro 列恒等=
-  因果必然+P4292 样本量修正 36 实体单元+P4295 pair 口径勘误+
-  垂直再生=方向通用机制**；p4299_vert_perpair/）；P4300 LOO 判别
-  （LOO_0of3_TRUE_FAIL，**学科/水果确证无模式=模式承载类属性**；
-  锚臂 bit 级全链复现；p4300_loo_disc/）。
-- **下一主线候选（按优先序）**：
-  1. ~~P4298 M1 模式代数公理化~~ → **✅ 已完成=P4301**（`AXIOM_TABLE_7_COMPLETED_1FULLCLOSED_2NOSPLIT_4OPEN_GAPS`；
-     交付 previews/MODE_ALGEBRA_AXIOMS_M1_v1.md；三个盲预测冻结）。
-  2. ~~glm 传播对照~~ → **✅ 已完成=P4302**（`GLMPROP_NOFLIP_AMP_RANDOK`，
-     AX7 盲预测①命中三模型图景闭合）。
-  3. ~~qwen 写入端口径复制~~ → **✅ 已完成=P4303**（`QWRITE_L1MIXED_
-     MODENOSPEC_NA`：AX4 qwen 维持 PARTIAL+形态分化图景；PREREG v1.1
-     G-CONS 口径修正；replay 机制沉淀）。
-  4. **qwen 全槽析因（GPU）**：P4284 口径移植，补 AX2 qwen 格。
-  5. **类词槽效应 vs unembedding 行 cos**（零 GPU 旧账）：P4284
-     类词主效应方向与 lm_head 类词行对齐度。
-  6. **垂直↔margin 逐实体对位另号**（GPU 重采）：g 位状态+行级
-     margins——垂直分量与读出翻号的逐实体因果链。
-  7. **模式承载类属性分析**（零 GPU）：有/无模式类域属性对比
-     （分界≠抽象度，水果反例）。
-  8. **理论 v3.32 候选**（零 GPU）：并入 P4297/P4299/P4300/P4301
-     （读出级翻号跨模型+实体单元修正+模式稀疏性+公理表）。
-  9. 哺乳动物非配对设计另号；旧账维持（P3998 等）。
-- **🆕 2026-12-16 15:50 更新（本轮）**：
-  - ~~M2 主检验 LOO 泛化框架~~ → **✅ P4319**（qwen XM_FAIL/gemma XM_PASS
-    池化；载子空间按帧族条件化=陈述系词族共享/疑问帧换位；详见 MEMO
-    Phase 4319）。
-  - ~~规模梯度第三点~~ → **✅ P4320**（Q4B/Q7B 均 DOMINANT_AXIS_NA；
-    三维不变量 eff_dim 2.91-2.97；占比非规模单调；详见 MEMO Phase 4320）。
-  - ~~理论 v3.36~~ → **✅ P4321**（previews/THEORY_COMPOSITION_v3.36.md
-    现役；AX1 二次收窄+AX2 升 [C,C,C]）。
-  - ~~F3 换位子空间定位~~ → **✅ P4322**（CONFIRMED/PARTIAL_STMTSHARE_DIM3；
-    嵌套写入结构=陈述子空间单向失效+F3 方向超集；详见 MEMO Phase 4322）。
-  - **下一主线候选（按优先序）**：
-    1. **帧族→子空间映射方向扫描**（GPU 中）：什么语言特征决定写通路
-       分离（疑问标记/句尾语气词/类词位置）——新帧网格（陈述/疑问/否定/
-       祈使 × 类词末/类词中）U 提取+交叉注入。
-    2. **幅度匹配对照臂**（GPU 小）：排除 P4322 硬伤①（U_F3@陈述帧高翻转
-       可能是帧级大位移放大）。
-    3. **账本占比三因子分离**（P4320 遗留，零 GPU 分析）。
-    4. **理论 v3.37 候选**（零 GPU）：并入 P4322 嵌套写入结构。
-    5. SAE 自训 D→C 链（>3h proposed 待授权）；gemma 谱系采集（>3h
-       proposed 待授权）；旧账维持（P3998 等）。
-  - **下一主线候选（按优先序，2026-12-16 20:15 更新）**：
-    0. ~~理论 v3.39~~ ✅ P4335 闭环（现役 v3.39）。
-    1. ~~S6 退化帧复核~~ ✅ P4336 闭环（REAL_STATE_CHANGE_CANDIDATE：混合
-       regime 端点——S6 反例降权，律 2 阈值面维持）。
-    2. ~~u1 反作用机制~~ ✅ P4337 闭环（STABLE_ANTIALIGN：u1 反号分量=H2
-       衰减主因；维内符号×剂量结构分化；qwen u1 正单调无翻转）。
-    3. ~~生成态检验~~ ✅ P4338 闭环（qwen RULE2_GEN_MAINTAINED/gemma
-       GEN_ENDPOINT_INFO_DEATH；律 2 升级为生成态定理 qwen 版）。
-    4. ~~理论 v3.40~~ ✅ P4339 闭环（现役 v3.40：律 2 四层+regime 前置）。
-    5. ~~src 剂量匹配臂~~ ✅ P4340 闭环（PARTIAL_DOSE_MIXED 双模型一致：
-       同剂量效能降 4×但 8× 剂量恢复步 0 水平=通道存活，「几何切换」
-       否定；律 2 生成态面修订待 v3.41 并入）。
-    6. ~~理论 v3.41~~ ✅ P4341 闭环（现役 v3.41）。
-    7. ~~base 边际协变量分解~~ ✅ P4342 闭环（RESIDUAL_EFFICACY_LOSS
-       双模型一致：同边际 gap1=0.58/0.71、beta_is_late −0.20/−0.48=
-       部分几何偏移真实存在非边际假象；c50 随边际层升 1.36→2.48=
-       门槛效应真实但次要；层 3 step0 稀疏登记）。
-    8. ~~理论 v3.42~~ ✅ P4343 闭环（现役 v3.42：生成态面三因子=
-       稀释+门槛+部分几何偏移，律 2 v3.5）。
-    9. ~~残差 gap 几何定位~~ ✅ P4344 闭环（GEOMETRY_LOCUS_ABSENT 双模型
-       一致：margin 层内 ρ(flip@matched, s_i) 零正相关[gemma pooled
-       −0.30]，cross-Gram 主余弦仅中度降——效能损失不可定位于行级
-       方向占比；第三因子改写为「读出侧效能损失（机制未定位）」，
-       三候选=读出非线性/U_src 轴间构成/高阶交互）。
-    10. ~~理论 v3.43~~ ✅ P4345 闭环（现役 v3.43：第三因子改写+定位
-        义务；现役律 2 v3.6）。
-    11. ~~注入轴间构成分解~~ ✅ P4346 闭环（PARTIAL_AXIS_LOCUS；未设门
-        强发现=轴间抵消干涉：单轴臂 0.477/0.273>全 3 轴臂 0.218/0.230；
-        主轴模型特异 qwen 轴 0/gemma 轴 1）。
-    12. ~~纯合成注入剂量扫描~~ ✅ P4347 闭环（双模型 RAND_FORCING_
-        DOWNGRADE；摧毁 regime 定界=γ≥2 全臂塌机会水平 1/3、G-SIGN
-        败；信息在逐行带符号系数不在轴方向）。
-    13. ~~U_src rank 敏感性~~ ✅ P4348 闭环（rank 4-8 仅 +0.10，top-3
-        未截断主要信号；rand 干净）。
-    14. ~~符号-kd 行级互信息~~ ✅ P4350+P4351 闭环（编码层/行为层
-        双层分离；SIGN_LOST 经第二基复核降级为基假象）。
-    15. ~~理论 v3.45~~ ✅ P4352 落盘（现役 v3.45，律 2 v3.8）。
-    16. ~~幅度-kd MI~~ ✅ P4353 闭环（qwen 双通道/gemma 仅符号）。
-    17. ~~编码-行为分离读出侧定位~~ ✅ P4354 闭环（断点=logits→
-        argmax 转化段，qwen 0.362 vs gemma 0.127；s3a 门缺陷登记）。
-    18. ~~理论 v3.46~~ ✅ P4355 落盘（现役 v3.46，律 2 v3.9）。
-    19. ~~幅度/剂量偏相关分解~~ ✅ P4356 闭环（双模型 INDEPENDENT；
-        P4353 gemma NOT_CARRIER 勘误=逐步口径假阴性）。
-    20. ~~gemma 列举循环机理~~ ✅ P4357 闭环（类词 step1 特异跳升+
-        首字拆分；频率先验否定；门基线缺陷登记）。
-    21. ~~理论 v3.47~~ ✅ P4358 落盘（现役 v3.47，律 2 v3.9，方法
-        门槛七件套）。
-    22. ~~gemma 类词 step1 提升来源分解~~ ✅ P4359 闭环
-        （SELF_EXCITATION_LOOP：+1.64/−0.81 双向反馈）。
-        ~~理论 v3.48~~ ✅ P4360 落盘（现役 v3.48，律 2 v3.10
-        五环节闭环）。
-    23. ~~自激回路因果化~~ ✅ P4361 闭环（CAUSAL_SELF_EXCITATION：
-        A−B=+3.45 p=2.4e-27；律 2 第五环节升级为因果证据；
-        理论 v3.49 累积并入待做）。
-    24. ~~理论 v3.49~~ ✅ P4362 落盘（现役 v3.49，律 2 v3.10 因果级）。
-    25. ~~摧毁 regime 类分布直接验证~~ ✅ P4363 闭环（DESTRUCTURE_
-        REGIME_ATTRACTOR_CLOSED：吸引子定案，伪机会水平修正）；
-        ~~主轴跨实体/跨帧稳定性~~ ✅ P4364 闭环（FRAME_DIVERGENT_
-        ENT_ROBUST：主轴=类对连接轴定理级结构）；~~双口径统一报告
-        规范~~ ✅ P4365 闭环（previews/REPORT_STANDARD_v1.md）。
-    26. ~~理论 v3.50~~ ✅ P4366 闭环；~~质心轴 vs 类对轴关系~~
-        ✅ P4367 闭环（CENTROID_DOMINATED_GLOBAL_ZERO：全局质心
-        精确零+同源定理 cos 0.99）；~~理论 v3.51~~ ✅ P4368 闭环
-        （律 2 v3.11+类方向控制全谱）。
-    27. SAE 自训 D→C 链（qwen3-1.7b 参考字典，>3h proposed 待授权）；
-        gemma 谱系采集（>3h proposed 待授权）；旧账维持——巡检
-        2026-12-16 22:25 完成：P6p/复合律已清偿（P4166 等），P3998
-        三问=SAE 线挂起与上两项合并待授权；
-        ~~rand_c8 塌缩目标漂移机制~~ ✅ P4370+P4372 闭环（部分坐标
-        可预测 MIXED_COORD_PARTIAL，双峰残差开放）；
-        ~~gemma 双轴 vs P4346 轴间干涉~~ ✅ P4369+P4371 闭环
-        （剂量标度勘误定案，协同未定案）；
-        ~~P4369 遗留=gemma U_src 内响应弱分歧分解~~ ✅ P4371 闭环
-        （neg 臂=对称吸引子，非符号翻转）；
-        ~~P4370 遗留=rand 塌缩类决定因素~~ ✅ P4372 闭环
-        （MIXED_COORD_PARTIAL）；
-        非对称材料全局质心检验（需新采集，登记）；
-        ~~P4371 遗留=token 身份控制 orth 对照~~ ✅ P4374 闭环
-        （CONTENT_IDENTITY qwen 定案：fullD=内容身份载体）；
-        ~~P4372 遗留=qwen rand 双峰方向几何分解~~ ✅ P4375 闭环
-        （NO_GEO_PREDICTOR，残差三候选登记）；
-        ~~λ² 剂量域协同复制~~ ✅ P4376 闭环（范数分层：gemma 伪影
-        撤销/qwen 弱方向残 0.13）；
-        ~~P4375 遗留=rand 双峰残差机制分解~~ ✅ P4378 闭环
-        （三因子未闭合：qwen BIMOD_BASE 弱证据/gemma UNRESOLVED；
-         新候选=全维基线位形/token 级读出非线性/方向×句交互）；
-        ~~换读内容→轴坐标位移映射~~ ✅ P4379+P4380 闭环
-        （MAPPING_WEAK+确定性子轴限定：qwen 轴位移主要可读通道
-        [wrong 臂 0.926]/gemma 方向-结果解耦；qwen 轴2 无确定性
-        吸引子反例；γ=4 复核臂 raw 已落盘可复用）；
-        冻结纪律缺口：P4340 report 未存逐步表（仅 gate 聚合+log），
-        后续 report 必须含逐步全表（已入 REPORT_STANDARD_v1 §2）。
-  - **下一主线候选（按优先序，2026-12-17 00:22 更新）**：
-    0. ~~队列①②③收口三连~~ ✅ P4394(v1.2)/P4395/P4396 闭环（逃逸双
-       regime/剂量面补全/τ 描述性分割）；~~理论 v3.58~~ ✅ P4397 落盘
-       （现役 v3.58，律 2 v3.18：⑦‴收紧/⑧‴++双 regime+剂量面/dc=kd[wrong]）。
-    1. ~~**dc2 撕裂行几何**~~ ✅ P4398 闭环（TEAR_VACUUM_COLLAPSE：真空塌缩
-       定案——push/delta 互毁端点+类 0 旁观者相对胜出，非垂直分量非吸引子；
-       ks1 基线余量豁免+sumP 同向对照 0/78）。
-    2. ~~**γ=1 补点**~~ ✅ P4399 闭环（DOSE_THRESHOLD_LOWER_BOUND：内容赢
-       四点单调 0.7115>0.6635>0.5865>0.375=阈值下界<γ=1；esc γ=4 峰谷形
-       确认；pushM γ=1 深降 0.70）。
-    3. ~~**gemma 双 regime 复制检验**~~ ✅ P4400 闭环
-       （REPLICATION_ABSENT_MODEL_SPECIFIC：统一逃逸口径 0/624 零逃逸，
-       双 regime+竞争窗口=qwen 特异；对称锚 pushP@dc==EP 全 1.0 跨模型共通）。
-    4. ~~**理论 v3.59 落盘**~~ ✅ P4401 闭环（现役
-       previews/THEORY_COMPOSITION_v3.59.md，律 2 维持 v3.18：⑧‴++ 真空
-       塌缩机制化+剂量四点面+跨模型边界；方法增量三条）。
-    5. ~~rand 双峰残差三候选~~ ✅ **总闭合**（P4404+P4405：
-       F-NLIN 解耦[NLIN_MODESPEC_NOT_BIMOD_DRIVER]+F-INTERACT 实质
-       [INTERACT_SUBSTANTIAL：交互置换 p<0.005+AIC full 优，方向主效应
-       主导 69×/598×]+F-BASE 弱[P4378]→**双峰机制=方向级落类分裂+
-       实质句×方向交互调制**）。
-    6. ~~rand 后继：方向级落类分裂决定因子~~ ✅ P4406 闭环
-       （SPLIT_INTERACTION_STRUCTURED_NO_GEO：句箱 KL 预测 split
-       ρ 0.639/0.749+置换校准+几何全败——rand 残差链 P4370-P4406
-       **总闭合**；方向随机身份×句交互结构化=分层混合第四例）。
-    7. ~~理论 v3.60 落盘~~ ✅ P4407 闭环（previews/THEORY_COMPOSITION_v3.60.md：
-       P4402-P4406 五案并入+分层混合家族四例+方法增量四条）。
-    8. ~~SAE 自训 D→C 链·D 段~~ ✅ P4408 闭环（**SAE_D_PIPELINE_VALID**：
-       自写 TopK SAE 8192×2048/k=32 于 qwen3-1.7b L26 residual，
-       recon_var 0.8810≥0.85+dead 5.69%<10%+L0 恒 32.0，8000 步
-       16.39M 观测 42m48s 一次通过；窄域语料诚实边界=管线验证；
-       readout=维度索引占位待 C 段解码）。
-    9. **C 段提案（下一候选）**：qwen3-14b/4b 正式字典——需 50-200M
-       通用语料采集（在盘窄域不足）+装置复用（P4408 脚本为模板）+
-       特征→token 解码补全（>3h proposed 待授权）；gemma 谱系采集
-       （>3h proposed 待授权）；旧账维持（P3998 等）。
-       ——队列可执行项已全部闭环，待新授权或新方向。
-    7. ~~候选新方向：真空塌缩剂量边界 γ* / ks1 豁免定量规则~~ ✅
-       P4402+P4403 闭环（VACUUM_WINDOW_BOUND_1_2：互毁 γ 无关+下边界
-       γ∈(1,2) 指示层 ks2+上边构成熄灭；EXEMPTION_INTERACTION_PROTECT：
-       加法规则一般层 0.897+ks1 层交互专属保护双层结构）。
-        **⚠️⚠️ P4369 跨相位声明已二次勘误（P4371，以 P4371 为准）**：
-        ①「Δ=0.52 U_src 外干涉」撤销=λ vs λ² 剂量标度混淆
-        [P4340 flip_stats 实为 own 率；srcdm_c4 0.7355≈full_c1
-        0.7357]；②λ² 三轴「协同」未获剂量匹配复验[NO_SYN
-        0.063/0.037]；③fullD 0.99=换读内容级 trivial 写入[donor
-        delta 含 kd 类内容身份]，引用「干涉/协同/fullD 重放」一律
-        以 P4371 口径为准；理论现役 v3.52（律 2 v3.12）。
-- **⚠️ 方法教训（本轮新增）**：
-  ①**先落盘纪律**：verdict/raw 分析在任何报告组装前落盘（P4294
-  报告段 float/dict 崩溃发生在全部分析后→GPU 33min 数据全丢重跑）。
-  ②**shell `&` 后台启动被 SIGHUP 杀**（launcher 退出连带后台 job；
-  用 run_in_background 规范通道）。
-  ③**配对协议 token 长度预检**：多 token 类词系统性缺席等长配对
-  材料（哺乳动物 24 对全排除）——词表设计阶段预检。
-  ④**类轴置换不变量陷阱**：类词侧统计对实体维置换精确不变，null
-  必须作用于轴-标签配对（P4284/P4293 两次教训）。
-  ⑤对照臂基线采集必须与干预臂同构（P4292 v1）+点估计距门 <0.02
-  必补 CI（P4291）——v3.31 §4 已制度化。
-  ⑥**主角度函数必须用 cross-Gram U1@U2.T**（P4329 事故：U1.T@U2 的
-  2560×2560 谱恒 [1,1,1,0…]→角度恒 [0,0,0]，几何全伪；selftest 需带
-  非平凡混合角陷阱 [0°,45°]）。
-  ⑦**kv_bf 引擎流式加载（RESIDENT=6GB）**：逐层 patch+续算每步重载
-  非驻留层（~0.7s/步）不可行；批量臂用批维扫描（副本维并入 batch，
-  每层每 chunk 只加载一次）+RESIDENT 运行时上调（仅速度不改数值）。
-  ⑧**gemma 批组成敏感**（全副本批 rel dev 2.24%-20%，group=1 偏差 0）
-  ——跨批比较前先跑批组成探针；双重型进程禁并发（页面文件溢出
-  os error 1455）。
+**两个版本分开。** 第一版按 11 色组计，中文名两项净差为 12、17，低于预设至少 20 个。原样模型全词表首词双问命中中文名仅 2/86、英文名 3/86，且 3 层值向量对照剂量不合格。保留失败。第二版用 26 个校准物名评估 6 个句框，其中 3 个达到最低门，按预定排序取 2 个，改用全词表唯一首词落在目标英语颜色词组内，两问都对才计入。校正等幅对照，未增加独立物名。结果对句框敏感，不能合并或宣称独立复现。
 
-## 5. 速查表（近期轮次索引；详情回 MEMO）
+| 第二版，分母均为 86 个 | 中文物名 | 英文物名 |
+|---|---:|---:|
+| 原始前向 / 原样重算 | 76 / 76 | 79 / 79 |
+| 40 层均切断答前位置直接读物名 | 20 | 31 |
+| 只为候选 8 头保留上述直连 | 75 | 76 |
+| 只为同层错开 17 号的 8 头保留直连 | 14 | 34 |
+| 仅切断候选 8 头的直连 / 仅切断对照 | 71 / 77 | 75 / 79 |
 
-- **P4273** 写入算子分解（GLM 写入线 L1+L2+L2.5，GPU 3.3min=
-  **`WRITE_DECOMP_MLP_CONCENTRATED_ALIGN_HIT_KOSUB_OBS_ONLY`**）：
-  184 对（token 排除 24）；A2 守恒 9.6e-5；**L39 MLP share=0.911
-  强集中**（attn 头合计 ~9%）；30 个 OV 对齐命中全对蔬菜轴
-  （|cos|≤0.154 vs q999 0.051，3×）但 KO 削减 0.04%/对照 −0.06%
-  → 对齐纯观察级；**轴写入不经 attention OV，主体=L39 MLP**；
-  A1 晚层累积 L35→L39 增 3.2×。PREREG v1→v1.1 门量纲修订
-  （signed 口径），v1 伪 red=0.999 留档。INVENTORY v1_33。
-  产物 tests/glm5/result/p4273_write_op_decomp/。
-- **P4284** 全槽析因账本（GLM 832 句四槽全网格×40 层末列 fp32，
-  采集 185s+分析 42min=**`ELEMFACT_DOMINANT_GEARS0_AXIS_DIVERGENCE`**）：
-  主效应 68.8%（类词槽 k 独占 49.1%，eff_dim 2.91 低维；q 仅 1.3%）；
-  交互 20.8%（ek 最大 8.77%，置换显著 E/q999 3-63× 但占比全 <10%
-  → ADDITIVE_FIELD）；G-QE 命中（qe 1.52%>qk 0.98%）；残差 10.4%；
-  **AXIS_DIVERGENCE：类词槽主效应 vs μ_f cos 0.077=表层效应与抽象
-  类轴解耦**（映射：水果→cls/动物→dom/家电→dom 人工物，鲁棒）。
-  方法登记：轴置换=交互能量精确不变量+残差块重排退化 → 全格残差
-  向量重排 null（偏紧风险登记）；能量口径广播因子 bug（f64 守恒
-  捕获）。INVENTORY v1_32。产物 tests/glm5/result/p4284_element_factorial/。
-- **P4282/P4283** 跨模型移植 qwen3-14B（Stage A 零 GPU 库+1 前向
-  census 165s=**`PORT_STAGEA_COMPLETE`**；Stage B 5 前向 704s=
-  **`QPORT_FAIL`**）：库 Vsh12+Vpr36 同构提取（states_qwen14 L36）；
-  qwen RMSNorm=x/rms·w（无 1+）；G_XCHECK 0.056；census 极值对
-  Vsh2×乐器 rem +1.14/inj −1.10（bank≫rand 31×，近反对称）；首锚
-  a0=4.9000184535980225。**GPU 盲预测 6/6 符号反转**（rem 乐器
-  −1.88，ratio −1.65）=直通假设跨模型证伪；rand 28× 惰性；
-  G_ANCHOR bit 复现。INVENTORY v1_31。
+中文名切断后 58 个由对转错、2 个反向。58 个中有 52 个仍两问都答颜色词。另按同一批 58 个逐项核对，候选组恢复 52 个、对照 0 个。两种统计的 52 不能直接视为同一集合。英文名恢复 44/50，对照 3/50。保留所有间接路径和其余模型计算，候选为 B28 H6/8、B29 H14/10、B30 H5、B32 H9/7/11（从 0 编号）。选择性保留有效，单独删去损失小，未证唯一性。固定注意分母仅删物名 V 的第二版对照无明显差异。B34 的 51 单元有探索性作用。旧失色预测按颜色和词元数分层后，英文有信号、中文未稳定迁移。
 
-- **P4281** 末层 PC0 增益谱（gemma 28s；判决
-  **`ENTRY_AXIS_LINEAR_GAIN`** 四门全过）：锚第 7 次+pc0rm@1.0
-  与 P4278 逐位复现（repro_max=0）；gain(dose1,服装)=5.35∈窗；
-  rand 特异 32×；|dm| 单调。**谱细化**：增益非 dose-常数
-  （服装 −0.91/−5.99/+5.35，GPU 超线性 25×）+族不对称
-  （家电 0.58 衰减 vs 服装 5.35 放大）=「5× 放大」为 dose-1
-  阈值型现象；三重身份机制层补全（几何/入口因果/终态线性=
-  三层属性）。INVENTORY v1_30。
+**读出和编辑分开。** 第一版同色内跨物名语言且跨问法，八头四向都认对 77/83，物名处中层状态 80/83。第二版用每物一个英文例子学习八头线性读出。目标其余三问的最低响应高于其他所有整体问最高响应的有 85/86，加部位保护后为 80/86，固定阈值 0.5 通过 65/86。有对应部位的 5 个整体对象，对自身部位全部失守。加入部位例子训练后，14 条部位目标仅 3 条通过固定阈值。西瓜皮绿、瓤红各 4/4，籽黑 2/4。瓜瓤读出最低 0.004，同物其他问最高 0.282。单一阈值分不开。没有做过参数写入、重载或完整生成。
 
-- **P4280** 理论 v3.30 落盘（纯文档）：残差场传播固有轴+PC0
-  三重身份（普遍几何主轴/库平面组合轴/L33 入口因果敏感轴=确证；
-  读出级线性载体=否定）；P4277 85% 削减重归因=背景项主导；
-  P4278 机制表述修订=入口扰动×末层非线性传播；方法学五条。
-  现役=THEORY_COMPOSITION_v3.30.md。
+**可复用压力条件。** 73 个物名在原始及重算的四问上首词和色组全对，70 个能组成 405 个同色对。10 种新色共 4,050 个条件。筛选 `joint=true` 可取 327 对、1,024 个条件，在旧两问和新四问上各自都不能靠统一给新色加分单向通过。例子是西瓜和菠菜同为绿、目标蓝。`joint_fixed=true` 另要求两方都通过上述固定阈值，剩 55 个物名、232 对、733 个条件。两组都留，禁止只挑后者证明精确编辑。物名反复出现，不能当作独立样本。
 
-- **P4279** 跨臂残差主轴普查（零 GPU 8s；判决
-  **`AXIS_READOUT_INCONSISTENT`**[PREREG v1.1 量纲修订后；v1 门
-  事实错误留档无判决]）：6 分析臂残差 top-PC 两两 |cos|≥0.8849
-  （null 0.0137=65×）=传播固有轴普遍共享；锚 Vsh2/Vpr0 组合平面；
-  dose0.25 留出 0.935-0.950（H1 过）；inj 六臂全正 0.86-0.98
-  （H2 体制细化=分化在均向量非主轴）。**G_READ 否定线性载体**
-  （残差分量移除剩余比 0.37-1.54）；P4277 85% 削减重归因=背景
-  PC0 分量主导；P4278 因果机制重定位=入口扰动×末层非线性传播。
-  产物：report_main/raw/pcs_all.npz+PREREG×2。INVENTORY v1_29。
+## 3.2 P4440 · 西瓜换个问法，原来的读出还管用吗
 
-- **P4278** PC0 载体 GPU 因果确证（gemma 26s；判决
-  **`PC0_CARRIER_CAUSAL_CONFIRMED`** 三门全过）：双点干预前向
-  forward_dual（L31 移除 Vpr1 + L33 入口移除 v）5 臂；锚 a0 dev=0
-  第 6 次+remVpr1 逐位复现；Δ_服装=−7.25∈窗（预测 −5.74）；
-  rand 对照 +0.21/家电 20× 特异。传播放大登记（L33 入口≠终态）。
-  新机器=forward_dual；trap-A 捕获外积广播 bug。
-  INVENTORY v1_28。
+**已归档旧场复算。** 在 P4439 每版的第一个英文例子上为 100 个问项拟合相同的线性读出，用另一版四问作测试，再反向重做。要求每个方向目标最小值均超过其他所有问项的最大值。八头整体通过 68/86，部位单向各 5/14 和 2/14，交集 0/14。固定阈值 0.5 时整体、部位均为零。仅对同名的其他问题，13 个有同名对照的部位能分开 3 个。西瓜瓤第一方向最弱 0.451，同物其他问最高 0.781。**失败限定在这套读出与样本，不能推断模型没有部位信息。** 与 P4439 同版训练和测试的数字不可混用。
 
-- **P4277** 残差背景依赖读出（零 GPU 6s；判决
-  **`RESIDUAL_SINGLEDIRECTION_CARRIER`**[PREREG v1.1 修正后；
-  v1 门逻辑 bug 无效判决留档]）：分解精确闭合（dose1 9 格+留出
-  18 格 ≤0.031）——P4272 残余全部=残差态在签名背景上的读出；
-  背景依赖为一级效应（交互 +3.05）；**PC0 单轴载体 85% 削减**
-  （rand10 对照 3.82）；PC0≈Vsh2/Vpr0 组合轴，跨臂主轴共享
-  （cos −0.914/0.958）=传播固有响应轴；cos_r/−i 剂量体制分化。
-  trap-F 门行为 selftest 新增。产物：report_main(+v1_invalid).json。
-  INVENTORY v1_27。
+**新采行为预览，未归档。** 本地 Qwen3-14B，248 问含 160 个外表／内部问题、80 个整体对照、8 个无物名对照。观察全词表唯一最高分首词，未测完整回答。用两种句框配两种部位说法，每套都交换物名与部位的顺序。第一套下，4 个校准名中的西瓜、猕猴桃及 7 个新增异色样例中的龙眼、山竹、Granny Smith 苹果、McIntosh 苹果两种排列都答对两处。后两者同属。另 6 个品种或色调不稳的例子、3 个内外同色的对照不进入干预。20 个物名中没有一个在两套题里都稳定通过。
 
-- **P4276** 理论 v3.29 落盘（纯文档）：方向语义矩阵级定形——
-  可计算化+盲测闭环+矩阵级帧泛+移除签名非线性修正四件套并入；
-  方法学五条；next 更新（Vpr1 残余/跨模型移植/载体参数级）。
-  现役=THEORY_COMPOSITION_v3.29.md。
+| 西瓜的全词表首词 | 先物名后部位 | 先部位后物名 |
+|---|---|---|
+| 第一套 skin / flesh | 绿 / 红 | 绿 / 红 |
+| 第二套 outer surface / edible interior | 首词不在色组 / 红 | 红 / 红 |
 
-- **P4275** 侧向损伤机制（gemma 71s；判决
-  **`COLLATERAL_EVEN_COMPONENT_ONLY`**+事后归属修正）：19 臂
-  {rem,inj}×{Vpr3,Vsh4,Vpr1}×dose{0.25,0.5,1} 终态全采集。
-  G_ANCHOR✅（a0 dev=0 第 5 次+**A0 终态逐位复现 state_dev=0**）；
-  G_EVEN✅（Vpr3 非目标格偶成分 α² 律 e2=−4.18/−3.99 R²>0.93）；
-  G_RES❌（残差态不承载）。**事后归属（post-hoc 声明）**：
-  M_sig_rem≠−S（lse 非线性），修正后 dev_corr 8/9 格 ≤2.3
-  （Vpr1×服装 +4.98 残余开放）；偶成分主体=读出 lse 曲率
-  （E_prop≈0.1-0.7）；Ŝ≠census S= dose-1 值已 lse 饱和。
-  **方法定案=移除预测用 pred(u,−1) 非线性机器，禁 −S**。
-  产物：report_main/raw/decomp/supp.json+states_final.npz。
-  INVENTORY v1_26。
+同一轮换了开头、部位短语和答前词，无法单独归因。第二套失败不能直接称作忘记颜色。典型色参照只适用于指定例子，西瓜另有其他瓤色。第一套上两个顺序都对仅用来选开发条件。[材料出处和限定](tests/gpt5/p4440_design.py)随题保存。首词能力、完整生成、部位可分、持久修改须分别验收。
 
-- **P4274** 方向×族语义图谱全库双帧普查（零 GPU 7s；判决
-  **`SIGNATURE_MATRIX_FRAME_GENERAL`** 三门全过）：54 方向（Vsh12+
-  Vpr36+rand6）×3 族×cloze/disc 双帧。G_A census bit 复现
-  max_dev=0；G_X 跨帧逐族 Spearman ρ=家电 0.936/乐器 0.726/
-  服装 0.965（置换 null 2000 次 p≈0）；G_R disc 帧极值全为库方向
-  （Vpr3×家电 −10.71/Vsh4×乐器 −8.91/Vsh4×服装 −5.49）。
-  **盲预测对 Vpr3×家电 disc 帧同为 rank 1；top-3 逐族两帧镜像；
-  rand |S|≤0.95 vs bank ≥4.4**=方向族掩蔽谱是方向稳定属性
-  （帧泛+读出语境泛），主掩蔽对仅 3 个=掩蔽载体稀疏结构；Vpr
-  尾部 k≥22 |S|<0.8=掩蔽信息集中于私有主方向头部。教训=P84 句键
-  第二字段才是实体；trap-D 断言须用全新生成器。产物：
-  PREREG_v1+FREEZE、report_main/raw.json。INVENTORY v1_25。
+## 3.3 P4441 · 写权重之前先检查单层能否区分
 
-- **P4272** 盲预测 GPU 检验（gemma 38s；判决
-  **`BLIND_SIGNATURE_CLOSED`**[PREREG v1.1 门常量勘误后；v1 原判
-  BLIND_PRIMARY_ONLY 同步留档]）：P4271 冻结盲预测决定性命中——
-  rem Vpr3 家电 **+10.74** vs pred +11.20（ratio 0.959）；预注册
-  4 移除格+4 注入格符号 8/8 全对全显著（Vsh4 乐器 +3.61/0.518、
-  Vpr1 家电 +5.53/0.657、Vpr1 乐器 +0.08/0.013；注入侧量级衰减
-  更大 0.061-0.797）。**新观察=去掩蔽侧向损伤**：移除非目标族
-  偏离 6 格全负（rem_Vpr3 乐器/服装 −7.34/−5.10 等，均值 −5.6），
-  rem+inj 非反对称（和最大 −7.8）=投影置零经 L31→L33 非线性传播
-  产生注入不镜像的侧向掩蔽。**门勘误**：v1「census rand 全部
-  <0.36」事实错误（rand4×乐器=−0.907），G_RAND 0.5→1.0 修订登记
-  （P4269 门算术先例），从同一 raw 重算无 GPU 重跑。锚 a0 bit
-  dev=0 第 4 次存活。教训=门常量从冻结表逐格取值+来源断言。
-  产物：PREREG_v1/v1_1+FREEZE×2、report_main/raw/supp.json。
-  INVENTORY v1_24。
+**理论判据，P4448 本地复算结果见第 10 节。** 假设要改变西瓜瓤，同时保护西瓜皮、猕猴桃果肉和猕猴桃皮。在同一问法、同一位置、同一矩阵上，若输入精确等于物名贡献加部位贡献，则西瓜瓤输入等于另外三处输入的前两者之和减去第三者。线性权重变化也满足这一等式。目标局部写入量为 1 时，三个保护项中至少有一个变化量达到 1/3。若保护项上限均为 0.1，目标最多为 0.3。近似相加时还要加上权重预算乘交互残差。这里的量指该矩阵在固定输入上的输出变化，不能换算成答案变化率。
 
-- **P4271** 掩蔽签名读出几何预测（零 GPU 主相+15s 采集修复；判决
-  **`MASKING_SIGNATURE_READOUT_PREDICTIVE`** 四门全过）：签名=
-  RMSNorm 精确复刻+7 父类 embed_tokens 行 float64 读出；注入
-  pred 家电 −7.56 vs obs −8.99（0.841）；移除三族符号全对
-  （+7.39/−3.33/−4.79 vs +9.97/−5.52/−6.43）；rand 42×惰性；
-  普查极值=Vpr3×家电 −11.20（盲预测冻结）。事故登记：captures
-  h33=L33 入口态非终态（修复采集 a0 dev=0）；pred(−v31,1)=恒等
-  重注入 trap；np.delete 向量索引删所有列；bf16 shard 用 torch
-  框架读。噪声底：跨行 margin std 0.017、离线读出 gap std 0.0125。
-  产物：report_main/raw.json、blind_predictions.json、
-  captures_final.npz。INVENTORY v1_23。
+**百万规模的必要条件。** 若同一线性位置必须能从同一基线分别选中百万个目标，每次其他任一对象的局部变化至多为该次目标的 1%，代表输入矩阵的秩至少为 9,901。严格零变化时至少为一百万。这个界不适用于仅要求最终答色保持、不同层分担或非线性选通的情形。它不估计 LLM 已有知识容量。引用公式请用 [P4442](research/gpt5/docs/AGI_GPT5_MEMO.md#L1341)，P4441 的分子被阶段号占位符替换，数值表与程序不受影响。
 
-- **P4270** 理论 v3.28（纯文档）：中心新增=方向语义二分（掩蔽 vs
-  载体；vsh1 对家电=掩蔽方向；掩蔽=自然读出效应；增益 mild；
-  回注不可恢复=结构性）；T9 三次精化/T15 定案并入；方法学五条
-  （配对背景比较/门算术单位纪律/恒等操作检查/预注册自查制度/
-  跨相复现锚）。现役=THEORY_COMPOSITION_v3.28.md。
+## 3.4 P4443 · 跨题保护的冻结规则与判据
 
-- **P4269** 回注增益扫描+维间交互（gemma 50s+supp 14s；预注册判
-  **`VSH1_GAIN_UP`→门算术 bug 修正后 `VSH1_NATURAL_MASKING_ADDITIVE`**）：
-  注入通道去嵌套（Q=None 可注入）；(d2)「全 span 原系数回注」=恒等
-  操作（trap-A 确证）→改 pr4-bg 交互检验。自然掩蔽强确认（inj1
-  elec −8.99/rest −0.04 特异）；损伤背景/完整态配对 α 比值
-  1.076→1.235 平滑单调全在平窗=增益上调降级 mild；维间交互否证
-  （1.196）；α*=0.25 由 M1 平凡解释=结构性不可恢复。**bug 教训**：
-  slope_int 漏除 Δα=0.5（与 slope_dmg 不对称）致 ratio 虚增 2×；
-  门算术须显式携带单位+进 selftest。锚 bit dev=0（跨午夜 00:04）。
-  产物：report_main/raw/supp.json。INVENTORY v1_22。
+以西瓜为例，在同一矩阵上分别选瓜瓤和瓜皮。沿用 P4441 的训练方向，在 P4440 的 248 问和 P4439 两版各 400 问上逐行核算。预定每个部位 12 条目标、1,036 条保护，含整瓜、瓜籽、另一个部位、菠菜与其他同色物体。旧题改用中文物名时回答仍为英语。旧题是重算路径，水果题是原始前向，分开列出。已曝光、答错过的行仍作几何约束，不能计作会答、会改的独立证据。
 
-- **P4268** rescue 注入闭环（gemma 17s，判决 **`RESCUE_INERT`**
-  +反向结构登记）：盲预测证伪——vsh1 回注家电 12 实体逐一致翻转
-  （受益 +0.5~+8.8 → 受损 −2.2~−9.8，剂量单调），rest +3.19 部分恢复；
-  rescueR（标量匹配随机方向）逐实体惰性（差 0.1~0.3）=方向特异。
-  线性可加性失败→通道增益上调候选（无增益控制）。damage −9.2227
-  与 P4266 精确复现；同日锚 dev=0。臂：A0/damage/rescue@{.5,1}/
-  rescueR；rescue 算子=h−(h@Qᵀ)Q+α(h@v31)v31（系数取投影前 h）。
-  工程教训：trap-A 断言对象（rescue 增量 vs 原始 h）。INVENTORY v1_21。
+[规则](tests/gpt5/result/p4443/transfer.rule.json)按五个矩阵、两个部位、两种训练问法及合并拟合、联合与单列两种方法共 60 项。先看原剂量，次看仅用训练题缩小剂量。若所有目标中的最弱响应为 m，所有保护项中最大绝对响应为 h，要求目标 ≥1、保护 ≤0.1。若 m≤0 或 h>0.1m，同一非零方向无正倍数可行。还要检查权重预算。用全部题反推可行区间只作排除诊断。不能据此调参、改变 P4441 判决或声称已修改答案。每项还对照 19 个其他物名的四角差，保留最大正负原生坐标与抵消量。本地复算见第 10 节，仍待补审。
 
-- **P4267** 去掩蔽双峰+L33 缓冲定位（零 GPU，判决
-  **`PARENT_SPECIFIC_x_B2_READOUT_INSENSITIVE`**，post-hoc 已声明）：
-  Frame A 父类特异掩蔽（sh1@1 家电 +9.97 vs 乐器∪服装 −5.97；父类
-  哑变量 R²=0.949 vs m0 0.175=A2 降级为混杂；投影杠杆否证）；
-  s1p4@1 家电 +5.06 其余 −16.37=双重效应；pr12 三族均匀=私有移除
-  无族选择性。Frame B 预注册跨层基口径自查发现混杂（cos(sh1_L31,
-  L33)=−0.289）→补同基诊断（report_supp.json）比值 1.01-1.03=
-  分量完整保留→B2 读出不敏感确证；**限定=对消性**（s1p4@L33 无效
-  但 sh1@L33 −4.10）。盲预测冻结给 P4268（已证伪）。INVENTORY v1_20。
-  产物：report_main/raw/supp.json。
+## 4. 接续顺序和停止条件
 
-- **P4266** GPU 行为级低秩子空间重置（gemma 64s，判决- **P4266** GPU 行为级低秩子空间重置（gemma 64s，判决
-  **`SUBSPACE_RESET_BEHAVIORAL_CONFIRMED`**）：主线(b)第二步。
-  装置=P4264 cloze 管线逐字复用（INJ_L 参数化 31/33）+P4265 基构造
-  逐字复用（冻结 P84 态重建 Vsh/Vpr→s1p_k 正交归一）。19 臂：
-  每层 s1p4@{.25,.5,1}/s1p12@1/sh1@{.5,1}/pr12@1/rand13@1+A0×2/
-  dose0。五门全过：C1 因果可达（s1p4@1 dm −9.22 vs rand +0.49，
-  37×）；C2 低秩（k 维非单调：s1p12 −3.21 < s1p4 −9.22=pr5-12
-  部分恢复效应，与表示层 below-chance 同构）；剂量单调；D1 去掩蔽
-  （sh1@1 tail12 +4.243 vs 门限 4.241=刀锋 0.002，实体双峰：
-  空气炸锅 +13.9/琵琶 −6.1 等）；SFLIP 未触发。L33 行为缓冲
-  （杠杆集中 L31）。三锚 bit dev=0（同日值/dose0/跨层）。
-  工程教训：per_row_dir 单方向接口不能承载 k 维联合投影（tile
-  循环错配，trap-E 捕获→新增 shared_Q 通道）；子群掩码维度
-  实体 36 vs 提示行 252。INVENTORY v1_19。
-  产物：report_main.json / report_raw.json / captures_A0.npz。
+**P4440 的三个待验问题均未运行。** 待恢复后逐个按 §6.2 查重登记，先审实际模型、代码、运行环境和哈希。下列交叉与通路脚本保留为母版，若需运行优先采用第 7 节的同题新版。对同一批题只执行一版。
 
-- **P4265** T 线模板私有秩谱（零 GPU，判决
-  **`PRIVATE_RANK_MIXED`**）：主线(b)第一步。基=D_t 每细类 ISA−BASE
-  差分→共享字段 C+私有字段 R_t；臂=ridge1/sh1..6/pr1..12/s1p1..12
-  （联合 span 正交归一投影置零）。G-R0 三链锚 dev=0（P4256→P4263→
-  本相）。谱：私有=主方向+结构化尾部（PR 1.42-3.26）；pr12 glm/qwen
-  内部 acc 仍 1.0（冗余恢复）；**s1p12 三模型深层全 below-chance**
-  （gemma L33 0.07-0.08，z −5~−7.5；qwen s1p4 已 below null=其私有
-  信息集中于 ≤4 维联合 span）；sh1 移除=去掩蔽（gemma 内部 acc
-  0.92/0.47/0.57→0.96/0.78/0.86）。协议可行域已入 MEMO（P4266 立项
-  依据）。工程教训：键字段条件不对称（细类从 e2c 取）/组合基须正交
-  归一/ridge w 双遍归一/L33 态范数 6.7e4/锚块前先落盘 raw。
-  INVENTORY v1_18。
+- [部位措辞和句框交叉方案](tests/gpt5/result/p4440/phrase.plan.json)配 [p4440_phrase.py](tests/gpt5/p4440_phrase.py)。仅补 168 条交叉题，与原 168 条外表／内部题合起来。用两种顺序下的双处答对数、是否答色和 11 色组赢家区分措辞效应与句框效应。若交互强，停止跨问法稳定性主张。
+- [选择性复算入口](tests/gpt5/p4440_factor.py)只读已验回的原场，按工作目录名 `run-ha0p98yt` 登记 analysis_only。比较直接拟合联合标签、物名分数与留属部位分数的最小值及平均值。按每个目标最弱响应与最强非目标响应检查，单独报告绝对外溢。不得把外部读出当作模型自带的编辑器。
+- [原有 24 条合格题的干预方案](tests/gpt5/result/p4440/route.plan.json)配 [p4440_path.py](tests/gpt5/p4440_path.py)。仅在原样复算通过时比较直读、中间位置、完全隔离、等宽无关词和两组同层错配头。只剩第一种问法，不能用这批数据确认措辞泛化。对照无效或物名不足，停止一般性主张。
 
-- **P4264** isa cloze 增益机制（gemma GPU 50s，判决
-  **`ISA_GAIN_TAIL_ONLY`**）：P4257 登记残余关闭。12 臂
-  isa{A0,loo@.2/.4/.8,tailonly,nontailonly,rand}+G{A0,loo@.4/.8}+
-  H{A0,loo}；锚 G-A0/G-A1 同日 bit 级 dev=0（同日体制首次全程成立）。
-  G-M1 PASS：增益定位于低 margin 重尾实体（tailonly +0.9167 vs
-  nontailonly −0.3578，逐实体精确可加=full 0.5589；ρ=−0.606）。
-  G-M2 FAIL：词法杠杆否证（投影 isa 4369<G 4510）、剂量非单调
-  （dose 0.8 反号 −0.29）。G-M3 PASS：G@0.8=−1.48 只恶化。机制=
-  受益-受损再平衡（tail12 跨帧普遍受益 G +1.99；isa 特异=受损侧轻
-  −0.54 vs G −1.44）。附：P4262 T2 离群实体分词碎片化否证。
-  INVENTORY v1_17。
+**P4441 正式复核入口，本地已算完。** 在 P4440 母件验回后，与选择性分析配套使用 [局部写入方案](tests/gpt5/result/p4441/analysis.plan.json) 和 [复算入口](tests/gpt5/p4441_local.py)。仅分析已存原场，仅在查重审查后确需正式复核时用受控会话执行 `python tests/gpt5/p4441_local.py run`，入口重新查重并核对母件回执后才登记。若运行环境或方案哈希改变，单独升版。区分四问全用的可行性上界与用一种问法求解、另一种问法不调参的实测迁移。每层单独算，禁止把跨层八头拼接当作一个矩阵。通过也只能列为候选。
 
-- **P4263** gemma below-chance 机制（零 GPU，判决
-  **`GENUINE_NEGATIVE_RESIDUAL`**=模板碎片化反迁移）：P4256 G-R1
-  异常收口。伪影三连否证（D3 随机方向去除 acc_rand=acc_before
-  零损失/D4 λ 全平面/D1 反号均匀跨 fold）；D2 重拟合方向与 pooled
-  w 正交（cos 0.003-0.048）预测稳定反号；**D6 模板分解：残差中
-  T1 内部 CV 0.9167-0.9444 近完美保留（方向与 pooled w 正交），
-  跨模板迁移 0.153-0.458 全反号**。T15 限定（v1.16）：主方向=
-  跨模板共享成分；模板私有方向额外存在；G-R1 大降=共享必要+
-  私有不可迁移合并效应。复现锚=D0 vs P4256 dev 全 0。
+1. **检验能否分清同物的不同事实。** 将整体、部位、状态、物种或品种分别标注，先核对人类证据。冻结同色异物、同物异部位、同物不同成熟度、同部位异物、异词同义与同词异义的保护集。目标与保护项都要先过自然行为门。按别名连通分量和部位措辞留出，校准、确认各自独立。新材料中让相同部位措辞配不同颜色，加入仅部位、仅物名、等长无信息跨度和不同位置的对照。若只靠部位词就能答对，停止物体绑定主张。
+2. **只追能解释损伤的计算。** 先用保留的全层物名末位与答前位置筛候选，缺部位位置或 Q/K/V 时仅在新材料补采。分开物名、部位、最近中继位的注意选择和 V/O 写入。比较八头、B34 单元、原生坐标和词面／嵌入基线，在新家族上先预测会错哪条，再等剂量消融与救援。加入多个独立同层匹配组，校验非目标分布。保留与切断不对称或换词失效时，不把候选称为唯一参数地址。
+3. **取得稳定中介后再试持久改色。** 在同色双向条件中包含西瓜等失败样本。保护清单和容差先冻结，副本 A、B 独立编辑，重载后无钩子、无旧上下文、无外接名单。核对完整答案、同义改写、同物其他部位、邻居、第三色概率及相关非色损伤。分列原始与合格分母、单向与双向共同成功、失败类别。达到要求再按独立家族与功效扩至千、万、十万、百万，逐级报告来源、物义数、存储预算、行为覆盖和失败上限。
 
-- **P4262** qwen T2 消失机制（零 GPU，判决
-  **`T2_SIGNAL_GENUINELY_WEAK`**）：P4254 登记异常收口。诊断链
-  D1-D4：方差膨胀未证实（infl_layers 2<5）、千次置换 p 不塌
-  （0.979/0.368/0.100）、覆盖三模板逐项相同（72 行/12 类/类内 3
-  实体）；**效应量真弱=T1/T3 的 ~1/3**（T2 med 0.027-0.123 vs
-  0.108-0.360）；L38 去离群实体（渔夫帽 −0.265）p=0.035 恢复=
-  局部污染。复现锚=全 39 格 vs P4254 bit 级 max_dev=0。含义：
-  qwen 实体级谱信号句式条件化部分成立，与类级跨句式稳健（P4156）
-  分层。INVENTORY v1.15。
+## 5. 最近原件和恢复入口
 
-- **P4261** 通路干预验证（GPU 1.7min，判决
-  **`PATHWAY_PARAMETER_ONLY`**）：P3991 G-J2 协议镜像，5 capture。
-  shr(5659;H30)=0.0006/shr(3676;H11)=0.0027 全噪声级=参数对齐
-  （P4260 发现的 gate 读伤害读出子空间）第三次确认为几何注记，
-  分布式冗余图景在全部 head↔unit 对上维持。**新发现：比值型锚
-  （shr）跨 4 天稳定**（0.0207 vs P3991 0.0222，dev 0.0015）——
-  归一化比值消环境尺度漂移，可作跨日软锚。INVENTORY v1.14。
+**P4444 在 11:47、11:53 复核原号仍为 HTTP 507。** 两份合并清单共 39 件，哈希复核通过。见[本地状态](tests/gpt5/result/p4444/status.json)、[单列检查](tests/gpt5/result/p4444/engineering/fixture.log)和[门控检查](tests/gpt5/result/p4444/engineering/gate.log)。无新受信中心回执、无真实激活分析或权重改写。参数判据与适用范围见第 6 节。
 
-- **P4260** 载体剖面+级联定位（GPU 2.5min，判决
-  **`5659/3676_INDEP_INJECTION_DRIVEN|7722_KO16_DAMAGE_ECHO`**）：
-  4 capture（NAT/MI 位等锚零 dev+KO16_only/FGAIN 新）。**KO16-only
-  分解**：7722 无注入偏离 405.6（>MI 387.4）=L4 损伤簇回声，P4258
-  「MI 回声」修正为「KO16 损伤回声」；5659/3676/7361/10010 全注入
-  驱动（KO16-only ≈0）。**剖面**：5659 wg_top [30,25,6,16,22]（含
-  伤害读出之首 #30）、3676 [2,28,25,11,12]（含 #11）=gate 读伤害
-  读出子空间（相关性级通路候选）。**设计教训**：fz 同层钳对同层
-  其他单元 hh 不可见（ratio 全 1.0 平凡），同层级联检验须下游层
-  capture 或 CE。INVENTORY v1.13。
+**P4443 在 11:35 和 11:43 只读检查仍为 HTTP 507。** [本地状态](tests/gpt5/result/p4443/blocked.json)记录可用和保留空间各约 0.25 GiB。归档服务初始化也要预留 1 MiB。两批待确认字节上限 533,650,732（约 509 MiB），建议中心归档卷另腾出至少 1 GiB，并核对并发预留。没有变更中心或降低保护线。
 
-- **P4259** 宽带 0.2033 重筛（GPU 9.8min+确认臂，判决
-  **`WIDEBAND_NOT_IN_SPECTRUM_HEAD`**[组级]+载体候选）：FGAIN_FC4
-  语境逐单元 KO MI 偏离谱 rank10-20 的 10 个未测候选
-  （CAND=[3133,4620,12920,5659,808,3676,8996,10198,12608,10010]）。
-  8/10 伤害方向回声（10010 −0.134/10198 −0.106/12608 −0.076/
-  3133 −0.024），仅 **5659 +0.140、3676 +0.046 补偿符号**；合并臂
-  Δ_all=−0.2984（addgap 0.164 强非加性）。确认臂（PREREG v1.2）：
-  5659+3676 对钳 Δ_pair=0.1120=**0.2033 的 55%**（亚加性，单和
-  0.1860）。筛选维度定案：「偏离幅度」废、「钳回符号」立。
-  勘误：7361↔H14 干预=P3991 已收口（P4253 重复登记）。INVENTORY
-  v1.12。
+1. 本机 [恢复脚本](tests/gpt5/p4443_restore.py) 的 `prepare` 已校验两批字节并生成补充清单，原清单保留。恢复后用获准会话执行 `python tests/gpt5/p4443_restore.py submit --only p4440`，核对 [23 件清单](tests/gpt5/result/p4443/p4440-inventory.json)，含原先只列哈希的 14 件原场。再执行同命令改为 `--only p4439`，核对 [16 件清单](tests/gpt5/result/p4443/p4439-inventory.json)。按原 ID 处理，只能续原运行或按已知父哈希修订。若程序报父清单变化，核对服务器现有清单，勿覆盖。两次都要核对 manifest、server_verified、readback_verified 和文件哈希。旧通用重试入口只读最初清单，会遗漏原场或旧紧凑包。两批改用此处入口。
+2. 复核回执后按第 4 节查重，先核对第 10 节的本地结果与补审方式，必要的正式复核只用原场。待 P4441 的 180 项完成且回执有效，再执行 [跨题入口](tests/gpt5/p4443_transfer.py) 的 `check`，绑定四个来源的实际清单和查重回执。核对匹配记录，确认无重复后用 `run --preflight-id <已复核编号>`。本地预览不生成新运行号，不能作为中心回执。18 项[隔离检查](tests/gpt5/result/p4443/engineering/fixture.log)只验程序。
 
-- **P4258** #7722 定位（GPU 5.4min，判决
-  **`7722_DEVIATION_NON_COMPENSATORY`**）：P4252 core4 协议逐字
-  复用，11 loss 臂+4 capture。**身份**：7722=MI capture 偏离谱
-  rank2（387.4，仅次 4131）但 eo@8833 rank 4504——历史选群口径
-  全部不可见（口径盲区实锤）。**归因（G-K1 FAIL）**：F7722_MI
-  钳回使伤害减轻 −0.0727=伤害方向次级回声非补偿；62/1799 同判；
-  宽带 0.2033「残余谱头部归属」KO 级否证（top3 贡献 ≤0）。
-  **剖面**：7722 gate 主导（wg 2.30/wu 0.38）+wg_top=[29,23,4,28,25]
-  独立子空间；方法校验锚=4131/7361 剖面与 P3988 冻结逐位一致；
-  新细节=COMP4 中 722 与 H14 对齐最强。**锚体制**：4 锚臂 dev=0.0
-  +capture 位等 0.0（P4253 同日冻结+位等锚全程成立）。G-K3 口径
-  勘误登记（gc2 0.2033 vs gc3 0.2781）。INVENTORY v1.11（T6 开放域
-  收窄）。
+- P4441 在 2026-12-18 11:22–11:28 复核时，母件只读查询与新增 CPU 查重仍报 HTTP 507。[本地阻塞记录](tests/gpt5/result/p4441/blocked.json)不代替中心回执。未注册新运行，未动 GPU、权重或原场。仅完成数学推导和 [14 项离线工程检查](tests/gpt5/result/p4441/engineering/bounds.log)。恢复后仍先处理下述 P4440 原号。
 
-- **P4257** T9 去轴增益留出复测（GPU 分侧 ~3min，判决
-  **`T9_PARTIAL_HOLDOUT`**）：disc 侧=P4104 口径 LOO 实体/LOTO 模板
-  逐行方向重算，cloze 侧=P4085 口径 LOO 轴+新框架 cloze（G=`X属于G`/
-  H=`人们把X归入G`，词面不相交）。**disc 留出全存活**（LOO med +5.61
-  vs null≈0/LOTO +4.50/无受损子群/pos_frac 0.81）=干扰方向解释普遍
-  维持；**cloze 增益=「是一种」框架特异**（新框架 −0.27/−0.67 消失）
-  =条件①句式族半边触发。锚事件：12 月冻结锚跨日失效（a0 dev 1.2%），
-  本相实现与今日原版 bit 级一致（a0/dm dev=0）→ 锚纪律改「当日原版
-  重演重锚+同进程 bit 等价」。INVENTORY v1.10。
+- [P4440 跨版本结果](tests/gpt5/result/p4440/cross/conclusion.json) · `p4440-cross-1797613580310444600`。逐例文件无损压缩，按原 ID 补交。[回执](tests/gpt5/result/p4440/cross/server-receipt.json)已读回，科学状态 unreviewed。
+- [P4440 行为结果](tests/gpt5/result/routine-work/run-ha0p98yt/conclusion.json) · `routine-run-ha0p98yt-1797613840603485300`。[本地核验](tests/gpt5/result/p4440/local-check.json)包括全部题号、9 个提交文件的哈希及 14 个原场文件的核验记录。原场在运行目录，保持原状。上传中断后两次同号重试及[后续查重](tests/gpt5/result/p4440/preflight-507.json)均遇 HTTP 507。新 GPU 补测启动也被自动审批拦下。沿用上面的 23 件清单，保留原场，不重采。
+- 已冻结方案索引见第 4 节。所有新运行都须取得有效查重回执。只准备了脚本和题目，不代表有运行号。保持本轮工作树变化，勿清理待传原件。
 
-- **P4256** T15 词法剥离重测（GPU 18min+CPU ~50min，判决
-  **`T15_SURVIVES_STRIP`**+G-R1 三模型过→改述收口）：Stage A 零 GPU
-  （冻结态 T1/T2/T3 留出模板 CV+top8 正经置换 N_PERM=200）；Stage B 新剥
-  离模板 T4/T5（「X，G中的一员」/「人们把X归入G」，词面与 T1-T3 不相交）
-  144 句/模型捕获+fresh probe。**跨框架泛化定案**：留出轮换 3/3 模型过
-  （hold_hits glm 13/6/3、qwen 13/12/5、gemma 9/5/9）+新材料 pooled acc
-  ≈0.94-1.0=框架词法非探针载体。**G-C1 败**（top8 全格 0.031-0.050≪0.5）。
-  **G-R1 过（PREREG v1.1，T15 第二分支）**：去除全数据探针方向后重拟合
-  acc 大幅降——glm 1.00→0.73-0.86、qwen→0.74-0.80、**gemma→0.36-0.44
-  （低于 chance）**=单一稠密主方向承载（坐标能量分散≠子空间分布式；与
-  P4108 去 gap 无害一致，gap≠探针方向）。登记：T4 同位语框架轮换 0 hits
-  三模型一致（T5 转移强 qwen 13/13）；G-D1 全 False（e64 略高于 null50）。
-  G-A1 锚：qwen/glm 复现 P4111 dev=0.0、gemma 复现 P4112 topk dev=0.0028。
-  **事故**：layer_battery 行循环（216 份重复记录/单层 9min）→TaskStop 中
-  止修复+trap-F（两层电池必不同）永久防线；summarize rot 聚合按层→改按框
-  架。教训：电池函数禁内嵌层循环；循环变量 L 双重语义（层/行）禁复用。
-  产物：tests/glm5/result/p4256_t15_strip/。
-- **P4255** T8 因果链移植（GPU 73min，判决 qwen `REBUILD_FAIL_GLM_ONLY`/
-  gemma `SWAP_WEAK_PORT`→**`T8_REBUILD_GLM_SPECIFIC`**）：P4088/P4091 装置
-  （rpos 读出位投影搬运+swap-tok+epos 实体位）移植 qwen3-14B/gemma3-4b，
-  eqsuf 360 句 10 臂/模型，z 口径=P4110（null seed 4110）。**G-A1 锚逐位复
-  现**（P4110 冻结 curve_z 重算 dev=0.0000，null cache npz 与锚共用）。
-  qwen：swap-tok Δ=+0.324 过（镜像翻转）→rpos@L34 **−0.037 判负**（glm
-  +1.079）→epos 惰性复现→「重建自足」GLM 特有。gemma：swap 阳性对照弱
-  +0.051 未过（方向正确量级 ~0.02，与 gemma 实体特异小一致）→链不可测
-  （P4238 装置阳性锚纪律，非机制否定）。T8 → CLOSED_WITH_REFRAME
-  （INVENTORY v1.8）。trap-D2：qwen/gemma 各 1/36 实体 sorted-set<encode
-  （尤克里里重复 token）→patch 范围=encode 全 span（PREREG v1 修订）。
-  产物：tests/glm5/result/p4255_t8_port/（全层 r1 态 f32 npy×20+report）。
-- **P4253** T6 补偿级联收口（GPU 6.5min，判决 `T6_PARTIAL_STRENGTHENED`）：
-  core4 协议 15 臂+4 capture，COMP4=[7361,13637,11864,722]（P3985 梯度 top_comp
-  排除 GAIN3；PREREG 显式区分 P3983 旧 OPEN5）。G-A 全过（ga0=0，跨进程 dev
-  max 0.0158，FC5P3 复刻 2.5472 vs 2.5560）。**G-C1 过**：COMP4 钳回升罚
-  0.8075=MLP 补偿高度集中；**G-C2/C3 败**：FGAIN 后 COMP4 钳回仍升罚
-  0.2033=级联二分（attention 100% 下游复现 δ=0.004，MLP 75% 下游+25% 独立
-  →宽带偏离[capture：#7722/62/1799 残余]）；**G-C4**：joint 0.8244<加性和
-  1.0066=双域冗余 −0.18；**G-C5**：7361 单元独占 64%=MLP 域内点状（分布式
-  证伪）。补偿移除反噬：#4131 偏离 947→1014（+7%）。新靶=#7722+7361↔H14。
-  编号勘误：执行误用 4252（未走 next）被行业线占用→改号 4253；**教训=执行
-  相必须先 next 取号再写 PREREG**。产物：tests/glm5/result/p4253_t6_cascade/
-- **P4252** CLASS_ATLAS_MAP[行业线]（零 GPU，判决 `ATLAS_SHARED_EUCLIDEAN`
-  [glm]/qwen MIXED）：P4246 冻结全场 18 节点角度几何图谱。跨模型 Mantel
-  ρ=0.824（p=0.0005）=**第三个跨模型不变量级结果**（继质心轴充分性 8/8、
-  对齐剖面 REPLICATED）；角度近邻=语义近邻、抽象域几何孤立（近正交）；
-  有效维度 5-7；树度性带读 EUCLIDEAN/MIXED 但 null p=1.0（双记：强结构化
-  连续度量，非精确树/欧氏）。教训：spearman-with-ties 枚举顺序须钉死
-  （P45.spearman 并列不取平均，顺序偏移 0.012）。
-- **P4246** HIER_STRIP（GPU 10.1min，判决 `HIERSTRIP_INDEPENDENT_ENCODING_NESTED_
-  DISTANCE_MONOTONE`[glm]/`..._MIXED_...`[qwen]）：锚词（东西/事物）最小对剥离
-  「是一种」陈述共项后重测层级三问。**Q3 翻案**：净轴 |cos| vs 树距离单调
-  （ρ=−0.231 p=0.002 / −0.233 p=0.0015，dom-owncls 0.790/0.862>foreigncls
-  0.496/0.660；samedom 0.775/0.927>crossdom 0.597/0.830）——P4245 判负=陈述
-  共项伪影，**语义树距离经轴间角度编码为真**。Q1 净压缩律 0/5 双重判负定案
-  （null 紧贴 V）。Q2 qwen 原嵌套=共项伪影（5/5→2/5），glm 4/5。G-A1 跨进程
-  轴级复现 min|cos|=1.000000（点级 bf16 漂移轴级全平均）。次级：净轴 PC1 仍
-  0.677/0.862（第二共项=类轴家族方向，Q3 单调的载体）。方法学：帧共项剥离
-  应成跨类轴谱相位默认协议；强投影相关可由共享分量单独制造。产物：
-  states npz×2（636 句全层 f32）+report_main.json。
-- **P4245** HIERARCHY_COMPRESSION 执行（GPU 7.3min，判决 `HIER_INDEPENDENT_ENCODING_
-  MIXED_NO_MONOTONICITY_REUSE`[glm]/`..._NESTED_...`[qwen]）：5 域×13 类×8 实体=
-  104 实体中文陈述帧，末列 L39 态。Q1 压缩律 0/5 双模型判负（V 全低于域内置换
-  null95）但机制=类轴 PC1 占 90.0%/98.3%（类轴互 cos med 0.93-0.99 近共线）；
-  Q2 qwen NESTED 5/5（ρ 0.93-0.99）/glm MIXED 3/5；Q3 角度谱判负（轴类型主导非
-  树距离，组内方向正确 dom-owncls>dom-foreigncls）；Q4a phys 分立过/abstract 败；
-  Q4b glm 过 qwen 差 0.005 边缘。诊断（次级）：去 PC1 后 dom-owncls 残差 cos=
-  foreigncls 的 2.6-2.9×=从属残差编码真实。装置：G-M1 v1.1（单 token 放宽为
-  decode 回读断言，多字轴词保留）、G-A0 dev=0、null=域内置换 400/距离 2000。
-  产物：states_{glm,qwen}.npz（全层末列 f32）+diagnostic_pc1_residual.json。
-- **P4244** THEORY_COMPOSITION_v3.26 落盘（现役）：γ 条件化平面（连续谱×条件化，
-  补偿状态=运行时状态）+qwen 枢纽格局与跨模型簇级否定（几何枢纽≠因果枢纽，写入链
-  三点同构）+八环干预链两处改述（γ(model,conditioning)；候选带/承载解耦）+方法学
-  六条（采集→写盘→判决→再写盘/双值锚/跨进程小分母/NAT 勿放族循环/先落盘兑现/
-  自适应分支双锚）。
-- **P4243** THEORY_PAPER_v4 落盘：`previews/paper_intelligence_theory_v4.md`（合并
-  版论文，v3.10 基底+v3.11-v3.25 增量+P4239/4240/4242；十二项增量声明；零 GPU 非
-  新主张）。
-- **P4242** HIERARCHY_COMPRESSION 立项：层级/域级几何四问（Q1 压缩律/Q2 嵌套/
-  Q3 角度谱/Q4 抽象分立）；三级层级材料（5 域×2-3 类×6-8 实体，100-150 实体）；
-  判负预案（Q1 负→INDEPENDENT_ENCODING；Q3 负→转查子空间谱）；用户已批优先。
-- **P4241** QWEN_CLUSTER_KO（GPU 1h24m，判决 `CLUSTER_KO_PARTIAL`）：29 候选簇级
-  KO 全 partial（FULL max F_evt 0.275>F_syn_n 0.152>F_sem 0.103>F_syn_t 0.066，
-  writer 门 0.50 零命中；随机全净 max 0.059）；枢纽单 KO ≤0.114/双 KO=F_evt 读出
-  部分贡献件（跨进程 0.18~1.7 漂移）；**分布式否定跨模型第三点闭合+几何枢纽≠因果
-  枢纽**；PREREG 三版（nat 记账 bug→跨进程小分母脆弱区，撤销单进程 HUB_WRITER）。
-- **P4240** QWEN_HEAD_ATLAS_A（GPU 6min，判决 `STAGE_A_Q_HUB`）：qwen 1600 cells×
-  4 族（P4131 装置移植，G-A1q 全过 58 词全单 token）；候选 29/1600（F_syn_t 18 带
-  L24-38 峰 L27h20 z=6.78≫F_evt 7/F_sem 2/F_syn_n 2）；**R≥2 枢纽 2 个** L31h36
-  （7.63+5.08）/L25h15——glm 零 R≥2，分叉树几何层复活信号；单复数带 glm L33h24→
-  qwen L35。事故：qwen14 attention 已合并 5120→reshape 恢复 per-head；RES str
-  bug report 崩但 npy 先落盘零重跑。
+### P4439
 
-- **P4238** THEORY_COMPOSITION_v3.25 落盘（现役）：层带事件表 v2（L37-39 分散带，同层收敛否定，粗分界强化）+绑定参数级空清单（Q1 交付：三维否定链补齐=头 P4150/层带 P4228/参数 P4237）+干预链第八环（载体对 K/V 内容重写鲁棒、对词位级结构擦除敏感——与编译隐喻「读结构不读值」参数级闭合）+方法学六条（含**装置阳性锚设计**：判负结论须预注册已知强效应对照臂区分「真无效应」与「装置失效」）。
+九项 P4439 研究均已执行，以下各目录保留查重和技术读回回执，科学状态均为 `unreviewed`。第二版中心保存首词、头与单元、对照剂量等复算数组和原场哈希，原生全层文件在本地。**第一版主组仅部分归档。** 中心报 HTTP 507。原 ID 已读回核心包、前 16 份层状态和紧凑观测，另 5 个文件共 207,287,032 字节完整留在本机。空间恢复后按 [pending.json](tests/gpt5/result/p4439/pending.json) 核对父清单，用上面的 16 件合并清单按原 ID 修订，保留第一版紧凑观测、索引和原件。不要重跑或清除该目录。
 
-- **P4237** Q1_BINDPARAM_KEYSIDE（GPU 1h34m+8min，判决 `BINDING_DISTRIBUTED_CROSSLAYER`）：
-  Q1 正式落地。装置=P5ae 词位级键侧装置参数级化——asked span 的 k_proj（rope 旋转前）/
-  v_proj 输出在选定 kv 头 swap 为同 row placebo span（ground 属性词位）对应输出；
-  SHUFFLE null（跨行错配+行置换自避免）匹配臂结构。**Stage1 80 臂全不显著**（40 层×
-  2 通路，n=64；最大 S1_v24 gold −0.344 vs 其 null −0.312=null 解释；k 通路弱聚
-  L8/10/12/21/24/32 −0.125；machinery=True NAT gold 8.594/attn_move 0.03）；Stage2/3
-  按预注册取消。**Stage0 装置对照闭环**（PREREG v1.2）：JOINT_EMB 阳性锚逐位复现 P5ae
-  （asked span hidden blocks {2,4,6,8} 重置裸嵌入→ratio lift L4 +0.29/L6 **+11.09**/
-  L8 +3.99，冻结 0.316/11.55/4.33；gold −3.67）；JOINT_SWAP 全零（ratio −0.07~+0.09、
-  gold −0.45）→**绑定不在 K/V 内容坐标**；P5ae 键侧效应=词位级结构擦除（幅度通路）
-  非绑定内容；「内容身份 vs 结构存在性」分离的参数级版本。Q1 验收=**空参数地址清单**
-  +重置因果账（report_stage0.json）。PREREG 三版：v1→v1.1（**P5ae nat_flip=0.0 是
-  材料属性**，flip 判据失效→Δgold_med paired）→v1.2（对照臂）。方法学：**forward
-  循环缺 no_grad → Windows 原生 segfault exit 139 无 traceback**；smoke 臂集须在
-  构造处截断；分析态 probs 应落盘（Stage1 probs 未存致 ratio 不可回放，Stage0 补
-  通道确认）；glm9 GQA=2 kv 头×128 dim；RESIDENT=5.5GB 161 臂 1h34m。
-- **P4236** READOUT_REBAND_CORROB（零 GPU，判决 `NO_QWEN_REBAND`）：v3.24「读出
-  重整层带」补证=qwen gold sep（vs rand gold，配对差）逐层拐点 6/7 臂=**L39**（仅
-  comp_rand_2.0=L37 delta 0.17），非 {37,38}；glm gold 事件=L38（P4232 冻结）——
-  **相邻层错位非同层收敛**。G-Q2：glm svd1/3/6 全层无符号翻转无 <50% 弱化（svd1
-  4.09→2.82 平滑 31% vs qwen svd1 L37 界面 100% 崩塌反号）——层带形态模型异质。
-  v3.24 修正：事件带=L37-39 分散（模型×通道组合决定），「同层收敛」否定；粗分界
-  L34-36/L37-39 保留。方法学：gold 判据必须用配对差 sep（rand gold 基线逐层 −6→
-  −1.8 非零）；拐点判据 argmax 单层差在 selftest 三形断言。
-- **Q1 优先级评估结论（2026-12-15，本轮任务收尾）**：**建议优先开工 Q1（绑定参数级存储定位）**。理由：① T 线刚闭环于自然换线点（七环全图+层带事件表 v3.24），v3.25 候选补证是零 GPU 小任务不阻塞；② Q1 是 AGENTS「单坐标/单神经元/单参数」目标的最后落点、颜色线资产最全（S5/S6 档案零新采集）、成本 <3h GPU；③ 本轮 P4220-4233 建立的干预装置纪律（arm 构造/锚位级化/门常量/PREREG 制度化）恰在最佳状态，向参数级 KO/重置迁移的边际成本最低；④ 若判「分布式存储」与 T 线分布式写入结论同构，仍有理论价值不白做。开工顺序建议：先半天零 GPU 完成②（读出重整层带补证，防上下文衰减），再 Q1 立项。
-- **P4235** THEORY_COMPOSITION_v3.24 落盘（现役）：层带事件表（双模型读出事件收敛 L37-38 界面）+输入规格定形（rank≥2 检验位置=L37 界面+平台 k=2..6 峰 k=3）+语言绑定三因子细化+renorm 全层中性+方法学五条。
-- **P4234** MATE_XLING_ENTITY_ANNOTATION（零 GPU，判决 `CLASS_STRUCTURED×ENTITY_LEVEL_CONSISTENT`）：P4227 other 剖面跨语言对齐异质标注。G-M1 类结构过（Fisher p_min=0.0084 乐器类）：服装 med +0.659（12/12 正）>家电 +0.339（12/12）>乐器 +0.245（8/4）——**全部 4 负实体在乐器类**（口风琴/电钢琴/羽管键琴=键盘乐器 3 个+尤克里里）；G-M2 跨模型 ρ=0.566 p=3.2e-4=实体属性非模型噪声。强次级：cos~norm_ratio 双模型 0.533/0.747（op_en 相对强度连续预测对齐度）；词面长度全不显著。
-- **P4233** QWEN_RANK_DOSE_K35（GPU qwen 22min+glm 8min，判决 `PLATEAU_K2_K6_CONFIRMED_STRUCT_DOSE_DIVERGENT`）：k 曲线（L39@2.0，门 0.78015）k=1 死 +0.707 / k=2 −1.53 / **k=3 −2.21 峰** / k=4 −1.98 / k=5 −2.07 / k=6 −1.96——rank≥2 平台定形非严格单调；@1.0 剂量下 svd3/5 活（−0.99/−1.15）而 comp_rand@1.0 死（+0.23），同剂量对照 −1.26/−1.23（+P4228 svd6 −1.10 三点同向）=完整补空间含干扰成分三次复证。glm 面板（无门登记）：same/rand sep 1.4168/1.3558 精确复现；svd1/3/6 臂大正效应 +1.5~+4.1 与 P4222 comp 系同向，M1a 前提失败不判读。**PREREG v1.1：glm 锚口径勘误**（P4216 时代 raw med 死值 0.8588→现行配对 sep 1.4168/1.3558，门未动非 gate-shopping）。方法学：SVD 臂构造器 tail2 硬依赖 ks 含 2（selftest 捕获）；分支前共用日志行 stale 值误导排查（锚计算已移入分支）。
-- **P4232** GLM_THRESHOLD_LAYER_LOCATE（零 GPU，判决 `LATE_DECAY`）：glm α 网格全层展开。负 α 三臂（−1/−0.5/0）半衰层恒=**L38**（比率 0.4/0.5/0.6 稳健），且 L38 浅化后 **L39 回升**（s−0.5: −1.32→−0.53→−1.19）=单层读出重整非渐进衰减；α 曲线形状（谷 α=−0.5/过零窄带）L34 一次成形后逐层保形；gold med 同 L38-39 骤降（读出重加权同事件位）；**renorm 中性全层验证 54 对全过**（P4229 勘误加固）。与 P4231 对照：双模型层带事件均落 L37-38 界面=跨模型收敛读出重整层带（v3.25 候选）。
-- **P4231** SVD1_FAIL_MECHANISM（零 GPU，判决 `MID_DEATH`）：svd1 死亡层=**L37**（曲线 −1.95→−2.32→−1.53→**−0.06**→+0.08→+0.71；门 ±0.1 稳健）；svd2/4/6 全层存活、tail2/comp_rand@2 死于 L38。**最强观察：svd1~svd2 态余弦全层 0.971-0.979 但行为分离 L36→L37 完全分叉**——Vt[1] 在态空间占比极小却被 L37 读出级放大为必需件=「rank≥2 规格」是读出投影级判据非态范数级；L35 为所有活臂共同放大峰；svd1 死亡非弱剂量伪影（vs comp_rand@1.0 对照 L37/L38 反向）。方法学：**max6_of 须逐实体掩码**（全局列排除在本批 3/7 类覆盖下泄漏 gold 列，dev 8.28 伪复现被 selftest 全路径锚捕获）；P4228 profiles.npz 全层落盘使层定位零 GPU 完成。
-- **P4230** THEORY_COMPOSITION_v3.23 落盘：双通路×非线性编码表+七环干预链全图+编译隐喻定形+renorm 勘误+方法学六条。
-- **P4229** GLM_DOSE_GRID（glm GPU 11min48s，判决 `SATURATED`）：α 网格（other 坐标←α·c_other，gold+补空间不动）+renorm A/B。**L34 响应=阈值式非线性**（α=+1:+1.42→+0.5:−0.18→0:−1.33→−0.5:−1.81 谷→−1:−1.25 非单调；过零 L34 +0.555/L39 +0.326；L39 中间臂 ns 衰减）；**renorm A/B 全零效应**（|med|≤0.002 p 0.33-0.91）→P4225 |s−1| 相关判混杂（复测符号翻转 −0.444 p=0.0067）；other 仅占 glm op 范数 5.2%。锚 G-A1 dev 0.0/0.0、G-A2 dev 1.0e-05。方法学：α=+1 renorm≡same 恒等闭合网格；noren 臂补空间逐字不动=A/B 构造级干净；selftest 捕获 sub(6维) 传参 2 处。
-- **P4228** COMP_RANK_DOSE（qwen GPU 29min46s，判决 `TOPK_CARRIER`）：补空间替换为总体 SVD top-k 重构 vs 尾部。**svd2/4/6 全存活且强于 same**（配对 med −1.525 p=0.0067/−1.979/−1.960 vs same −1.5603）；svd1 死（+0.707 反号；L34 −1.953 活=即时响应可、传播不可）；tail2 死（−0.684 门下缘）；comp_rand 锚复现 P4222（−0.399）；剂量一致（svd6@1 vs comp_rand@1 −1.102 p=1.1e-5）。k 单调性=平台非严格（0.71→1.52→1.98→1.96）。与 P4224 和解：相关性判负测「强度线性」、干预 PASS 测「结构充分」两问题分离。构造锚位级化：comp_rand 经 P4222 build_vectors 原样生成→G-A2 dev=0.0。方法学：rank≤实体数时 Vt[k:] 空须守卫（selftest 捕获）；前台长 GPU 任务被 SIGTERM 截断丢 npz→一律后台。
+| P4439 入口 | 运行 ID 与本地结果 |
+|---|---|
+| [双语物名](tests/gpt5/result/p4439/material/names.json) | [p4439-material-1797611908604503100](tests/gpt5/result/p4439/material/conclusion.json) |
+| 第一版校准 | [routine-run-96z8jiq9-1797612130232854200](tests/gpt5/result/routine-work/run-96z8jiq9/conclusion.json) |
+| 第一版主组，部分归档 | [routine-run-7be320jc-1797612291516226400](tests/gpt5/result/routine-work/run-7be320jc/conclusion.json) |
+| 跨名称匹配 | [p4439-audit-1797612520199912000](tests/gpt5/result/p4439/audit/conclusion.json) |
+| 第一版线性读出 | [p4439-selector-1797612536052267600](tests/gpt5/result/p4439/selector/conclusion.json) |
+| 第二版句框校准 | [routine-run-ms7le8ux-1797612631663113400](tests/gpt5/result/routine-work/run-ms7le8ux/conclusion.json) |
+| 第二版主组 | [routine-run-migp4u9w-1797612734566782800](tests/gpt5/result/routine-work/run-migp4u9w/conclusion.json) |
+| [西瓜及其他反例](tests/gpt5/result/p4439/bounds/profile.json) | [p4439-bounds-1797612870937412800](tests/gpt5/result/p4439/bounds/conclusion.json) |
+| 双向保护条件与错误类型 | [p4439-guards-1797612979124376500](tests/gpt5/result/p4439/guards/conclusion.json) |
 
-- **P4227** MATE_STRUCT_XLING（qwen GPU 21min+glm GPU 8min，判决 `qwen=NOT_UNIVERSAL`/`glm=STRUCT_UNIVERSAL_BEHAVIOR_DIVERGENT`）：英文构造 op_en 注入中文 cloze。gold 坐标跨语言一致（ρ≈0.6）；other 剖面部分对齐（glm 0.372 p=1.6e-05 / qwen 0.318 p=0.012 边缘）；**行为双模型不复现**（qwen ratio 0.32+L34 反号 en +1.42 vs zh −2.17；glm L39 反号 −0.41 vs +1.36）——互换行为=表面语言纠缠结构。锚 G-A1 双模型 diff=0.0 位级（zh 块独立 batching）。方法学：同语言句块独立 batching（bf16 batch 组成敏感新变体）/analyze 分模型存 report/argparse 显式声明全部参数。
-- **P4226** THEORY_COMPOSITION_v3.22 落盘（现役）：层带解耦定量形态+P4225 混杂结构并入+干预端总图 renorm 行+方法学五条（次级线索禁升级/偏相关退化防护/判据选择入 PREREG/renorm 非中性/宽矩阵随机基）。
-- **P4225** GLM_FLIP_GEOM_MOD（零 GPU，判决 `CONFOUND_EXPLAINED`+实体级锚确证）：P4224 glm 线索判负为混杂（偏 ρ=0.272、x_1~‖op‖ −0.89、随机基 z=0.33）；**反转幅度由行坐标内容幅度 a 主导**（ρ(swing,a)=0.669 p=8.1e-6）；**renorm 偏差强预测子**（0.571 p=2.8e-4，P4222 glm 臂限定条件）；flip=部分反转非镜像（G-L FAIL −0.44）。方法学：偏 Spearman 退化防护（共线控制 lstsq 残差=机器噪声绕过 std==0，selftest 捕获）。
-- **P4224** COMP_SUBSPACE_LOCATE（零 GPU，判决 `NO_LINEAR_CARRIER`+层带解耦）：L39 再生在补空间内不可线性定位（top SVD ρ=0.201=随机基水平 z=−0.13、gold_swap 0.204）；**轨迹解耦 ρ: L34 0.49→L36 0.53→L39 0.20 单调衰减**=再生逐步脱离种子几何；G-S3 杀死+对齐解离复现。方法学：宽矩阵随机基=投影后 SVD 的 Vt；端点判据 vs 轨迹判据选择须入 PREREG。
-- **P4223** THEORY_COMPOSITION_v3.21 落盘（现役）：载体双分离定形[中心结构表+干预链总图更新+干预端双杠杆记分]+方法学四条。
-- **P4222** COMPLEMENT_INTERVENTION（qwen GPU 20min+glm GPU 9.5min，判决 `qwen=REST_CARRIER_COMPLEMENT`/`glm=INVALID_INTERVENTION`）：保持 other 坐标不动拆分双载体——**qwen 三门对齐：补空间=再生载体**（comp_rand L39 −0.40/comp_only −0.69 过门 0.78015、gold_swap −1.45 保持、@1.0 +0.23 剂量一致；gold 坐标排除）；**glm 双分离：comp 系显著持续 +1.31~+1.56（补空间非载体）、mod_flip L34 −1.25 反转（行坐标承载）**——「主动再生」机制模型特异。锚 G-A1 双模型位级复现（4.4e-16/5e-8）。glm live capture 机器首次跑通。glm 判 INVALID 系 M1a 前提失败[glm L34 gold 投影不受 gold 坐标控制=诊断发现]。
-- **P4221** THEORY_COMPOSITION_v3.20 落盘：干预端第 6 环判负并入+L39 分离「中段主动再生」新定形+种子语义精化（全几何携载再生指令）。
-- **P4220** OTHER_COMPONENT_INTERVENTION（qwen GPU 27min，判决 `INVALID_INTERVENTION`）：改造注入向量 other 坐标（mod_rand/mod_zero/mod_flip，gold+补空间不动，renorm 到原范数；other 仅占 op 范数 3.25%）。G-M1 FAIL（mod_rand L34 −1.18 仅走 54%）、G-B1 FAIL、G-B2 PASS、G-B3 FAIL；**L39 全臂再生**（flip L34 −0.09 清除→L39 −2.17 完全再生强于 same −1.56）→L39 分离=中段从 gold+补空间（96.7% 范数）主动再生。gold 通道全层保持（操纵特异性成立）。PREREG v1.1 门口径勘误（配对差≠中位数差，第三次；判决方向不敏感）。
-- **P4218-P4219**：other 分量层带起源 MIDBAND_ACCUMULATION（glm 零 GPU+qwen GPU 27min，L34 诞生 glm +1.42/qwen −2.17 符号相反；传播 fate 分歧；L39 存活与 P4216 精确衔接）+理论 v3.19（五环闭合）。qwen_states_layers.npz 首次逐层态落盘。
-- **P4212-P4217**：cand 挤度否证（INSUFFICIENT_GEOM）→qwen 排序签名（RANK_SELECTIVITY_ABSENT_OR_DIVERGENT）→行范数+delta 占比否证（GEOM_NORM_BOTH_EXCLUDED）→理论 v3.17→**P4216 DR_PROJ_SWAP=STATE_SIDE_PROJECTION_SWAP（互换定位重大修正：Δr 投影反向成立，径向占比仅 16-22%）**→理论 v3.18。
-- **P4210-P4211**：SWAP_LOCUS（初判 READOUT_SIDE_MODEL_SPECIFIC，后经 P4216 修正为态侧投影）+理论 v3.16。
-- 挂起项：P3998（SAELens 6.x+gemma-3-4b）、63 臂 qwen 闭环、qwen 簇级 KO、qwen 全词表补采（可选降级）、4119 撞号择期、P6p 反向、复合律零命中、LEDGER 死链、MASTER_TABLE@p3968_s6。
+### P4438 复用原件
 
-## 6. 易犯错误清单（最新在前）
+P4438 未运行模型，未动权重。全部为已暴露材料的技术导入或 CPU 复算。下列本地目录均保留协议、日志、结果及中心回执，已读回，科学状态仍为 `unreviewed`。按运行 ID 查重，上传问题按原 ID 续传。
 
-- **dc 内容类口径=kd[wrong]**（P4394/P4395 勘误链定案）：delta=D[wrong]
-  的内容身份=行 wrong[j] 的类=kd[wrong]（P4340 kd=每行 donor 类配对；
-  delta_only 命中 kd[wrong] 0.81-0.99 vs ks[wrong] 0.00-0.16）。
-  **禁用 ks[wrong]**（P4391 探索脚本遗留误用曾致 P4394 v1.0 伪判决
-  ESCAPE_CONTENTWIN_MEPTHRESH，已作废）。
-- **口径勘误连带重标定≠gate-shopping**：v1.0 门基于错误口径标定时，
-  勘误后 PREREG 重标定+判决史登记（作废→失配→定案）为规范路径；
-  错误口径下的形式判决先如实记录再重标定。
-- **机制「阈值」主张需 CV 预测差**（P4396 定案）：样本内 LL/AIC 并列
-  +分割点跨折稳定=「描述性分割」充分证据；禁只凭样本内拟合优度主张
-  真实阈值。
-- **池化反差定位用 Oaxaca 三项分解**（P4391 定案工具）：成分项+非共有行
-  净差项+率差项；率差（符号不对称）须报占比。
-- **PREREG 门常量须与标定段数字自洽**（P4391 设计失误）：门 0.95 vs 标定
-  池化 0.912 的自相矛盾——冻结前自查门<标定最优值即败的组合；矛盾发生
-  时按 REPORT_STANDARD_v1 维持形式判决+登记性解读，不调门。
-- **report 门值复算的端点选择用显式映射**（P4391 事故）：`'P' in 'g8'`
-  恒 False 使 sumP 用错端点（dev=0.6063 伪失败）——禁字符 in 判断。
-- **分解门分母口径与 PREREG 文字逐字对齐**（P4390 事故）：G_DECOMP 首跑
-  分母误用 ep 组内下降得伪满分 1.0（PREREG 文字=全行端点降）——实现前
-  重读 PREREG 文字。
-- **round4 report 复算容差 5e-5**（P4390 trap 重演）：禁 1e-9 对 round4
-  存储值。
-- **bootstrap 必须成对重采 (x,y)**（P4388 事故）：只重采 x 不重采 y 使
-  CI 与点估计脱钩（ρ=−0.245 vs CI[−0.08,0.09]）——相关量 bootstrap
-  一律联合索引 (x[s], y[s])。
-- **冻结 report 口径读源码核对**（P4388 两次撞墙）：P4380 purity=逐步
-  majority 份额均值（majority 跨步可变）、hist=valid 行口径——禁按
-  变量名望文生义；锚定义先读源码。
-- **行级→步池化显式 tiled 数组**（P4387 两处广播错误）：156 行材料
-  复制到 624 池化时先构造 dc4/amb4，禁原地混用两套索引。
-- **P45.batch_prep 潜伏 bug**（P4319 命中）：`width=((mx+7)//8)*8` 在最长句
-  token 数恰为 8 的倍数时 `assert mx < width` 崩溃——新材料随机命中，历史
-  材料侥幸未中。修复=phase 脚本内 batch_prep_safe（`((mx+8)//8)*8`，非 8
-  倍数时与冻结规则张量逐位等同）；冻结共享模块未动。新采集脚本一律用
-  batch_prep_safe 或先对材料跑宽度预检。
+| 内容 | 运行 ID 与本地结果 |
+|---|---|
+| GLM 旧档，连同 P4429 的 [P4413 父件](tests/gpt5/result/routine-work/run-0jj51apu/server-receipt.json) | [routine-run-kudjd6hp-1797610101112865000](tests/gpt5/result/routine-work/run-kudjd6hp/server-receipt.json) |
+| 共同色序、全向量与其他颜色 | [p4438-review-1797610224974594700](tests/gpt5/result/p4438/review/conclusion.json) |
+| 精确末态复核 | [p4438-stable-1797610349503161400](tests/gpt5/result/p4438/sensitivity/conclusion.json) |
+| Qwen P3771 已曝光基线 | [routine-run-zun81ecs-1796475047209346000](tests/gpt5/result/routine-work/run-zun81ecs/server-receipt.json) |
+| 双问开发库与保护条件 | [p4438-guards-1797610431318366100](tests/gpt5/result/p4438/guards/conclusion.json) |
+| 身份与单元匹配 | [p4438-identity-1797610689339436400](tests/gpt5/result/p4438/identity/conclusion.json) |
+| 同物交集与去重 | [p4438-paired-1797610741394687700](tests/gpt5/result/p4438/paired/conclusion.json) |
 
-- **先落盘原始结果再跑 verdict**（P4239 事故）：verdict/后处理崩溃时整个 GPU 采集丢失
-  （35min 重跑）——main 结构应为「采集→写盘→判决→再写盘」，判决异常不损数据。
-- **后台任务输出重定向到文件时 TaskOutput 恒空**：进度一律查日志文件，勿反复 block 轮询。
-- **max6_of 须逐实体 gold 掩码**（P4231）：全局列排除在实体类覆盖不满 PARENTS 时（本批 3/7 类）把部分实体的 gold 列混入 max6，产生 dev 8.28/corr 0.949 的伪复现——复用冻结分析器函数原样（p2.max6_of），禁语义近似重写。
-- **SVD 臂构造器的 tail2 臂硬依赖 ks 含 k=2**（P4233 selftest）：P4228 冻结 ks 恰含 2 掩盖隐患；外部调用传任意 ks 须补 2 后丢弃多余臂，或先审源码约束。
+## 6. P4444 · 按首词判决区分两类参数
 
-- **前台长 GPU 任务会被 SIGTERM 截断**（P4228）：npz 未保存即丢，一律 run_in_background+日志文件推进监控。
-- **SVD rank 泄漏检查守卫**（P4228 selftest）：rank≤实体数时 Vt[k:] 可为空，零尺寸 reduce 崩。
-- **other 部分投影前须嵌入全坐标维**（P4229 selftest 捕获 2 处）：c[om] 是 6 维，直接 sub() 崩——先嵌入 7 维 full 向量再 U.T@ 投影。
-- **open('w') 先截断后校验**（P4224 事故）：`open(p,'w',newline=...)` 参数非法时文件已被清空——写入前先构造完整内容变量，用单次 Write/Edit；HEREDOC 内嵌 Python 时转义易错，改用工具。
-- **偏 Spearman 须加相对尺度退化防护**（P4225 selftest）：完全共线控制变量 lstsq 残差=机器噪声（1e-13），绕过 std==0 检查给出伪相关；防护 std(resid)<1e-8·std(rank)。
-- **次级面板强相关禁升级主结论**（P4224→P4225 教训链）：混杂控制前 ρ=0.664 只登记线索；G-F1 偏相关设计即执行该纪律。
-- **renorm 后 s 禁从范数反推**（P4222 selftest）：重归一使 ‖v_mod‖=‖v_orig‖→反推恒=1；s 须构造显式传递（s_arrs 落盘）；多臂参照对照表逐臂核对。
-- **配对差 med ≠ 中位数差**（P4220，第三次同类教训）：门常量从权威冻结表（report_main.json separation_table）取，禁从 npz 中位数手工重算。
-- **capture 态一律 float32**（P4218）：float16 量化污染投影统计。
-- **round 落盘容差按存储精度分档**：float16 lg→0.02；float32 GPU→6e-4；round3−round3→1.5e-3；round4→5e-5。
-- **row_ix 行映射**：冻结态 npz 全表序 vs smoke 子集须显式映射（36/252/smoke 三分支）。
-- **宽矩阵随机基**：行空间正交基用投影后 SVD 的 Vt；np.linalg.qr 对宽矩阵返回 Q(m×m)，行向量维度错误。
-- **f-string 跨行语法错**（两次）：长表达式先赋值再插值。
-- **smoke 不预示判决**（三演证明）：smoke 只验机器；纯离线分析相位 smoke≈main 属预期。
-- 迭代排斥投影公式禁标量广播；numpy bool 进 JSON 前 bool()；McNemar/wilcoxon 全零差显式 p=1.0；后台任务禁 shell `&`；脚本路径禁 getcwd 锚定；恢复率一律 P4143 位移口径。
+**仅数学推导和隔离核验。** 设西瓜与菠菜的原首选词元都为同一个“绿”，要求分别单独改为同一个“蓝”，其余对象原词元仍唯一获胜。在末层无偏置读出、未共享权重和实数算术下，只改 B39 下投影的一列时，该列只能单选「单元输出除以原绿蓝未归一分差」的正向或负向极端。两对象复用同列做反向保护，各组问法必须同号、两组异号。每列至多两个对象，本机 Qwen3-14B 的 17,408 列对应 34,816 的**条件上限**。不能外推到已有知识容量、混合词元、上投影或多列。P4439 的组分数不满足同词元条件。用[严格区间判据](tests/gpt5/p4444_column.py)须另验全词表、BF16 和完整行为。
+
+**新增判断依据。** 只改上投影单个权重的效应取决于门值与该输入坐标的乘积，再乘下投影对应列。给定两个无冲突的独热地址，[门控算例](tests/gpt5/test_p4444_gate.py)可用 1,000 × 1,000 个权重逐项保存八色，单独改一项而保留其他门后输出。该构造直接假定地址，未解释真实问法如何生成地址。八色分配、位宽和 1/14 容差都限定在算例内。百万个地址不等于百万个实测物义。
+
+**复用顺序不变。** 先完成第 5 节的原号恢复与既定复算。只有完成行为校准和上游定位后，才考虑实际参数干预。P4439 第二版本地 read.npz 有 b39 单元乘积和 final 末态，紧凑包不含 b39。两组不同的门值和上投影值可能产生相同乘积。先查同次门值和实际输入能否还原，不能用乘积冒充。没有新增 GPU 排队。
+
+## 7. P4445 · 末态能否反推出精确改色所需的输入
+
+**进度和证据范围。** 2026-12-18 12:06 只读复核仍报 HTTP 507，余量与保留线都显示 0.25 GiB。[状态与哈希](tests/gpt5/result/p4445/status.json)记录两批 39 件本地文件复核通过，仍有 533,650,732 字节待确认。第 5 节恢复入口不变。无新查重号或运行号，未分析真实激活、启动 GPU 或修改模型。下列结果来自算术与 [15 项隔离检查](tests/gpt5/result/p4445/engineering/fixture.log)。
+
+**不直接相减。** 举例让瓜皮和菠菜原来都答绿。二维固定权重算例中，门后乘积与末态完全相同，输入第二坐标却可为正负 1/1024。同改一个上投影权重，前者变蓝，后者更偏绿。已知写入与末态第二坐标都为 1，BF16 下有 30,337 个不同的残差值与之相容。该算例计入归一化后有 25,167 个不同输入。计数不表示真实模型出现歧义的概率。不能把 P4439 的 sham 乘积和末态相减当作上投影输入，也不能据此断言具体样本必有多解。
+
+**旧数据复用标准。** 若能核实同次、同精度的写入值，可用[逐坐标反查](tests/gpt5/p4445_inverse.py)。空集先排查边界或内核，每维唯一还要重放归一化和门控，多解时结合上游约束或直接记录检验。只要所有可行解给出相同判决，仍可保留该判决。P4439 自然前向和重算支路分开，严禁跨支路拼接。先利用已存量完成第 5 节两轮 CPU 复算，勿为本例重采 P4439。
+
+**待测新版。** [准备入口](tests/gpt5/p4445_prepare.py)只校验原方案、题目和脚本并冻结协议。真实运行须用 [GPT5 日常运行器](tests/gpt5/run_routine_test.py) 传入 [共同采集脚本](tests/gpt5/p4445_capture.py)，参数为空。各版协议和题面须成对使用，先查重并核对 P4440 完整回执。沿用 Qwen3-14B，单任务 45 分钟、4 GiB 磁盘预算，串行执行。没有自动排队。
+
+| 新协议与原题面 | 采集增量 | 停止条件 |
+|---|---|---|
+| [phrase 协议](tests/gpt5/result/p4445/phrase.plan.json) · [原题](tests/gpt5/result/p4440/phrase.questions.json) | 168 条缺格，新增 31,361,232 字节原始数值 | B34 选定单元乘积、B39 答前残差与同次母版记录任一位不符，停止解释 |
+| [route 协议](tests/gpt5/result/p4445/route.plan.json) · [原题](tests/gpt5/result/p4440/route.questions.json) | 原 24 题 × 17 条件，新增 76,162,992 字节原始数值 | 原样与重复的七项数据不一致，或第 4 节的隔离对照无效，停止通路推断 |
+
+两版均在答前末位置记录 B34 原 51 个单元与 B39 全部 17,408 个单元的门值、上投影和乘积，另记两个块的归一化前后输入、写入与输出。乘积和残差相加都要逐位复核。题目、样本归属与主判据不变。新增量不含原文件、索引和压缩开销。两份方案均沿用暴露材料，缺独立确认和跨模型证据。新增字段只支持定位和提出后续检验，不能计为已找到单物体参数。
+
+## 8. P4446 · 改西瓜瓤时也要保护整瓜
+
+**只完成数学推导和无模型检查。** [本地记录](tests/gpt5/result/p4446/status.json)列出 39 件原件核对状态和两次 HTTP 507 复查。没有实际激活复算、模型前向或参数改动。P4441、P4443 仍按第 5 节恢复，勿将本节算法当成该两项的新增验收门槛。
+
+**同一位置的保护下限。** 若同句框、同语序下，整瓜输入恰为瓜皮和瓤输入的加权平均，分别独立尝试只改皮、只改瓤，至少一个方向会让另一部位或整体的局部写入变化量达到该次目标变化量的 1/3。这里允许两次选不同参数，但限制在同一个固定输入的线性位置。近似平均时，[整体保护判据](tests/gpt5/p4446_whole.py)可逐坐标检查全部混合权重，给出一个可核对的严格排除上界。未找到上界仍可用原有线性规划判断。不能由此推出生成损伤率或断定模型以平均值存色。
+
+**单参数筛选。** 在固定门值和归一化输入下，单改上投影一个权重的局部响应正比于两者对应坐标的乘积。要求各目标问法同号且所有保护项绝对量小于最弱目标时，一个参数最多服务一个互为保护的目标组。[分块筛选](tests/gpt5/p4446_scalar.py)同时统计所有组，另有独立复核函数锁定同一剂量。与 P4444 的首词翻转界及 P4441 的预算 16 分开。参考[穷举检查](tests/gpt5/result/p4446/engineering/fixture.log)、[整体判据检查](tests/gpt5/result/p4446/engineering/whole.log)和[构造矩阵尺寸检查](tests/gpt5/result/p4446/engineering/width.log)。
+
+**防止缺测被算成通过。** P4440 在 20 个物名 × 2 套问法 × 2 个顺序上已有 80 个皮、瓤、整体三元组，原生输入可供五个受检矩阵按各自同一训练尺度配对。先完成原定复算。若需要解释失败，另按 §6.2 查重登记并复用这些行，分开报告仅皮瓤、再加整体、再加异物的约束。P4445 的[交叉补格和通路选题](tests/gpt5/p4440_prepare_path.py#L49)均排除了整体题，且原 248 问未保存匹配的 B39 门值与输入。不能跨矩阵、跨支路拼接成完整对照。旧题足以诊断时不加采。若上投影候选确有保留价值，再单独冻结最小匹配整体对照，原版协议不改。
+
+## 9. P4447 · 先验证题目能否识别绑定，再定位哪组保护要求冲突
+
+**12:29 原号回执仍为 HTTP 507。** 当前仅有[本地状态](tests/gpt5/result/p4447/status.json)、代码审查、推导和隔离检查。没有新增真实结果。中心恢复前保留 39 件原件和原计划，不启动其它合成研究替代真实复算。
+
+**两处评分限制。** [P4440 题面](tests/gpt5/p4440_design.py#L240)把 80 条整体、8 条匿名题的 gold 均设为 −1。可比较编辑前后原词是否保留、分数和局部响应漂移。没有人工标签就不能认定答对。P4439 的同色配对和 P4440 的整体问题分开。[旧 whole_only](tests/gpt5/p4440_order.py#L206)把整体答案重复给皮和瓤。两色不同必得零，不能据此排除物体分与部位分相加的规则。原双问命中计数不受此限制影响。
+
+**行为对照。** 对同一问法及语序、每个物义一对严格颜色赢家，若所有答案可由物体色分加共享部位色分得到，皮色相对瓤色必须服从同一排序。绿皮红瓤和红皮绿瓤不能同时输出，三色环也能排除这类加法。用[精确上限](tests/gpt5/p4447_additive.py)分别对人类参照和原模型赢家检查。先判材料有没有区分力，另报缺答、并列和同色项。对同一已知集合拟合到上限不算迁移。此项已在第 15 节用真实保存数据完成本地复核。若材料没有颜色环，优先补有独立来源且口径一致的反向或循环组合，不扩大同向重复样本。
+
+**参数对照。** [冻结规则](tests/gpt5/result/p4447/guards.rule.json)和[入口](tests/gpt5/p4447_guard_plan.py)只处理几何。先恢复原件并完成 P4441、P4443，再按需要执行 `python tests/gpt5/p4447_guard_plan.py check`。核对查重回执、来源与匹配后执行 `run --preflight-id <已复核编号>`。每个矩阵沿用 P4441 合并四问的尺度和全保护证明，四组约束为另一部位 4 行、整体 4 行、其他具名物体 228 行及匿名 8 行。比较所有 16 个组合。只有严格排除且删任意一组即有可行解时才列为最小冲突。允许存在多个最小冲突。无保护即失败另列。60 个目标与位置组合、960 种约束、800 个三元组方向是待分析数量。只得到[隔离检查](tests/gpt5/result/p4447/engineering/fixture.log)和[加法检查](tests/gpt5/result/p4447/engineering/additive.log)，无参数改写或因果结论。
+
+## 10. P4448 · 西瓜有物名和部位的交互，但五个位置都未达到跨问法写入要求
+
+**本地待补审。** 用户仅对 P4441 与 P4443 共 240 项冻结 CPU 复算作本次例外。P4440 原号 12:37 回执查询仍为 HTTP 507。没有中心查重号、新运行号、复现或科学登记。[本地状态](tests/gpt5/result/p4448/status.json) · [来源与指纹](tests/gpt5/result/p4448/pending/inputs.json) · [两批结果索引](tests/gpt5/result/p4448/pending/local-index.json) · [逐位置和逐方向汇总](tests/gpt5/result/p4448/summary.json)。用 `python -B -X utf8 tests/gpt5/p4448_report.py` 只读核验已有汇总。不要再运行一次性复算入口。未启动模型，没有测试实际改色。
+
+**局部选择。** Qwen3-14B 答前末位，B28、B29、B30、B32 各自的 O 投影选列与 B34 down 的 51 列分别求解。统一训练尺度，系数绝对值之和至多 16，目标最小响应至少 1，保护最大绝对值至多 0.1。六物名两部位五处合并问法 60/60 项上界均低于 1，最高 0.47689。西瓜皮最高 0.32847，瓤最高 0.28243。B28 皮的可行下界也约为 0.32847，超过严格物名项加部位项所允许的 0.3。选定输入含有交互，不足以说明是颜色知识，也不排除最终色分相加。单套问法训练只有 1/120 达标，跨到另一套 0/120，单列训练和迁移均为零。详见[原区间](tests/gpt5/result/p4448/pending/p4441/case_results.jsonl.gz)与[证明系数](tests/gpt5/result/p4448/pending/p4441/witnesses.npz)。
+
+**最有用的反例是 B28 西瓜皮 b28_0_0_joint。** 训练时两题最弱响应 1.09401，保护 0/122 越界。换成含 outer surface 的另一套问法，最弱只有 0.18062，整瓜漂移 0.20015，保护 19/122 越界。放大到至少约 5.537 倍才能选中最弱瓜皮，整瓜只容许约 0.500 倍。外部 v1 最大漂移落在瓜瓤，原值 −0.89479。两套外部题的物名语言、问法和计算边界都要另列，不能归因于某个词。每个方向检验 12 条目标、1,036 条保护，60 个既定方向没有一个可用正倍数满足全部要求。[方向及四角](tests/gpt5/result/p4448/pending/p4443/directions.jsonl.gz) · [逐题值](tests/gpt5/result/p4448/pending/p4443/case_results.jsonl.gz)。不能把这些值解释成改色率、答错数或修改后的输出。停止本批方向调幅与相同列重试。
+
+**接续顺序。** 先按第 5 节验回两批原件，做查重和补审，明确披露例外与同一批已见材料。若中心不支持接收此前未登记的计算，按协议重新登记同版复核，核对原区间判定、方向和逐行结果，保留差异。禁止倒填回执。第 9 节的保护冲突定位已在 P4450 完成本地复算，正式复核仍需验回母件。无保护已失败就先查预算和输入幅度。某项漂移最大不足以证明该组约束是根因。另验材料是否区分最终色分加法，再决定是否需要第 7 节的 168 条交叉补题。只追踪能在留出中预测上述失败的原生计算。未验证其他列、多处协同、上游门控、持久改色或百万容量。
+
+## 11. P4449 · 先判别哪些保护要求足以造成失败
+
+**P4449 当时原件未齐，P4447 后续预览见第 12 节。** [状态与断点](tests/gpt5/result/p4449/status.json) · [P4441 查重](tests/gpt5/result/p4441/check-1797619704476609400.json) · [预传记录](tests/gpt5/result/p4449/objects.json)。12:47 后普通查询部分恢复。P4440 原号仍 running，P4439 仍是先前已验证的部分清单。两次续传分别在 pilot_states_00.npz 和 states_16.npz 遇 507。中心报告可用约 0.26 GiB，保留线 0.25 GiB。P4440 的 pilot_native.npz 和 panel_native.npz 已由原协议接收，不代表整批验回。P4441 查重获得 50 条登记匹配，返回记录中 0 条同分析键、1 条同采集键。该回执不能用于 P4447，也没有新运行号。仍按第 5 节两份完整清单同号续传并重查，别再采集旧题。
+
+**判断要分三步。** 以只改瓜皮为例。只保护瓤能做到、再加整瓜做不到，符合 P4447 的原假设。另看只保护整瓜是否可行，区分整瓜单独排除和两项组合才排除。最后看全部要求中仅释放整瓜能否恢复。这要求整瓜存在于每个最小冲突中，完整判定前不能由漂移最大推出。放宽要求只供诊断。正式运行取得真实回执后，用 [核验程序](tests/gpt5/p4449_guard_review.py)检查各组合、全部最小冲突与最小释放方案。运行命令为 `python tests/gpt5/p4449_guard_review.py`。未决单列，不把传播上界视为实际最优值。
+
+**已知上界的数学含义。** 沿用 P4448 待补审边界，仍要求四道目标局部响应至少为 1。在五个矩阵各自选定列和原尺度下，即使重选方向，保护仍限 0.1 时系数预算须从 16 提至瓜皮大于 48、瓤大于 56。另一种情况是固定预算 16，此时至少一个保护项的绝对值必须分别大于 0.30 或 0.35。这些是必要条件，不能据此调整验收门槛。若候选在原预算线性项上增加同单位的逐题修正，最大修正绝对值须分别大于 2/13 或 5/27。详见[推导](research/gpt5/docs/AGI_GPT5_MEMO.md#L1684)和[代数检查](tests/gpt5/result/p4449/engineering/limits.log)。本轮只做了[隔离工程核验](tests/gpt5/result/p4449/engineering/logic.log)、推导和原件恢复工作。无新激活分析，未运行模型或修改权重。
+
+## 12. P4450 · 西瓜部位选择为什么会误伤其他响应
+
+**已做，勿另起同题。** 按用户对上轮问题的肯定回复，一次性复算 P4447 的冻结方案。[独立查重回执](tests/gpt5/result/p4450/preflight.json)仅对本地母件标注版有效，返回 50 条登记记录中一条同采集、零条同分析键。P4440 同号续传 12:55 仍为 HTTP 507。没有中心运行号，尚未补审或独立复现。原件和正式恢复见第 5、11 节。[状态](tests/gpt5/result/p4450/status.json) · [全部 60 项及各 16 个保护组合](tests/gpt5/result/p4450/summary.json) · [证明索引](tests/gpt5/result/p4450/pending/local-index.json) · [整数复核](tests/gpt5/result/p4450/verification.json)。只读复查已有汇总可用 `python tests/gpt5/p4450_guard_local.py audit`。不要再次调用 local 或拿预览当正式父件。
+
+**优先引用的例子。** Qwen3-14B 答前，B29 H14、H10 的 256 个 O 投影输入列，合并两种问法和两种顺序，系数绝对值之和至多 16，保护绝对偏移至多 0.1，目标最弱响应至少 1。选择瓜瓤时，仅保瓜皮得 1.31366，仅保其他具名条目及匿名 236 行得 2.64595，仅保整瓜 4 行就降到 0.76083。即使不保整瓜，保瓜皮加其他具名条目也只有 0.36963，瓜皮加匿名为 0.43837。全保只有 0.28243。每个组合允许重选系数。选皮有相同三个最小冲突。B29 是西瓜唯一能单独保住另一部位的位置。无保护 10/10 可行，只保 236 行 8/10，只保整瓜 0/10。
+
+**不能推广为所有物体。** 六个条目两部位五处的 60 项中，无保护 58 项可行，仅保同物另一部位 12 项，仅保整体 3 项，同时保护两者仅 1 项，即 B29 McIntosh 苹果内部。其余 236 行独立保护有 36 项可行。全保护、仅取消任意一组均无可行项。三行充分排除 342/800，未命中不构成可行证明。960 组中的 539 个传播上界只用于排除，不作最优值。整体与匿名无颜色真值。这些是已见输入上的局部算术结果，未编辑模型。
+
+**P4450 当时的计划，P4452 已在本地完成。** 按原号恢复并补审后，对[下一轮规则](tests/gpt5/result/p4450/split.rule.json)另行查重登记。比较原始有符号写入、单路负值截断、两路各截断后取较小响应。两路分别保护同物的另外两组、其他条目和匿名，总预算合计 16。若单路截断也可行，不能把改善归给两路分工。两路失败只排除这一固定分工。必须保留截断前负漂移、参数数量与保护失败。现有[求解器](tests/gpt5/p4450_split.py)只通过[构造检查](tests/gpt5/result/p4450/engineering/split.log)，当时没有跑真实输入。继续把外部选择、原模型计算、重载后编辑与百万规模分开。
+
+## 13. P4451 · 截断后为零，已有信号仍可能变化
+
+**P4451 当时仅完成查重。真实数据比较见第 14 节。** [受信中心回执](tests/gpt5/result/p4451/check-1797620923349196300.json)对应[比较方案](tests/gpt5/result/p4451/comparison.plan.json)。50 条登记匹配中相同分析键 0 条，同采集 1 条即 P4440。13:05、13:09 续传 pilot_states_00.npz 仍遇 HTTP 507。母件验回状态见[本轮记录](tests/gpt5/result/p4451/status.json)。归档恢复和补审见第 5、11、12 节，保留已有 248 题和全部证明。按有效期重新查重并核对已有同版工作。正式入口为 `python tests/gpt5/p4451_compare.py check` 和 `python tests/gpt5/p4451_compare.py run --preflight-id <已复核编号>`，使用受控会话。缺 P4441 或 P4447 正式回执时会在领号前停止。P4450 一次性例外已使用。新增离线复算须有单独许可。
+
+**比较口径。** 固定第 12 节的四道目标和 244 行保护，复用原有符号证明，新增单路截断和两路固定分工各 60 项，总系数预算各 16。[逐行核验](tests/gpt5/p4451_scores.py)保存各路原始响应、取小值、最终输出、负向越界、系数个数和范数。B29 瓜皮、瓤两方向都须双路有解且单路上界严格小于 1 才记共同优势。单路截断可行就不能归功给两路。主方向由已见材料选出，未作盲测。[8 项隔离检查的比较部分](tests/gpt5/result/p4451/engineering/compare.log)与[代数部分](tests/gpt5/result/p4451/engineering/gate_change.log)均通过。P4451 当时无真实比较数据。
+
+**关键推论。** 沿用待补审上界，若 B29 单路截断选瓜瓤成功，至少一道保护题的原始响应低于 −0.353。若两路分工成功，同物一路至少一道整瓜题低于 −0.131。数值均属局部响应。设整瓜初值为 1，变化 −0.4，直接截断变化得到零，实际截断前后从 1 到 0.6。检查已有通道时须核对初值和新旧输出差。新加一条原输出为零的支路另作说明。[判据程序](tests/gpt5/p4451_gate_change.py)只描述假设的取小和截断函数，不能当作 Qwen 已有计算机制。
+
+## 14. P4452 · 只选瓜瓤，三道整瓜题已足以排除原分工
+
+**当地时间 2026-12-18 16:36。** 按用户指令，本次跳过中心归档。复用第 13 节原查重回执和同一冻结方案，核验输入、脚本和证明后完成本地 CPU 复算，无新采集、GPU 或改权。原号与中心状态未动。保留[本地状态](tests/gpt5/result/p4452/status.json)、[复算索引](tests/gpt5/result/p4452/pending/local-index.json)、[60 组表格](tests/gpt5/result/p4452/comparison.csv)、[精确界和题号](tests/gpt5/result/p4452/summary.json)与[数学推导](research/gpt5/docs/AGI_GPT5_MEMO.md#L1905)。只核验现有结果用 `python -B -X utf8 tests/gpt5/p4452_report.py verify`，不要重复启动 local。仅同机复核，均为已见开发材料，不能代替独立确认。
+
+**比较已结案。** 复用 60 组原有符号基线，新增单路截断与固定双路各 60 项。每项 4 目标、244 保护，目标最低 1，保护上限 0.1，总系数绝对值上限 16。读回 14,880 行三种输出与证明。双路在 51 组提高、9 组下降，三类方法各 60 组均被严格排除。B29 选瓤上界依次约 0.28243、0.59683、0.64451，选皮约 0.31154、0.67365、0.72627。选瓤双路候选有 107/244 行在取小后截断前低于 −0.1，选皮为 164/244。这些是局部分数，非受损事实计数。
+
+**可复用的反例。** B29 H14、H10 的 256 个 O 投影输入列共用除数 8。选瓤时只用 0:0:NP:2、0:1:NP:2、0:1:PN:2 三道整瓜保护，第一路独享全部预算，上界仍约 0.76083。选皮时用 0:1:NP:2、0:1:PN:1、0:1:PN:2 两整一瓤，上界约 0.89837。三行足够，未证最少。两路按原分工的合计必要预算分别至少约 26.343、22.975，未调整预算。该推论直接来自已保存的乘子，不排除重分工、其他位置或原模型非线性。
+
+**P4452 当时的下一步与停止条件。** 颜色排序已在第 15 节完成。原问题是区分物体与部位简单相加和必须依赖具体组合的回答。按原题同框同序、原模型和参照分开核算。缺区分力时不扩大同向样本。参数侧先查原件是否保留相同位置和单位的候选列。沿用当前分工且仅给第一路扩列时，用[筛选程序](tests/gpt5/p4452_screen.py)和[精确阈值](tests/gpt5/result/p4452/engineering/checks.json)，任意多列的最大加权差绝对值仍低于选皮约 0.06404、选瓤约 0.06565 的相应门槛便停止。超过门槛也要重验全保护，禁止以三道题替代验收。门值、上投影和真实输入缺失时不从乘积反推。新数据分析另行查重。未验证同色异物双向编辑、重载、未见问法或百万容量。
+
+## 15. P4453 · 西瓜和龙眼的红白分差与 B34 候选单元
+
+**2026-12-18 17:04，本地复算已完成。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L1970) · [80 对明细](tests/gpt5/result/p4453/pairs.csv) · [分组比较](tests/gpt5/result/p4453/summary.csv) · [逐层差异](tests/gpt5/result/p4453/field.csv) · [分解表](tests/gpt5/result/p4453/path.csv) · [单元明细](tests/gpt5/result/p4453_b34/local/units.csv)。依次查重[排序](tests/gpt5/result/p4453/preflight.json)、[前两名](tests/gpt5/result/p4453/tokens/preflight.json)、[末层](tests/gpt5/result/p4453/readout/preflight.json)、[逐参数](tests/gpt5/result/p4453_b34/preflight.json)，每项均无同分析键、同采集为 P4440。按用户指令跳过中心归档，未登记、未上传。未重跑 Transformer 块。CUDA 只用原 BF16 末层归一化和输出权重，248 行原存 16 个数逐位相等。共享显存计数缺失。
+
+**避免混淆三种结论。** 各固定问法和次序下，按物体自由设分再加共享部位分，可以同时构造所有 20 个参考色对，也可以另行构造所有 20 个模型色组赢家。第二套实际两处首词均答对为 0/20。赢家不能排除加法。只用前两名时 7 个主要对象缺少反证，补回 48 个未合并词元的分数后，主要组四条件的同词元数物名上均能排除分数精确相加。按不同对象的皮减瓤、红减白交叉核算，西瓜对龙眼第一套两种顺序为 −29 和 −24.125，第二套为 −1.40625 和 +0.03125，最后一个与数值余项同量级。对象对均已用于发现。不能声称跨问法稳定。
+
+**原生候选与反例。** 固定共同归一化尺度，第一套西瓜与龙眼、麦金托什苹果与 Albion 草莓的红白交互中，B34 整块增量绝对值均为最大。第二套先部位时换到 B39。B34 原存 51 列来自 P3771 两组去重，9998 曾同时入选。在 8 个条件中它在这 51 个单元里绝对投影贡献均排首位。第一套先物名，西瓜对龙眼整块约 −16.90，51 列合计 −15.75，9998 约 −11.53，单个参数 [4450,9998] 约 −0.082。未测同层剩余 17,357 个输入。投影存在抵消，不能推出因果或单条编辑。B29 只有原 256 列，不能直接扩列解决第 14 节冲突。
+
+**P4453 复查和原计划进展。** 先读[本地索引](tests/gpt5/result/p4453/status.json)和[最终核验](tests/gpt5/result/p4453_b34/verification.json)。用 `python -B -X utf8 tests/gpt5/p4453_verify.py` 恢复 JSON 数字键并逐值核验，不要用冻结版 p4453_local.py verify。核查逐参数可运行 `python -B -X utf8 tests/gpt5/p4453/review.py`。旧 20 名全已见，不再报告盲测。第 16 节已执行实际关闭、等幅对照、假操作、恢复和门值及上投影互换。新属留出和物体定位仍待做。
+
+## 16. P4454 · B34 单元 9998 的局部因果作用与白色果肉反例
+
+**2026-12-18 18:16，本机 Qwen3-14B。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L2053) · [本地索引](tests/gpt5/result/p4454/status.json) · [主判](tests/gpt5/result/p4454/local/conclusion.json) · [补试](tests/gpt5/result/p4454/follow/local/conclusion.json) · [逐题](tests/gpt5/result/p4454/responses.csv) · [分组](tests/gpt5/result/p4454/effects.csv)。两次只做[主试查重](tests/gpt5/result/p4454/preflight.json)和[补试查重](tests/gpt5/result/p4454/follow/preflight.json)，各无同采集、同分析键，按用户要求跳过中心归档，未登记或上传。原模型 CUDA 串行运行，两份索引均核验通过，共享显存读数不可用。同机复算，未独立复现。
+
+**哪些判定已经结束。** 旧 248 题加原冻交叉组合 168 题，20 名 19 属全已见。26 个主条件、11 个补试条件含基线与关闭两次复跑。只改变提示末位 B34 MLP 内部值并真实执行下游，未改权重。主判使用指令 0 的 skin/flesh、两个对象对和两种次序。关 9998 后西瓜对龙眼的红白交互减弱 23.71%/24.61%，麦金托什苹果对 Albion 草莓为 35.20%/38.32%。16 道主问题原首词全对且关闭后不变，西瓜对龙眼的变化主要来自龙眼肉。原案要求四项均达 25%，仅过 2 项，剂量过 3 项，51 个中仅恢复 9998 过 4 项。旧 51 个外的自然关闭对照合幅 0/8，要求至少 4/8。等幅方向的结果不能补过。全层按自然写入幅度筛选仅另有 7339、15287 合幅，补试胜两者且能在关三者后单独救回分差均 4/4。原案维持失败。[分差](tests/gpt5/result/p4454/contrasts.csv) · [按题拆分和分支互换](tests/gpt5/result/p4454/follow_contrasts.csv)
+
+**最值得复核的线索，事后分组。** 全部 320 道具名部位首词对 135 → 116，失 25 得 6。指令 0 合并两种部位用词，原对的内部白色题失 20/33（7 个物名，17 道改为别色、1 并列、2 非颜色），其他内部色失 0/37。三者全关另失 21/33，其中单留 9998 恢复 21/21，单留 7339 或 15287 恢复 1/21 或 2/21。单留 9998 对其他内部色却只保留 30/37。指令 1 内部白原对 0/40，无法判断保留。整体 80、匿名 16 各有 4 道在单关时首位或并列变化，不能计成改错。[内部色分母](tests/gpt5/result/p4454/inner.csv) · [青苹果原分数](tests/gpt5/result/p4454/apple.csv)。Granny Smith 问 flesh 时关单元使白肉变绿，问 edible interior 时仍白。皮、肉两题只互换 9998 的上投影值，指令 0 的四个配对都变成白皮绿肉，单换门值均维持绿皮白肉。两题反向翻转排除固定输出偏置，但互换使用供体激活，不能证明单条事实存址或持久编辑。320 题的红白分差到双换的均方根距离，单换上投影 1.080，单换门 5.494。
+
+**P4454 恢复与接续。** 运行 `python -B -X utf8 tests/gpt5/p4454_examples.py` 可从两个本地索引读回核验和复算所有表，无需模型。保留[主试文件清单](tests/gpt5/result/p4454/local/index.json)、[补试清单](tests/gpt5/result/p4454/follow/local/index.json)与[举例校验](tests/gpt5/result/p4454/examples.json)。已有 B34 前 416×64 全位置、B34/B39 原生门值、上投影和乘积、168 题交叉全层以及各条件六处下游末位状态，勿重采。上投影与新物名干预见第 17 节。按真实色标和属隔离的交叉验证仍待做。
+
+## 17. P4455 · 白色首词的共享作用和 B33 单元 3503 的作用范围
+
+**2026-12-18 18:38，Qwen3-14B 本机完成。** [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L2114) · [总核验与回执](tests/gpt5/result/p4455/verification.json) · [干预合并表](tests/gpt5/result/p4455/comparison.csv) · [验证题原分数和候选路径](tests/gpt5/result/p4455/panel2/local/cases.csv) · [含发现组的逐题答案](tests/gpt5/result/p4455/panel2/answers.csv)。按用户要求跳过中心归档。五次查重各 50 个登记、14 个历史匹配，无同分析键。未登记上传，非独立节点复现。原样、关闭、恢复、交换及自然对照的计算与判定分开保存。
+
+**旧题定位已经完成。** [复算](tests/gpt5/result/p4455/revised/local/conclusion.json)逐项核对 416 题的 B34 上投影行与实际输入，容差内 416/416、按 BF16 舍入相同 414/416。青苹果皮肉差为 7.906，按共同尺度进入 B34 前已有 7.930，B34 注意力后增量仅 0.091。去除每种问法共有的皮肉差，旧第一套 B33 的协方差份额 67.41%，第二套 23.86%，不可当因果份额。按属重选 128 个原生坐标未达到原幅度预测要求。[逐坐标](tests/gpt5/result/p4455/revised/local/coordinates.csv) · [逐层](tests/gpt5/result/p4455/revised/local/cases.csv)。首次 CSV 列名冲突已修复。
+
+**对 P4454 的修正。** 首轮发现组第二句式只 43/96 直接答唯一颜色，停止并改为填空，复用第一句式 96 题已有前缀。修订版发现 24 名、验证 80 名，各 8 题。按物名切分，非严格按属或原料切分。验证 640 题有 574 道本来以唯一颜色开头。关 9998 后白色失 127/204（99 转别色、27 非色、1 并列），其他色失 13/370。外部白色失 29/34，内部失 98/170。扇贝原来内外均白，关闭后四个问法都是外棕内白，内部白色优势仍下降。不能把首词保住视为无损。只验证读出行为，没有独立事实标签。
+
+**判决和限制。** [主试](tests/gpt5/result/p4455/panel2/local/conclusion.json)中 7339、15287 幅度仅为目标 0.612、0.413，严格选择性未过。另按发现组匹配唯一合幅单元 15391，单关仅失白色 3/204，再加四个逐题同幅方向，[补试](tests/gpt5/result/p4455/panel2/matched/local/conclusion.json)内外两项通过，原判不覆盖。发现组用 9998 乘积预测验证组关闭造成的白色优势变化，RMSE 1.114，恒定偏移 3.392，句式次序部位均值 2.911。新两套句式中 B33 MLP 对中心化外减内差的协方差份额 44.11%、49.29%，进入 B33 前已有 53.76%、44.91%。发现选中第 3503 号，实际关掉后目标上投影差的份额仅 2.44%、2.66%，低于 10% 门，输出变化也低于门槛。停止将其当作单一主路径。
+
+**P4455 复查入口。** `python -B -X utf8 tests/gpt5/p4455_verify.py` 可本地 CPU 核验。已有 [B33 前全位置、逐层四位置与 B33/B34 原生乘积清单](tests/gpt5/result/p4455/panel2/local/index.json)和[补试清单](tests/gpt5/result/p4455/panel2/matched/local/index.json)。后续组干预和新材料见第 18 节。
+
+## 18. P4456 · 9998 的跨材料白色效应、上游组失效与统一调分反例
+
+**2026-12-18 19:00，本机 Qwen3-14B。** [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L2192) · [两组原场清单与查重回执](tests/gpt5/result/p4456/verification.json) · [各臂分母及损失](tests/gpt5/result/p4456/comparison.csv) · [补充查重](tests/gpt5/result/p4456/birds/offset/preflight.json) · [补充复算清单](tests/gpt5/result/p4456/birds/offset/local/index.json)。三次只读查重均无相同分析键，按用户要求跳过中心归档，未登记上传。9 项工程检查通过。只在原模型末位干预和复算，未改权重，未跨节点验证。
+
+**先看反例。** [鸟类逐题表](tests/gpt5/result/p4456/birds/local/cases.csv)的美洲鹮鹳 b9，参考躯干白、飞羽黑。原来两处都答白，关 9998 后回答灰、黑。四个问法的总分仍是 4/8，答对的部位完全对调。关 B33 正向组后本例 8/8，统一压白也能在 11 色内达到 8/8，单例成功不足以证明事实定位。[逐种来源](tests/gpt5/p4456_references.tsv) · [鸟类结果](tests/gpt5/result/p4456/birds/local/conclusion.json)。
+
+**新题判决。** 8 种校准、32 种留出，冻结的食物候选未按鸟类结果重选。留出 256 题原答对 135，关 9998 丢 53、纠正 9，余 91。白色丢 52/65，其他丢 1/70（其中原正确黑色占 53/70）。按物种等权的损失率差为 82.61 个百分点，物种重抽区间 67.87–94.52。15391 幅度比 0.892，白色丢 0/65。原先错答白的 9 题中有 7 题纠正。[同种两处原本都对的 36 对](tests/gpt5/result/p4456/jointly_correct.csv)来自 13 种，关后白色丢 30、另一部位丢 1。[开封后统一调分复算](tests/gpt5/result/p4456/birds/offset/local/cases.csv)中，P4455 的乘积公式预测关闭造成的白色分差变化，RMSE 0.898，统一调分 2.702。各自模拟的 11 色胜者与关闭后相同 240、220 题。5 题的非白胜者变化无法仅靠调白复现。这里检验的是首词和分数，不是定位某一物种事实。
+
+**上游和同色限制。** [原题组干预](tests/gpt5/result/p4456/local/conclusion.json)复用 P4455 的 B33 输入，24 个发现名选组，80 个旧验证名已开封。关正向 128 项使 9998 上投影沿中心化部位差方向减少 56.68% / 59.81%，负向组反号，联合仅 28.09% / 34.12%。普通幅度配对 84.38%、82.81% 均未到 90%，严格判决未通过。鸟类按非白减白、不中心化，正向组仅 5.09% / 6.57%，未到 15%。两套定义不能作领域降幅相减。两批只恢复上投影或只移入上投影的残差均大于 50%。[80 对同部位、同答白、相近分差的旧题](tests/gpt5/result/p4456/local/pairs.csv)中，关组的上投影减少量之差预测 RMSE 0.173，零差 1.892。直接关 9998 的输出变化之差预测 2.186，反而差于零差 1.927。停止把 9998 当成单物体地址，停止在旧题扩大组规模。
+
+**P4456 复查入口。** 本地 CPU 先用 `python -B -X utf8 tests/gpt5/p4456_verify.py` 和 `python -B -X utf8 tests/gpt5/p4456_offset.py verify`。保留 [B33 原生列排名](tests/gpt5/result/p4456/local/ranking.csv)、[食物干预清单](tests/gpt5/result/p4456/local/index.json)和[鸟类四位置全层、B31–34 全单元、进入 B33 前全部位置](tests/gpt5/result/p4456/birds/local/index.json)。全部旧题与本次 40 种均已开封，后续只作发现。鸟类白与非白部位自然上投影差的固定尺度分解至 B30 已有 38.11%，B31、B32、B33 的 MLP 增量分别 14.37%、18.33%、19.10%。完整乘积恢复及新问法结果见第 19 节。
+
+## 19. P4457 · 9998 完整乘积、同色读出和新题反例
+
+**2026-12-18 19:23，Qwen3-14B 本机完成。** [GPT5 正文](research/gpt5/docs/AGI_GPT5_MEMO.md#L2272) · [六次查重、方案与产物哈希](tests/gpt5/result/p4457/verification.json) · [路径误差](tests/gpt5/result/p4457/paths.csv) · [局部选择复核](tests/gpt5/result/p4457/selection.csv)。按用户要求跳过中心归档，无登记上传、无独立节点复现。13 项检查通过，四项完成，两次停止。没有写权重，标量读出双向通过仅指特定保护范围，不能宣称编辑成功。
+
+**完整乘积仍不够。** 在旧 640 道食物题及 256 道鸟类题上复用 B33 前缀，固定原 128 项，交换 B34 注意力后残差、其他乘积、9998 上投影及门。12 个条件中四个旧条件逐项复现。[两组三因子实验](tests/gpt5/result/p4457/local/conclusion.json)中，恢复完整 9998 乘积后白色分差变化的 RMS 仍剩 64.6% / 73.4%，只交换乘积也留 63.0% / 76.7% 的复现误差。两批两问法均未到 50% 要求。此前缺口不能只由门解释。R、其他单元、完整乘积的有符号投影份额在食物约为 18%、10%、71%，鸟类 37%、5%、58%，只按本次干预定义。保留 [B34 全单元及干预清单](tests/gpt5/result/p4457/local/index.json)。
+
+**同色物体读出失败。** [旧题](tests/gpt5/result/p4457/address/local/conclusion.json)按部位和物名去重，有 57 对在四种问法均答白，仅含 36 个物名。两套独立拟合、每个方向最强保护响应不超过最弱目标 10%。B33 线性读出 28/57，平方后 57/57，单单元和 9998 单独均为零。平方会改变门槛的实际含义。[新问法](tests/gpt5/result/p4457/transfer2/local/conclusion.json)加入后六种方案均 0/57，在仍白的 16 对也为 0/16。新 640 题关 9998 丢白色 115/187，其他 12/360，按乘积预测同色对分差变化之差 RMSE 1.944，差于零预测 1.378。奶酪球内部始终答白，旧甲拟合的平方读出在新乙短尾句时误选外部，保护比从 0.39% 升至 74.56%。
+
+**定位失败边界。** [同题尾句检查](tests/gpt5/result/p4457/ending/local/conclusion.json)显示新乙换回旧长尾句时稳定白色对由 16 增至 30，双向仍 0/57。新甲长尾句单独加到旧题时有 43/57 对，加入拟合外保护后只余 18/57。两题干不能只按尾句解释。[前缀核验](tests/gpt5/result/p4457/prefix_check.csv)显示新乙两种尾句长度差一个词元，嵌入一致，hs[33] 前三个位置相对数值差约 1.1%。[首次索引错误](tests/gpt5/result/p4457/transfer/local/index.json)在加载模型前已停止，后用 transfer2 修正。[新甲短尾句试跑](tests/gpt5/result/p4457/swap/local/index.json)只有 43/96，未打开该格正式题，不继续该组。新乙只补采通过的 320 题。
+
+**恢复入口。** `python -B -X utf8 tests/gpt5/p4457_verify.py` 后接 `python -B -X utf8 tests/gpt5/p4457_prefix_check.py`，均本地 CPU。复用 [transfer2 四位置与 B31–34 原生场](tests/gpt5/result/p4457/transfer2/local/index.json)、[新乙同题对照](tests/gpt5/result/p4457/ending/local/index.json)及[逐目标保护](tests/gpt5/result/p4457/ending/local/audit.csv)。误选分解与路径检验已在第 20 节完成。
+
+## 20. P4458 · 物名、内外部位与 B34 第 9998 号的因果作用
+
+**2026-12-18 19:45，Qwen3-14B 本机。** [GPT5 正文](research/gpt5/docs/AGI_GPT5_MEMO.md#L2340) · [四次查重、脚本及产物哈希](tests/gpt5/result/p4458/route/verification.json) · [控制偏差](tests/gpt5/result/p4458/verification.json)。按用户要求跳过中心归档，无登记上传。11 项检查、CPU 复算与两次 GPU 端点重放通过。全部材料已开封，未独立复现、未编辑权重。
+
+**物名第一仍会误选。** 复用 2,336 题，旧两式分别拟合，80 个目标物名均已见。新甲长、新乙长、新乙短记 A、B、S。[四位置全层](tests/gpt5/result/p4458/local/cases.csv)在答案前测得 A、B 两长问法的部位、联合读出分别从 hs[23]、hs[27] 连续三层满足分离条件，只定位读出。B33 乘积的物名识别均 100%，B 的联合识别先物名 98.75%，先部位 65.63%。[旧平方读出](tests/gpt5/result/p4458/local/breakdown.csv)在 B 的 160 目标 × 2 拟合中，仅同物另一部位就有 317 次越过最弱目标 10%。奶酪球内部十问都白，旧甲拟合的外/内响应比 A 5.41%、B 51.94%、S 74.56%。[A 从 43 对降到 18 对](tests/gpt5/result/p4458/local/pair_losses.csv)全部由另 24 个食物名的题触发，鸟类 0 对。
+
+**外加部位判据未通过。** [16 个单元分开判内外](tests/gpt5/result/p4458/comparison.csv)，扩大保护后 A、B、S 分别 26、1、0 对通过，B 中仍同答白的 30 对为零。给真实部位并仅保护食物也只到 29、17、4 对。57 对只有 36 个物名。该诊断不能部署或视为普适上界。
+
+**实测路径。** [B33 同物内外互换](tests/gpt5/result/p4458/intervention.csv)仅换末位置乘积。16 项在四个长问法均未达到原颜色分差缩小 10% 的门槛，等幅对照 148/3,200 超差，停止特异性判断。全量互换缩小 49.35%–54.65%，实际双向对调仅 2/245 组。另用[原生完整乘积干预](tests/gpt5/result/p4458/route/summary.csv)，不用上述失配对照。新甲先部位的虾肉题 `n91:0:PN:1` 原答白，全量换后粉，单独恢复 9998 回白，只移入 9998 又变粉。先物名时五种操作均粉。四个长问法恢复 9998 后仍留下 73.08%–97.57% 的分差变化，移入误差 75.08%–97.71%，均未过 50% 门。含白题组的投影通常更大，新乙长仅 9 个含白物名，跨格构成不同。限于共享白色效应与局部因果，不据此推断单物事实存储。
+
+**复核和恢复。** 依次运行 `python -B -X utf8 tests/gpt5/p4458_verify.py` 和 `python -B -X utf8 tests/gpt5/p4458_route_verify.py`，均为本地 CPU。复用[交换态 B34 全单元和路径结果](tests/gpt5/result/p4458/route/local/index.json)、[两端原始色词和后六层](tests/gpt5/result/p4458/exchange/local/index.json)及[逐对分差](tests/gpt5/result/p4458/route/local/pairs.csv)。跨问法对齐及其余路径见第 21 节。
+
+## 21. P4459 · B34 共同九项传递内外色差，单物体选择未解
+
+**2026-12-18 20:04，Qwen3-14B 本机。** [GPT5 正文](research/gpt5/docs/AGI_GPT5_MEMO.md#L2440) · [五次查重及产物摘要](tests/gpt5/result/p4459/scale/verification.json) · [三路与等数量比较](tests/gpt5/result/p4459/paths.csv)。用户要求跳过中心归档，未登记上传。10 项检查和两次 CPU 复核通过。旧题已暴露，未见新物义家族确认，未写权重。
+
+**不能单归因于问法。** [匹配表](tests/gpt5/result/p4459/local/pairs.csv)中 A 与 B 固定物名、顺序、有序原答色对仅 13 组 9 名。再把原色差及 B34 残差变化长度限制在 1.5 倍内，没有共同组。四种长问法旧甲、旧乙、A、B 的异色组为 76、76、66、27。P4458 上游互换经 B34 三路交叉的有符号投影，注意力后残差占 22%–41%，其余乘积 47%–55%，9998 占 4%–31%。[实测关闭](tests/gpt5/result/p4459/hue/local/pairs.csv)中 15391 影响棕色 69/120、其他色 10/454。9998 影响白色 127/204、其他色 13/370。共享色偏好不能当作物体专属地址。
+
+**共同九项原生干预。** B34 末位置下投影前乘积 4422、7339、9171、11355、13385、13449、15287、15391、9998，来自色词条件与幅度两套 17 项的交集。两项 15391+9998 四格均未同时通过 50% 恢复与移入门。九项恢复残差 30.7%–44.3%，单独移入误差 34.5%–46.3%，四格均过，S 仅 7 组且未过。两种 17 项均过因果门，色词排序没有达到相对幅度两向均好 10% 的要求。新甲先部位花生内部 `n56:0:PN:1` 单换 9998、15391 均白，合换两项或九项答棕，全换后恢复九项回白。旧乙同序全换答黄，九项却答白。未证明最小性、唯一性或跨家族推广。
+
+**预测和保护边界。** 色词 17 项冻结预测在 B 相对误差 62.98%，主试失败。[补试九项](tests/gpt5/result/p4459/scales.csv)用原题末状态逆 RMS 调整权重读出，四格 ΔD 误差较按模板校准低 18%–28%，B 的配对区间跨零。需要已知两态 B34 乘积、原题 logits 及未干预末状态。57 对旧同色物体的差异可用于预测复核。原表 guarded 共用一种处理，双向保护条件在代数上冲突，不能作为编辑成功率。
+
+**数值勘误。** P4459 对照表旧甲两项的移入误差为 55.145968%，直接保留一位小数为 55.1%。正文的 55.2% 来自二次舍入，判据使用原数，结论不变。
+
+**恢复和下一步。** CPU 依次执行 `python -B -X utf8 tests/gpt5/p4459_verify.py` 和 `python -B -X utf8 tests/gpt5/p4459_scale_verify.py`。复用[权重和预报](tests/gpt5/result/p4459/local/index.json)、[各路径实际输出](tests/gpt5/result/p4459/cube/local/index.json)、[九项及等数量对照](tests/gpt5/result/p4459/compare/local/index.json)和第 20 节的 B34 两态原场。停止旧题重排组、调尺度补主判据。上游预报、单元交叉和双向保护筛查见第 22 节。
+
+## 22. P4460 · 第 9998 号单元的上投影与物体保护
+
+**2026-12-18 20:24，Qwen3-14B 本地完成。** [GPT5 正文](research/gpt5/docs/AGI_GPT5_MEMO.md#L2542) · [四次只读查重及产物身份](tests/gpt5/result/p4460/verification.json) · [主结果](tests/gpt5/result/p4460/summary.csv) · [首词 ID 核验](tests/gpt5/result/p4460/token_ids.csv)。按用户要求跳过中心登记上传。两个 GPU 作业串行，四项同机复算与九项检查通过。80 名五式 1,600 题均已开封，另有拟合外保护。全词表首词与颜色分差分开。无新物名盲测、独立节点、持久权重写入或重载验收。
+
+**单元自身与整组要分开。** [花生内部](tests/gpt5/result/p4460/single/local/cases.csv)新甲长先部位 `n56:0:PN:1`，白相对其他色分差原 +2.500，单换 9998 仍白 +1.125，单换另八项仍白 +0.375，九项同换答棕 −1.250。四长式两端均有唯一首词的 1,251 题中，单换 9998 改变 61 题的首词 ID，只换上投影重现 57 题，只换门 3 题。以上分母限 9998 已改变首词的题。以九项改变首词的 156 题为分母，单换 9998 仅重现 53 题。
+
+**单元主检验保留失败。** [三因素交叉](tests/gpt5/result/p4460/single/local/conclusion.json)先保持另八项原样，再保持八项已移入。9998 上投影复现和恢复自身异色 D 的八格点估计均过，白色分差 M 仅 7/8。B 原背景效应 RMS 0.245765 未达 0.25。9998 单独代替共同九项的 D 误差依次 64.2%、60.7%、61.9%、96.9%，恢复残差也都超过 50%。B 只有 16 个物名，区间宽。不能将单元内部投影份额直接解作最终因果份额或事实存址。
+
+**可复用的上游计算。** 从自然 B33 内外乘积差、B33 下投影和原题 B34 注意力后残差预报，重算 RMS、九个上投影与 SiLU 门，无需输入处理后乘积。[四个长问法](tests/gpt5/result/p4460/local/conclusion.json)九乘积误差 3.36%–3.75%，ΔD 17.20%–19.84%，同白 57 对的分差变化之差误差 45.24%–67.94%，最坏单题白分差误差 3.553。仍需另一部位自然激活、原题末态尺度和 logits。[九项干预](tests/gpt5/result/p4460/path/local/conclusion.json)只换上投影的复现误差 18.8%–29.8%，只换门 78.7%–89.3%。B33 导数前 32 项只有旧乙双向过门，旧乙同白配对预测反比零差稍差，未找到充分来源。
+
+**改写候选停在局部。** [41 套独立目标更新](tests/gpt5/result/p4460/addresses/local/summary.csv)用同一基线求改甲保乙和改乙保甲，统一棕色。第 9998 号单行在拟合题通过 57/57，加拟合外 192 道食物和 256 道鸟类，四种候选全为 0/57。长式联合仍同白的 30 对也为 0/30。[花生内部](tests/gpt5/result/p4460/addresses/local/cases.csv)单行更新的局部最低目标变化 1.461，外部 0.936，超过十分之一限制。这是固定输入下的局部棕白平均分与写入向量保护筛查，未测改写后模型输出。
+
+**恢复与停做。** 依次执行 `python -B -X utf8 tests/gpt5/p4460_verify.py` 和 `python -B -X utf8 tests/gpt5/p4460_token_verify.py`，勿重跑 local。复用[全部 B33 排序](tests/gpt5/result/p4460/local/ranking.csv)、[原生参数与冻结预测清单](tests/gpt5/result/p4460/local/index.json)、[九项输出](tests/gpt5/result/p4460/path/local/index.json)、[单元交叉](tests/gpt5/result/p4460/single/local/index.json)和[局部更新](tests/gpt5/result/p4460/addresses/local/index.json)。停止旧题扩组、放低阈值和单行拟合补过门。末位置定位、单题预测及最坏干扰复核见第 23 节。
+
+## 23. P4461 · 末位置先传部位效应，随后传物名效应
+
+**2026-12-18 20:46，Qwen3-14B 本地。** [GPT5 正文](research/gpt5/docs/AGI_GPT5_MEMO.md#L2644) · [六次查重、状态及哈希](tests/gpt5/result/p4461/verification.json) · [五边界汇总](tests/gpt5/result/p4461/boundary_summary.csv)。用户指定跳过中心归档。只读查重，无登记上传。首段 GPU 计时变量被行偏移覆盖导致误停，原始失败保留，已由 resume 接续，三个重叠结果逐值相同。十项检查与同机 CPU 复算通过，未改模型权重。沿用已开封食物题和保护题，无新家族盲测。两目标仍未闭合。
+
+**先看花生。** [新甲长先部位](tests/gpt5/result/p4461/resume/local/cases.csv) `n56:0:PN:1` 原答白，白色领先 +2.500。仅换答前末位置，前文保持原题。hs[27] 换入花生外部已答棕 −8.375，换入腰果内部白色领先 +3.250，尚未接近腰果自然 +5.500。hs[33] 分别为 −10.375 和 +5.875。四长式两端首词唯一且不同才计数。hs[27] 换部位后 510/632 跟随来源首词，换物名 86/760。hs[33] 分别 612/632 和 731/760。首词含非色词，有方向且重复，不能当作独立改色率。
+
+**排除两种处理分母不同。** [相同 38 对物名](tests/gpt5/result/p4461/matched/local/comparison.csv)每对两名各自内外四题。两种互换都应反转同一自然交互。hs[27] 白色分差交互复现误差按部位、物名分别为 14.53%、83.52%，9998 本身为 14.75%、72.26%。两种词序同向。hs[33] 白色分差误差降到 5.24%、7.69%。hs[27] 两者都充分的主假设失败，hs[33] 单列检验通过。只能限定传递区间。另加同一个来源首词与分差匹配仅余 9 对，不能排除词汇难度差异。
+
+**原生注意力头。** 36 名旧题排序，另 40 名 640 行验证，[B23–32 每层 40 头](tests/gpt5/result/p4461/heads/local/ranking.csv)在输出投影前移入来源末位。按部位变化第一 B31/H15，按物名第一 B32/H11。部位首词跟随数第一名 3、前八 116、余下 392 个 109、全组 280，分母 330。物名分别 18、133、206、407，分母 430。[全部头](tests/gpt5/result/p4461/head_summary.csv)两种因素对自然白色分差的误差均低于 15%，两组前八在相应四长式 × 两个读数的复现及剩余作用联合检验各 0/8。未匹配剂量，未证明最小性。结果文件中的 `None` 表示物名单头。
+
+**局部可预测，精确保护仍失败。** [每次只看本题](tests/gpt5/result/p4461/natural/local/performance.csv)，24 个另选物名校准。hs[33] 末位九项读出只通过 1/8。hs[34] 即 B33 完成后，9998 预测误差为均值基线的 1.9%–2.7%，同白 57 对的白色分差误差却为零差的 88.9%–259.9%。[原 41 个 9998 单行方向](tests/gpt5/result/p4461/split/local/groups.csv)最坏误伤物名，进入 B33 前命中 24，注意力后 24，加该题 MLP 写入后 40。只去掉注意力直接加项保留 39，MLP 仍以注意力结果为条件。能预报误伤不等于防止误伤。
+
+**恢复入口。** 只用 `python -B -X utf8 -u tests/gpt5/p4461_verify.py` 做 CPU 复核。勿重启失败入口或重复已跑的 local。保留[前段自然头与干预末位](tests/gpt5/result/p4461/local/index.json)、[续跑](tests/gpt5/result/p4461/resume/local/index.json)、[单题预测](tests/gpt5/result/p4461/natural/local/index.json)、[头组干预](tests/gpt5/result/p4461/heads/local/index.json)。停止旧题扩头和单行补门。同白分差的分解和自然互换见下一节。
+
+## 24. P4462 · 第 9998 号单元能改变白色优势，单独交换会误伤同白物体
+
+**2026-12-18 21:09，Qwen3-14B 本地。** [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L2770) · [前四次查重及复核](tests/gpt5/result/p4462/verification.json) · [后续阻断查重和复核](tests/gpt5/result/p4462/follow/verification.json)。按用户指令跳过中心归档，只读查重，无登记上传。复用开封食物题，无新盲测、权重改写或重载。存储规模和单条持久编辑仍未解决。
+
+**同白反例。** [旧式先问物名再问内部](tests/gpt5/result/p4462/follow/examples.csv)，花生仁和碧根果仁原先首选白，领先最强竞争色黄 0.250 和 3.125。只在末位对调 B34 第 9998 号乘积，反而变成 −1.250 和 4.375，花生仁首选黄。交换整个 B34 后末位则是 3.500 和 0.125。原 A 式花生仁和腰果仁是另列的演示对。勿把暂时调分当作物体地址或永久写入。
+
+**先查筛选。** P4456 在旧题条件格按白色优势差不超过 0.5 选过候选对。P4457 的 57 对在其他问法不保证接近。[只读 hs34 的单题预测](tests/gpt5/result/p4462/competition/local/prediction.csv)比较原 57 对、原 41 端点的另 583 对、旧四问均白的 44 端点全部 718 对等。old0 原九项误差对零差基准从 2.599 降到 1.247，筛选放大失败。联合九项和提前色词读数未过四式标准。可复用[十一色读数、胜者和分层账本](tests/gpt5/result/p4462/competition/local/data.npz)及[竞争色分解](tests/gpt5/result/p4462/competition/local/decomposition.csv)，回看最终胜者与最终尺度不得充当早期预测。
+
+**同白双向交换。** 原 57 对和同端点池另抽 57 对，四式两顺序双向，另加演示对，1840 行共 328 条不同原题。[分组检验](tests/gpt5/result/p4462/readout/local/groups.csv)中原组与随机组 × 四长式 × 全部或仍同白共 16 格，有重复。9998 调分幅度 16/16，单项、九项、全 MLP 的来源分差和 11 色双误差各 0/16。整末位双误差 15/16，联合保护 13/16，固定 A 保留组连正对照分差也未过。两边两顺序仍同白的 [1452 行](tests/gpt5/result/p4462/follow/retained.csv)只有 294 条不同原题。单换 9998 失白 22 次涉及 17 条原题，其中 5 次仍领先所有候选色。须检查全词表唯一首选。
+
+**后五层的响应。** 保留 9998 交换，固定接收方 B35–39 两类写入，白色优势变化 RMS 2.809、失白 50 次。自由重算为 1.685、22 次，恢复 30 又新损 2。依据该批现象后选 B36，[只固定 B36 MLP 输出](tests/gpt5/result/p4462/follow/local/groups.csv)损失升至 47，单独固定该层注意力输出为 21。整段只固定 MLP 为 74，只固定注意力为 9。整段及 B36 的投影判据分别仅过 5/8、6/8。校正有条件，控制需要未受干预时的逐题原值，未得到可部署的编辑器。
+
+**复算和停做。** 运行 `.venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4462_audit.py`，同机 CPU 复核已通过。保留初版命名冲突的失败、[hs40 检查点](tests/gpt5/result/p4462/path/local/index.json)和[读出修复](tests/gpt5/result/p4462/readout/local/readout_checks.json)。末批先做完 64 行归约再裁尾，原分数完全复现。切勿重跑已完成的 local、重筛 57 对或把注意力整段固定当作保护方案。
+
+**P4462 留下的问题。** 冻结新物名、同义问法、部位和状态，以未按分差筛过的同白组和小分差近邻分开验收。比较先预报每种颜色再竞争、直接预报白色分差、统一调分，事先点名最坏保护对象。对同一前缀分开移入 B34 注意力后残差与 MLP 写入，测组合救援和等剂量单元对照，复核 B36、B39 是否能跨家族预报失白。只有保护筛查通过才做同新色的改 A 保 B、改 B 保 A 两套独立副本及重载。
+
+## 25. P4463 · 物名嵌入、条件寻址与单条颜色改写方案
+
+**2026-12-18 21:43，方案讨论。** [完整方案与推进门](research/gpt5/docs/AGI_GPT5_MEMO.md#L2880)。未启动新实验，未查中心或归档，无新结果。参数、题量与阈值均为待冻结建议。执行时先按第 6.2 节只读查重和核对总预算。只做颜色，无多步推理。
+
+**先做材料。** 拟选 128 个全新物义作开发，能核实的造两种名称、两部位、两语序、两句式，全部齐备共 2048 个自然提示。颜色由外部依据确定，模型稳定偏好另列。扩大普查的目标才是 2048 个不同物义，按家族分开发、确认、锁箱。不能把旧材料、别名、照片或同一物体不同部位当作新物义。原花生仁与碧根果仁只作开发示例。
+
+**输入端的关键对照。** 当前 Qwen3-14B 的输入表和输出表不共享。若只改输入行，别名的完整题面未用到任何被改词元，确定性首步输出必不变。先核实别名词义和分词，再与共享权重修改比较。原始整段换名只校准接线。探针按类别内例外、同物不同部位、未见家族与词形基线比较。避免重复[旧 1061 物名嵌入预测](research/glm5/docs/AGI_GLM5_MEMO.md#L20940)、[逐层钉回嵌入](research/glm5/docs/AGI_GLM5_MEMO.md#L23555)和[B0 后色方向注入](research/glm5/docs/AGI_GLM5_MEMO.md#L23721)。
+
+**后续条件。** 复用 [P4457 定位筛查](tests/gpt5/p4457_transfer2.py)、[P4460 单行筛查](tests/gpt5/p4460_address.py)和 [P4462 干预](tests/gpt5/result/p4462/follow/verification.json)。补固定接收者前缀的 B34 残差与 MLP 写入交叉，检验 9998、B36 和 B39 的跨家族作用。先盲报最坏误伤，与统一调分、输入行、单层和多层低秩比较。保护筛查达标后，才做同新色双向独立合并重载。全词表唯一首选、完整生成及保护集联合验收。P4457 的 0/160 与 1272 条保护属于外部定位筛查。未用引文中的 53.36% 标记破解进度。
+
+## 26. P4464 · 物名嵌入与 B34 的同事实别名交换
+
+**2026-12-18 22:20，开发证据。** [完整记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L2956)和[五份只读查重回执、哈希及复算结果](tests/gpt5/result/p4464/verification.json)。CUDA Qwen3-14B，用户要求跳过归档，未登记、未上传、未改磁盘权重。AGENTS 第 17、18 条继续适用。复核运行 `.\.venv\Scripts\python.exe -B -X utf8 -u tests/gpt5/p4464_audit.py`。同机复核首版命名问题已修，勿重跑 local。
+
+**材料与停止门。** [USDA 同源资料](tests/gpt5/result/p4464/source/README.md)核对俗名与学名。128 种、49 科、2048 道无给色题，16 种预试与 112 种主批均属开发。果实或种子是合并字段，不能冒充果肉。主批严格 740/1792，[八问全对](tests/gpt5/result/p4464/natural/local/pairs.csv)花 30 种、果实或种子 17 种、两者仅 7 种，未达 20 种。不能据此启动双部位编辑验收、估计百万容量或当新盲测。
+
+**输入单改的边界。** [按科五折](tests/gpt5/result/p4464/decode/local/metrics.csv)加静态嵌入的组合比最强部位先验对数损失高 8.69%。hs34 能更好预测模型分数，外部标签仍未优于部位先验。[输入行白棕旋转](tests/gpt5/result/p4464/input/local/conclusion.json)只影响查到修改行的输入。未命中 1208 题含全部学名题，首步全词表与原值逐位一致。两语序净优势 0.039、0.035，均不过 0.25。主批 728 道命中题里正向丢 21、得 14。停止用独改俗名输入行覆盖不共享词元的别名。
+
+**9998 的反例。** [逐题](tests/gpt5/result/p4464/cross/local/cases.csv)查 `alias_ILCO:common:0:PN:flower`。同一植物 large gallberry 和 Ilex coriacea 的花色本来都答白。学名的 9998 移入俗名题，白色优势 +0.375 变 −1.125，首选红。只换残差 +1.625，只换整 MLP −0.125，整个 B34 末位 +0.625。[单字段稳定组](tests/gpt5/result/p4464/cross/local/pairs.csv)共 47 条事实、40 种、21 科、376 道不同原题，别名及同色物种双向共 744 行。配对类型 × 语序四格，9998 调分 4/4，来源双误差 0/4，九项、整 MLP、残差各 0/4，整末位 4/4，整末位再要零首选损失仅 1/4。单换 9998 损失五次均在部位在前。锁定 B36 或 B39 单模块均未通过本批补偿门。干预只读首步。
+
+**恢复入口。** 本地保留约 6.05 GiB，复用[问题与位置](tests/gpt5/result/p4464/natural/local/questions.json)、[五折预测](tests/gpt5/result/p4464/decode/local/predictions.npz)、[完整前缀 hs34](tests/gpt5/result/p4464/cross/local/hs34.npy)、[写入与门乘积](tests/gpt5/result/p4464/cross/local/native.npz)。先补参照清楚的双部位、双名称物义，单列状态与多解。基于原场预测不同语序下的各色竞争和最坏误伤，分家族冻结验证。不要重跑本批相同旋转或交换。通过材料和保护筛查再做两套同目标色副本、重载与改写验收，仍不做多步推理。
+
+## 27. P4465 · 全位置权重变化与可提前预测的误伤
+
+**2026-12-18 23:14，仍为开发证据。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3026)、[主复核](tests/gpt5/result/p4465/verification.json)、[补充检查](tests/gpt5/result/p4465/checks.json)。六项只读回执见记录，按用户要求跳过归档。CUDA 串行 Qwen3-14B，未改磁盘模型。AGENTS 第 17、18 条保持。复核 `.venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4465_audit.py` 和 `tests/gpt5/p4465_close.py`，勿重复 local。
+
+**先报再测。** 在 P4464 原 2048 题上按清洁输入逐层传播导数，先保存[名单](tests/gpt5/result/p4465/predict/local/risk.json)，再在内存将 B34 下投影第 9998 列分别乘 .75、1.25、.5、1.5，所有位置统一生效。ILCO 部位在前问法一的俗名题 .75 倍实测白转红，白色优势从 +.375 到 −.500，学名白红并列，均与预报一致。[主批](tests/gpt5/result/p4465/trial/local/pairs.csv)两小剂量的十一色变化相对误差 .347 和 .363，第二项未过 .35。提前列出的 74/740 道保护题抓到全部 30 和 22 次原唯一首选损失，直接投影也做到。10/93 物种名单均抓到 10/16，预算上限不足 80%，总门失败。全前缀比分别只传播末位的增益不足 1%，但大剂量末位干预各漏 3 次实际损失。
+
+**保护与数值。** [事后预算](tests/gpt5/result/p4465/coverage/local/pairs.csv)两方向要覆盖全部受损物种分别需核查 45 和 42 种。去掉外部标签筛查后 1703 道原有唯一颜色首选的题，各有 87 和 76 次首选或唯一性改变。47 条稳定事实 × 四档缩放无一在双名称八问中一致改成同一新色。30/22 次损失包括 9/11 次并列。旧 CPU 近似重放失败保留；[原生输出头](tests/gpt5/result/p4465/native/local/pairs.csv)逐项重现。RONE 的 brown 与词元 p 并列不可解释为改成紫。干预只看首步。连续末层误差诊断不能补过原门。
+
+**材料与下一步。** [183 项来源审查](tests/gpt5/result/p4465/sources/local/cases.csv)严格双名称单值异色仅 2 项且已用。MEAR4 可能白或粉，CEAM 存在花色来源冲突。优先独立核实部位、状态和允许色集合。复用 P4464 的 376 条与[补齐 1672 条前缀](tests/gpt5/result/p4465/predict/local/missing34.npy)、[逐层敏感度](tests/gpt5/result/p4465/predict/local/sensitivity.npz)、[实测末位](tests/gpt5/result/p4465/trial/local/states.npz)。下一步先判多别名目标和逐项保护约束能否同时满足，再测条件化多列候选。单列全局缩放停做。双部位、双向同新色重载均未解决。
+
+## 28. P4466 · 九列干扰下界、跨名称联合写入与近邻反例
+
+**2026-12-18 23:40，开发材料，两个总目标均未解决。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3099)、[六项复核](tests/gpt5/result/p4466/verification.json)、[第七项近邻复核](tests/gpt5/result/p4466/neighbors/local/index.json)。七项均只读查重，按用户要求跳过归档。AGENTS 第 17、18 条不变。复核用 .venv/Scripts/python.exe -B -X utf8 -u 依次执行 tests/gpt5/p4466_audit.py 和 tests/gpt5/p4466_neighbors.py verify。勿重复 local。Qwen3-14B 本地串行，未改磁盘模型。沿用 128 种植物的 2048 题，[补齐非末位门乘积](tests/gpt5/result/p4466/keys/local/prefix.u16)与[原位置映射](tests/gpt5/result/p4466/keys/local/prefix_map.npy)可复用。每行 BF16 原始位，23638 × 17408，映射负值排除末位与补齐位。末位另沿用 P4464。
+
+**停止单列和原九列寻址调参。** [精确证书](tests/gpt5/result/p4466/witness/local/witness.json)用 384 个其他科保护末位重构各目标的一道题。在指定九列上任意秩的 B34 下投影变化，46 个方向各自至少一道保护题的线性改变量下界为目标的 37.3% 或以上，中位 74.7%，单列 9998 最低 139%。ILCO 九列下界 97.6%。结论限原输入和输出乘法舍入前，不能推出实际改错答案或全模型无解。
+
+**见过全部题与更换问法差别很大。** [首轮](tests/gpt5/result/p4466/address/local/pairs.csv)即使精确插值全部末位，前文仍全部超限。[增加 3963 个前文等式](tests/gpt5/result/p4466/capacity/local/history.json)后双向 8/23，[实际 BF16 合并局部矩阵](tests/gpt5/result/p4466/native/local/pairs.csv)降至 6/23。另用[固定末位逐方向压前文](tests/gpt5/result/p4466/project/local/pairs.csv)时，俗名、双名称、全物种仅第一问法、全部题暴露四臂，合并后八问目标达标 16、46、46、46 个方向。连续与合并均满足 10% 保护的双向配对分别 0、0、0、10 对。末两臂看过配对对象，仅限对照。共 40 种 21 科 23 对，相关且已开封。测的是 B34 局部写入，无终端改色或重载证据。
+
+**下一步保护谁。** 双名称臂中 ILCO 花最弱写入 0.858，bitter cherry 峰值 0.046，另一部位 0.058，但同属白花 Ilex vomitoria 达 1.059。[事后统计](tests/gpt5/result/p4466/neighbors/local/conclusion.json)每方向在未拟合的 79 个其他物种中找同部位最大改变量，配对对象仅 1/46 次最坏。限定无共享目标词元的俗名，能比较同属与异属的 9 个方向均为同属中位值较大。样本相关，仅供分层。下一阶段优先核验双部位与状态、别名及允许色集合，按科隔离，交叉同属无共享词元和异属有共享词元。复用全场和 P4465 敏感度，检查更早的物名、部位联合选择能否跨名称保护近邻，并提前预测实际颜色分差。未达 P4463 独立配对和风险预报门前，暂停整模编辑，禁止将全暴露诊断改称验证。
+
+## 29. P4467 · 末位换了物种，后续再次受前文影响
+
+**2026-12-19 00:15，仍是开发证据。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3178)、[主复核](tests/gpt5/result/p4467/verification.json)、[补充复核](tests/gpt5/result/p4467/cube/local/index.json)。九项只读查重，依用户要求跳过归档，未登记上传，未改基座。复核用 .venv/Scripts/python.exe -B -X utf8 -u 依次执行 tests/gpt5/p4467_audit.py 与 tests/gpt5/p4467_cube.py verify。trace 原计分缺 csv 导入，保留失败索引，已由 summary 直接复用原矩阵完成计分，不重跑。AGENTS 范围不变。
+
+**可复用材料。** P4464 的 65 项候补排除同义名重叠 ARNE，新增 64 种、1024 题，属与科都已出现。沿用 Qwen3-14B。[主组](tests/gpt5/result/p4467/natural/local/pairs.csv) 56 种中 7 种十六题全部对，未到 20。[逐项外部核查](tests/gpt5/result/p4467/botany/local/cases.csv)七种只有 Cornus mas、Prunus padus 在所查来源中获真花和成熟果实单色支持，不能验证合并的果实或种子字段。勿用白色苞片代替真花。保留自然四位置 hs0–40、[B34 原生乘积](tests/gpt5/result/p4467/natural/local/product.u16)及[映射](tests/gpt5/result/p4467/natural/local/index_map.npy)，12708 × 17408 个 BF16 原生位，包含末位，−1 为补齐。
+
+**预测与干预。** [事前名单](tests/gpt5/result/p4467/forecast/local/pairs.csv)对新物种的[实测结果](tests/gpt5/result/p4467/risk/local/forecast_summary.csv)显示，hs33 岭回归前 7 识别最坏者 42/46，简单余弦 41/46，增益未过门。漏掉 720/1009 个超限组合，不能缩减保护集。同属可比较 23 个方向的最坏对象全部同属。ILCO 花对 ILCR2 的局部改动 .891，上限 .086。均非行为损失计数。跨名称、问法和语序的[联合匹配](tests/gpt5/result/p4467/summary/local/pairs.csv)在 hs27 换行仅 40/896，在 hs33 末位 629/896，联合预设主判未过。
+
+**最重要的定位。** [B24 七臂](tests/gpt5/result/p4467/swap/local/pairs.csv)换末位注意力并重算 MLP，hs25 匹配供体 337/896，单换 MLP 106，原态 84。整末位交换后，[后续轨迹](tests/gpt5/result/p4467/cube/local/pairs.csv)匹配原物种与供体的计数从 hs25 的 84 与 411，到 hs26 的 343 与 165，再到 hs33 的 589 与 111。双方原答对且异色 108 个方向中整末位仅 3 次转供体首词，100 次保原色，阳性对照与样本门均未过。前文对 9998 自然差的四格投影系数 .903，非存储比例。等长双正确异色仅 2 个物种对，不能排除位置影响。
+
+**下一步。** 补独立核验的等长同属异色与同色近邻，区分真花、苞片、成熟果实和种子。固定 hs25 末位，直接检验 B25–28 访问前文的词元和头，区分 QK、V/O、物名与部位，跟到 B34 的 9998 和首词分差。停止复跑本批末位交换和名单调参，保留完整保护集。未达 P4463 材料与保护门，不做整模编辑，不启动无关测试。
+
+## 30. P4468 · 从物名嵌入追到前文读取和颜色答案
+
+**2026-12-19 00:28，证据复核和下一阶段方案。** [研究记录与判据](research/gpt5/docs/AGI_GPT5_MEMO.md#L3276)。最近实测仍为 P4467。本轮未跑模型或新统计，未查重或归档。AGENTS 第 17、18 条保持。GLM P4417 只测显式给色后末层五候选翻转。Qwen P4464 未使用被改行的首步不变，不能回答颜色存在哪里。P4465 的五层近似仅适用于已测 B34 列扰动。P4466 的九列限制不外推到嵌入键。
+
+**先检验前文如何影响末位。** 复用上节[四格原表](tests/gpt5/result/p4467/cube/local/cases.csv)和旧 192 种作开发，另核验独立等长等位、同属异色及同色保护对，统一部位和状态。固定 B24 后末位 hs25，B25 末位查询也相同。分别换键、换值、两者都换和自换，先核对整前文对 B25 输出的技术阳性，再分物名、部位、后缀与共享键值头组，重算后续块。原存四位置不能复原全前文，只补缺场。沿 B26–28 追至 B34 单元 9998 两支及其他单元，检验留出对象的颜色分差和完整词。新阈值仅为建议，实跑前冻结。
+
+**停做条件。** 不把末位可识别等同于颜色采纳，不重复未触行测试或同一批整末位交换。等长阳性、独立配对和 P4463 保护门不足时，不宣称机制成立，不缩减保护集或启动整模编辑。跨别名、同色双向及重载验收保留。
+
+## 31. P4469 · 等长前文回读、9998 直接作用与等强度对照
+
+**2026-12-19 00:52，Qwen3-14B 开发证据。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3335)及[本机复核清单](tests/gpt5/result/p4469/verification.json)。六次只读查重，依用户要求跳过中心登记、结果上传与归档。AGENTS 第 17、18 条不变。仅花色，无权重编辑。按旧自然结果选对，未作新家族盲测。复用[配对](tests/gpt5/result/p4469/pairs/local/pairs.json)、[运行清单](tests/gpt5/result/p4469/path/local/index.json)、完整 hs25 前缀、B25 QKV 与头输出、52 臂 hs26–40 末位和 9998 两支。69 对异色、64 对同色各自内不重复，另 4 对同属异色。组间有重叠。以首词唯一且完整词同时正确的 438 和 394 个方向分别计分，补充组仅 10 个方向。没有核实全部参考标签。
+
+**固定末位，换前文。** [配对区间](tests/gpt5/result/p4469/audit/local/conclusion.json)与[各条件统计](tests/gpt5/result/p4469/audit/local/pairs.csv)。B25–39 全程换前文 K/V，首步 404/438 转向另一物体。仅物名位置 384，其余位置一起换 1。仅 V 345，仅 K 22。B25 单块 9，B25–28 为 180，分差投影物名在先 0.517、部位在先 0.488，双顺序过半门未过。B29–33 为 132。B34–39 只换前文 2，不能据此否定晚层对已有状态的加工。
+
+**B34 单元。** 全程交换后恢复 9998，首步 141 失、3 得，余 266，单独换入仅 61。分差投影增减约 0.222。[16 个等强度对照](tests/gpt5/result/p4469/strength/local/pairs.csv)单列仅 0–5 次转色，最大绝对投影 0.043。第 1 组共享 KV 单组 160，恢复 9998 后 88，先筛后测，未确认介导比例或唯一储存位置。
+
+**完整词与反例。** [移动补齐失败](tests/gpt5/result/p4469/continuation/local/index.json)后改用[固定原提示位置](tests/gpt5/p4469_fixed.py)，842 个自然颜色词完全复现，39 个结尾符序列有别。[十条件 8420 行统计](tests/gpt5/result/p4469/fixed/local/pairs.csv)显示，全程恢复 9998 后完整词 265/438，非 266（greenish）；单独移入 61 次，双向均转仅 1/219。同色互换时只换物名失 24/394，单移 9998 失 12/394。还不是参数编辑。按口径区分首步、完整词和所有步均无并列。
+
+**下一步。** 冻结第 1 组（查询头 5–9）作为待测候选，按科留出、整物种别名归组，补真花和成熟果皮资料核验。分 B25–28 与 B29–33 做单组交换和全换唯独保留该组，再到具体 W_V、W_O、9998 上投影的坐标。固定物名换部位，检验已对齐位置的局限。先读 [P4469 校验脚本](tests/gpt5/p4469_verify.py)与已存场。停止同批普扫、相邻列和等强度重跑。未过 P4463 材料和保护门，不做整模编辑，保留同色双向与重载验收。
+
+## 32. P4470 · 从整段词嵌入到 B28/H6 再到 9998
+
+**2026-12-19 01:32，Qwen3-14B，单模型。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3394)和[本机校验](tests/gpt5/result/p4470/verified_all.json)。八份只读查重回执，跳过中心登记、上传和归档。AGENTS 第 17、18 条不变。首次材料索引传参失败，换入口后完成。新科按旧 192 种定义。[两库或以上同意的材料](tests/gpt5/result/p4470/material2/local/pairs.json)不能保证观察来源独立。[严格自然基线](tests/gpt5/result/p4470/natural/local/conclusion.json)要求首选和闭合颜色词均正确。新科 290/692，96 对中只有 25 对至少一格双方可答，3 对两种名称可比。旧科新增物种 267/552，已有 NCSU 花果 227/336。干预仅计首步。主测自然全 41 层四位置及 hs25 前缀在 `natural/local`。
+
+**哪些头读取什么。** 沿用 P4469，把旧异色对按科分成 25 对选择、27 对内部检验、17 对跨组。[层、头分开选](tests/gpt5/result/p4470/heads/local/conclusion.json)后再[测交点](tests/gpt5/result/p4470/focus/local/conclusion.json)。以 B25–39 全前文交换的供体色减原色分差变化为参照，β 为分差投影比，编号从零计。内部检验 B28/H6 为 0.156。[换新样本](tests/gpt5/result/p4470/transfer/local/pairs.csv)后新科全换 71/88，只换物名位置 68，其余 0。B28/G1 单层 13，省去 H6 余 2。仅 H6 为 7，β=0.126，同组优势 0.115 [0.089,0.169]，V 大于 K。旧科为 17/104、β=0.148。固定物名换花果全换为 114/144，B25–28 取 99，B29–33 取 3，H6 为 0、β=0.002。仅支持偏好，跨材料差异不等于同一物体上部位已分离。
+
+**B34 的 9998。** [路径比较](tests/gpt5/result/p4470/transfer/local/conclusion.json)中 H6 换入后恢复 9998 的两支，新科 7 降至 5，投影损失 0.023 [0.007,0.046]，只移入两支为 2。旧科 17 降至 11。未证明唯一或普适中介。[原生坐标](tests/gpt5/result/p4470/rank/local/pairs.csv)前 32 维只恢复全换与 B28/G1 的上投影差 0.069、0.104。四种前 32 维干预均未恢复各自路径分差的一半。
+
+**整段词嵌入如何进入这一头。** [逐层算法](tests/gpt5/p4470_bridge.py)和[29 层边界的实测](tests/gpt5/result/p4470/bridge/local/pairs.csv)。在 336 个方向存下 hs[0]–hs[28] 的全部相关词元及固定 B28 值投影，见 `bridge/local/span*.npy`、`scope.npy`、`Vhist.npy`。换入该层的物名 V 差与从供体扣除该差互为对照。分母改为仅换 B28/H6 物名 V 的分差变化，新科和旧科该分母相对全换仅 0.096/0.133。hs[0] 投影 0.128/0.104，均未过门。新科 hs[8] 起两语序持续达到标准，旧科 hs[10] 首次、hs[11] 失败、hs[12] 起持续。新科 hs[8] 分差投影 0.649，但 V 差误差仍为 1.196。事后扫描，只说明固定读取下的响应，不能认作存储层或容量。花果信号太弱，不给层号。
+
+**下一步。** 在相同两物种上补独立资料的真花、成熟果皮、同属异色及同色邻居四格。先验证行为与别名覆盖，再在开发组拆 B5–12 注意力和 MLP 增量，检验 H6 所读物名与 B25–28 所读部位在联合干预、复原和未见科上的交互，预测 9998 和剩余分差，验完整词与同色损伤。先读[全链校验](tests/gpt5/p4470_verify_bridge.py)。停止重复同批逐层扫描和 32 维微调。未过 P4463 材料和保护门，不做整模编辑。保留同色双向、全保护集和重载要求。
+
+## 33. P4471 · B5–12 两支的真实作用与同色保护
+
+**2026-12-19 01:55，Qwen3-14B 已暴露样本。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3493)及[本机核验](tests/gpt5/result/p4471/verification.json)。六份只读查重，跳过中心登记、上传和归档，AGENTS 第 17、18 条不变。早期入口因父子索引路径错误未启动。请使用 [paths](tests/gpt5/p4471_paths.py) 的原场及 [audit](tests/gpt5/p4471_audit.py) 的计分。原场首次严格校验失败，[两条差异](tests/gpt5/result/p4471/audit/local/parity.json)只在未用的全词表归一项，各 1 个 FP32 刻度。全部 730 个原生末位及实际判分的 15 列一致。保留原判，不当独立复现。
+
+**原位覆盖与完整生成。** B5–12 在变动的整段物名或部位替换另一侧的注意力输出 A 或 MLP 输出 M，重算后续全序列。[分差投影](tests/gpt5/result/p4471/audit/local/pairs.csv)改以两道自然题的供体色减本色分差变化为参照。[完整颜色词](tests/gpt5/result/p4471/words/local/pairs.csv)中，新科 M 为 64/88、A 为 14/88，旧科新增 M 为 85/104、A 为 13/104，同物花果 M 为 119/144、A 为 0/144。M 后只恢复末位 B28/H6 各余 57、75、118，只恢复末位 B34 第 9998 单元各余 54、65、64。单元对花果仍有作用。早层 M 使同色 46/394 个方向不能保持原色，恢复 H6 后 40，恢复 9998 后 29。保留 greenish-yellow 反例。数据是有向交换，包含身份变化，不能视为改写参数。
+
+**同强度与单块。** [同位置对照、两者联合复原及单块统计](tests/gpt5/result/p4471/match/local/pairs.csv)仅测首步。自然物名差 M 范数约为 A 的 3.45 倍。同位置、同剂量加法，M−A 投影差新科 0.134 [0.041,0.238]，旧科 0.088 [0.037,0.138]。新科均只转 12/88。原位 M 后一起复原 H6 与 9998，首选仍转 47/88、65/104、65/144，同色仍损 28/394。按旧科选 B5 到新科投影 0.201，高于另七块均值 0.080 [−0.040,0.191]，未证领先。B9 偏部位、B11 偏物名只作探索。
+
+**材料停做条件。** [895 条资料核查](tests/gpt5/result/p4471/panel/local/conclusion.json)与[四格候选](tests/gpt5/result/p4471/panel/local/edges.json)。同属两名称均等长且有异色部位至多 7 对，兼有同色部位至多 3 对。[R. sardous 的绿色果实明确为未成熟](https://plants.ces.ncsu.edu/plants/ranunculus-sardous/)，排除该对后混合条件最多 2 对，Rubus 仍有共享物种和多色问题。未达 20 对独立资料门，勿按单色成熟果皮启动确认。
+
+**下一步。** 先读[全链校验](tests/gpt5/p4471_verify.py)、`paths/local/questions.json`、`scope.npy`、`5A.npy` 至 `12M.npy`、`last*.npy`、`heads.npy`、`units.npy` 和 `match/local/dose*.npy`。不重复整段扫描。围绕 B5、B9、B11 复算原生 MLP 门支、上投影与下投影，比较单元或小组和等强度对照。到新的留出科与别名上区分物名身份搬运与特定颜色例外，先预测同色邻居损伤再干预。保持 P4463 保护门、两副本同色双向及重载要求，暂不动整模权重。
+
+## 34. P4472 · B5、B9、B11 的原生单元与 B34 第 9998 号
+
+**2026-12-19 02:21，Qwen3-14B，本机已暴露样本。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3580)、[五阶段回执与完整哈希](tests/gpt5/result/p4472/verification.json)。只读查重，跳过中心登记、上传和归档。AGENTS 第 17、18 条未变。P4471 的早期失败和未用归一列差异照旧保留。只补三层原生门支、上投影、乘积，2,992 个对齐词元共 45,957,120 个 MLP 输出值逐位复原。
+
+**物名与部位。** [局部贡献](tests/gpt5/result/p4472/rank/local/pairs.csv)按下投影的有符号贡献排序。B5 固定旧科物名单元 64 个，对新科写入差投影 4.9%，按两题每个词元的乘积差绝对值乘列长选 64 个则为 73.9%。留科花果固定 P64 投影 91.5%。[三层 16 臂首步](tests/gpt5/result/p4472/causal/local/pairs.csv)与[八臂完整生成](tests/gpt5/result/p4472/words/local/pairs.csv)。新科 25 对 88 方向，固定 N512 转向 11，逐词元 V512 转向 40，三层全换 33。V512 正反同中仅 8/44。P64 在留科花果转向 42/60，在新科物名仅 1/88。P64 仍可能编码花与果两词。新科只相对 P4464/4467，此批已用于选层。
+
+**9998 与反例。** V512 后只恢复末位 9998，花果完整转向 115→61/144，留科子集 45→27/60，新科 40→34/88。新科先名减少 2/52，先部位减少 4/36，预设各降 5 个百分点未同时达标。Galium verum 先名时 V512 使分差朝白色移动 7.4，仍答黄色。[花果扣除与交叉检验](tests/gpt5/result/p4472/parts/local/pairs.csv)只看首选。留科花果 13 物种 60 方向，P64 命中 42，三层各取[前 8 名](tests/gpt5/result/p4472/rank/local/top.json)命中 36。B5 第 3274 号单独只中 1，从 P64 扣它却降至 28。扣 B5、B9、B11 整组分别余 12、21、39。P64 后恢复 9998 余 25，仅把 P64 引起的 9998 移到基线为 7，等强度 9999 对照分别 43、0。损失投影 0.227，孤立作用 0.185，交互 0.041 [−0.001,0.082]。支持这条路径上的条件作用，未证明超加性或独占存储。Coffee 先部位题见原行 236、237，部位出现时看不到后面的物名。
+
+**保护与下一步。** [预先风险清单](tests/gpt5/result/p4472/causal/local/predictions.json)前 100 覆盖同色首步受损 28/64，持平原分差，低于旧 B5 漂移 34/64。V512 直接扰动同色题损 64/394，恢复 9998 后 50/394。没有证明单事实可改。复用[校验入口](tests/gpt5/p4472_verify.py)、`native/local/{5,9,11}_{x,g,u,z,dot,col}.npy`、`rank/local/rank*.npz`、`causal/local/units.npy`。不复跑整层、V512 或旧名单。只给当前题，从原生活动选物名与部位单元，按别名及科属隔离，在新材料预报同色风险，检验能否分开身份和颜色例外。P4471 混合材料与 P4463 保护门未过，保留同色两副本双向、重载和非色保护要求，暂不写权重。
+
+## 35. P4473 · 单题选列能否跨名称、保护邻居
+
+**2026-12-19 02:49　Qwen3-14B 已暴露样本。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3698)与[本机核验](tests/gpt5/result/p4473/completion.json)。九份只读查重，跳过登记、上传和归档。旧入口 panel 因 P4470 历史清单后来新增两个文件停在运行前。改用 [material](tests/gpt5/p4473_material.py) 对照旧 575 项、复原原计划。原样本无变动。AGENTS 第 17、18 条保持。
+
+**单题选列。** [材料](tests/gpt5/result/p4473/material/local/material.json)含 326 种 876 题，训练科以外 202 种组成 101 对同色植物。每种仅用一道基准花题，在 B5、B9、B11 按物名词元偏离训练均值的标准化写入峰值各选 64 个单元。对所有位置和生成步用相同名单。按题比较自身与切换同色邻居名单的[首步](tests/gpt5/result/p4473/knock/local/pairs.csv)和[完整词损伤](tests/gpt5/result/p4473/words/local/pairs.csv)。基准 60 比 25，换序 34 比 11，无共享词元别名 8 比 6，果实 5 比 2（仅 15 种）。恢复 9998 后基准从 60 降到 50。只有 5/101 对满足两方向都损自身且保邻居，未指定新颜色。误伤 25/202 高于 5% 门。[事前预报](tests/gpt5/result/p4473/keys/local/forecasts.json)前 50 抓住 17/25，基线 14/25。不能当无损保证。
+
+**同一颜色下的别名。** [四名称配对](tests/gpt5/result/p4473/alias/local/pairs.csv)40 对同色物种，两种配法之间无共享物名词元。平均嵌入正确 27，hs[33] 末位 37，B34 全乘积 38，B34 前 64 个 35，9998 单独 10，另有 21 次平局。[原模型首步](tests/gpt5/result/p4473/late/local/pairs.csv)中 B34 跨别名名单损伤 16/160，同色另一物种名单 15/160，未能选择性转移。
+
+**9998 定位。** [复核](tests/gpt5/result/p4473/unit/local/pairs.csv)发现全句清零和只清零末位各损 63/160，清零前文损 0。末位清零白花 62/84、其余 1/76。等剂量邻列、错向损 1 和 2，换成训练科均值损 13，同色物种值损 3。Coffee 与 Coffea arabica 都仍答白色。按原生乘积缩放[单一白色方向](tests/gpt5/result/p4473/bias/local/pairs.csv)解释 67.92% 的去均值颜色分数变化，未达 75% 门。缩放 11 色向量为 79.76%。仅限这批首步读出。保留为共享颜色作用对照。
+
+**下一步。** 依次读 [p4473_verify.py](tests/gpt5/p4473_verify.py)、[单元复核](tests/gpt5/p4473_verify_unit.py)与[基线复核](tests/gpt5/p4473_verify_bias.py)。优先复用 keys/local 的单元和能量、alias/local 的双侧对照、late/local 的列号和逐题结果以及三批 main_hs 与 main_B34 原场。沿 hs[12] 至 hs[25]、hs[33] 寻找跨名称且能区分同色个体的权重连接，先预测单物相关的剩余分差与损伤，再在新科按部位做同剂量救援。不要重跑早层 S64 和 B34 名单，或把旧观测改作确认。不再把改坏原答案作为定向成功。保留 P4471 混合材料门、P4463 保护门和同色双副本重载要求，未过门不作权重编辑。
+
+## 36. P4474 · 跨名复原的有效范围与同属反例
+
+**2026-12-19 03:10　Qwen3-14B 本机开发分析。** [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3844)、[前三项复核](tests/gpt5/result/p4474/verification.json)与[总核验](tests/gpt5/result/p4474/completion.json)。六次只读查重，跳过登记、上传和归档。沿用 326 物种 876 个已暴露正确题，未增加独立生物学事实。AGENTS 第 17、18 条未变。全程只动激活，不改权重。
+
+**怎样从两种名称得到同一颜色反应。** 复用 40 对同色双名称的 160 问。hs[33] 物种差向量的跨名余弦均值 0.45068，[有符号分解](tests/gpt5/result/p4474/native/local/pairs.csv)中 B25–32 注意力 0.13802、MLP 0.30570。只说明最终对齐的来源。每折排除两科选 8 头或 1,024 个单元，以另一名称类型训练，[预报同色物种的 11 色分差](tests/gpt5/result/p4474/forecast/local/pairs.csv)相对零差减少 18.0% 或 19.4% 平方误差，强度对照 18.2% 或 20.1%。没有可靠误伤预测。B30/H5、B28/H6、B30/U5711、B31/U2063 仅为集合中的候选。
+
+**干预与反例。** [联合名单](tests/gpt5/result/p4474/rescue/local/pairs.csv)在问题末位把两物取中点，再按输出列投影等剂量写回另一种名称的物种半差。正向恢复 38.24% 的去均值 11 色平方偏差，原色领先量只恢复 15.10%，B34/U9998 为 −4.79%。中点与正向首选损伤 2 和 3/160。复原连续分数不能据此宣称精确编辑。[同属 19 对反转](tests/gpt5/result/p4474/address/local/robust.json)。再固定 32 种的 8 组，每种配一名同属与两名异属同色对象。[全量同属 −44.48%、异属 51.38%](tests/gpt5/result/p4474/recover/local/conclusion.json)，仅 5/8 组方向一致，未达 6/8。半量同属 5.89% 未过，四分之一 10.52% 只作候选。genus 的层号偏移导致读出前停止，保留[原索引](tests/gpt5/result/p4474/genus/local/index.json)，[recover](tests/gpt5/p4474_recover.py) 用已存 hs[36] 与重算自然前缀恢复，首步对照逐位一致。勿重跑 genus。
+
+**定位和停做。** [单名称定位](tests/gpt5/result/p4474/address/local/pairs.csv)要求召回同物全部花题且不触其余 876 题库中的禁例。hs[33] 单键双向 0/40，允许按目标事后挑阈值最多 8/40。B31 白化乘积双键 13/40，48/87 物种会误触同色对象。双键已给出别名，只查末位。保留 P4471、P4463 材料与保护门、同色双副本和重载要求。
+
+**下一步。** 先读 [p4474_verify.py](tests/gpt5/p4474_verify.py) 与 [复核脚本](tests/gpt5/p4474_verify_control.py)，复用 `native/local/prefix12.npy`、B12–32 末位原生 A/M、`forecast/local/index.npz`、两套剂量与逐题分数。不要重复此批名字的全层配对、逐剂量搜索。优先独立同属材料，分开词干、属均值和部位条件，匹配原始分差与绝对注入量。对同属同色及异色、同物不同部位的剩余分差做跨科预报及单头单元交叉扣除与复原。先验证单题可以排除最相似的误触对象，再评估整条事实的参数编辑。
+
+## 37. P4475 · 同属不同花色能否指向单个物体
+
+**2026-12-19 03:34　本机 Qwen3-14B，两个阶段目标均未闭合。** [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L3958)及[六项运行与总核验](tests/gpt5/result/p4475/verification.json)。按用户要求跳过中心登记、上传、归档，仅运行前只读查重。AGENTS 第 17、18 条沿用。GPU 只做自然回答与临时干预，未改权重。
+
+**已测范围。** [材料](tests/gpt5/result/p4475/panel/local/pool.json)来自 Katori 与 Oguro 物种表，多来源花色一致，历史检索排除本地已问的学名，不能保证物种、词根或预训练未见。固定属名、分词长度、花部位和模板。964 个双名共 1,928 问，试跑按 8 个属隔离，实际 12 对。主批 [同属异色 358 对](tests/gpt5/result/p4475/natural/local/pairs.csv)两种顺序都成对答对仅 8 对，同色 67/112。P4474 提名科外 266 对 × 2 顺序中，[资料分配相对颠倒分配](tests/gpt5/result/p4475/forecast/local/conclusion.json)的首步色组分数 323/532 占优，396/532 两题却选同色。完整词成对正确 18，恰好颠倒 10，p=0.136。科外参照中两物种加词均无同前五字母时 [41/70](tests/gpt5/result/p4475/stem/local/conclusion.json)，区间跨半。学名线索仍待排除。
+
+**候选作用。** 留整科、反顺序训练，预报提名科外 11 色分差，相对零差减少的平方误差为物名嵌入均值 −11.26%，hs[28] 末位 57.95%，hs[32] 73.22%，B28/H6 和 B30/H5 两头 48.22%，相邻头 47.28%。两头预测 B34/U9998 差为 67.01%。[交换、恢复与部位对照](tests/gpt5/result/p4475/causal/local/pairs.csv)只有 12 和 6 属自然答对，未达每序 20 属。36 个合格方向换两头，向对方颜色移动的斜率 0.12068，错位 0.00731。只换变化词元的 K、V、KV 为 0.03852、0.08556、0.11437。恢复 9998 的乘积后总体斜率下降 0.01551，含白 0.05199，其余 0.00069。L12 的 Allium tuberosum 白→紫→白，反向不转。L56 的 Salvia castanea 紫→红，恢复后仍红。[逐题反例](tests/gpt5/result/p4475/causal/local/case_results.jsonl)限制“9998 统一控制单物知识”的解释。
+
+**保护与停做。** 两头仅 6/36 首选转向，双向同时转向 0/18，天然同色互换损伤 3/294，风险预测与原领先量打平。旧同物花果两头 0/48、直接换 9998 为 15/48。原始注入量不等，[固定长度正反向](tests/gpt5/result/p4475/dose/local/conclusion.json)再匹配含白和天然分差后仅 6 组，未达 12。以上仅作探索，不能据此宣称物名专用、白色专属、精确修改或百万容量。
+
+**下一步。** 从 [p4475_verify.py](tests/gpt5/p4475_verify.py) 恢复，保留 natural/local 下 41 个层位四位置、main_prefix.npy、全词表和生成词，forecast 的折和预测、causal 的各层投影和 dose 的定长对照。勿重跑同批学名或在 12 对上再调层与剂量。先按独立资料与双名称补齐同属异色、同色及同物花果，按科、属、词根留出，匹配颜色组合和初始难度，同时预报换名、扣除及恢复。先满足自然成对答对与强度匹配门，再验证能否只选一条事实。权重编辑仍保留同色双副本、统一调分、重载和改写问法及保护集验收。
+
+## 38. 历史提问库（research/MainAnalysis）梳理 · 战略性问题清单
+
+**2026-12-19 03:50**　[提问汇总](research/MainAnalysis/提问汇总.md)（222 条，2026-05-16 至 12-19）分类梳理后的留存清单。完整分类见当日对话；此处只保留对后续阶段仍有约束力的条目。
+
+### 已被实验闭合的问题（引用结论，勿重开）
+
+| 提问（日期） | 闭合结论 |
+|---|---|
+| 相对编码 vs 固定编码（05-23 等） | 已证：相对编码=九定律之首（AX2），概念=关系网络位置 |
+| 词嵌入是钥匙、只读（05-24/06-21/12-19） | P4464：不改嵌入行则全模型逐位不变；P4470 桥实验：嵌入差须经 8–12 层重组才可读（hs[0] 投影 0.128<随机 0.213） |
+| 词嵌入是否带物体颜色（12-18） | P4465：典型色先验少量存在（净效应 0.039），嵌入行不是颜色事实的存储地址 |
+| 百万物体颜色如何存储（12-13/12-19） | 键（嵌入行）×共用值轴（加性主效应 69.9%，交互仅 2.79%）×动态读取链（V 主导 0.922、B28/H6 物名线、B25-28 部位线、9998 汇合）；单元逐题动态组装，无固定班底（P4413/P4469/P4472/P4473） |
+| 单条事实能否精确修改（12-17） | P4466 证书：目标键可由保护键线性组合（Σ|c|≈1.02）时局部低干扰编辑数学上无解（误伤≥目标 97.6%）；P4473：早层名单有选择性但跨别名失效、晚层名单认得出但无选择性 |
+| 闭合优先还是图谱优先（06-28~08-01 反复） | 已裁决：先图谱后闭合；闭合指标不作为阶段门（第 17/18 条沿用） |
+| 差分方法的局限（09-28） | 已确认：差分只见差异不见共有关联；补充质心轴/指纹/剂量装置 |
+| 推理 vs 知识网络优先（12-18） | 已裁决：第一阶段集中知识网络，推理线冻结 |
+
+### 仍开放、值得继续研究的问题
+
+| 问题（日期） | 现状与入口 |
+|---|---|
+| 生成条件谓词 σ 的函数形式（12-08 G 空档） | 台账最大空档；G 通道（C17b）为入口 |
+| 最小作用量/不变量（12-16） | M3 第一步约束组（C1-C8）已交付，BP 盲预测未验证 |
+| 新数学结构/群论式突破（05-16/12-18） | M1 v2 公理体系已建（九公理四闭合），"为什么是这个值"零推导 |
+| "百万"容量实测（12-13 前提） | 零实测；F1 覆盖曲线普查（行为级、便宜）为入口 |
+| 可塑性原理：编码机制→可塑性（06-07/12-08） | 长期目标；当前全部结论限于冻结权重推理 |
+| 生成步动力学公理化（06-23 自回归态） | 双命运/方向竞争已测到，未写入公理体系 |
+| 注意力如何实现知识/推理/语法三能力（11-01） | 头级起点已有（H6 物名线/B25-28 部位线分线路），大问题未闭合 |
+| 泛化递归×上下文的结合机制（12-06） | goodfire 结构与注意力上下文结合机制未测 |
+| 跨域推广：视觉/听觉/脉冲网络（05-25/05-31） | 未启动；语言线闭合后再议 |
+
+### 战略原则（多轮提问反复验证、必须延续）
+
+1. **先图谱后闭合**（07-03→08-11 反复确立）：局部特征→无法闭合的死循环已被历史证明；唯一可行=热力图/图谱式全局扫描。
+2. **两个图谱的关联机制是主问题**（08-31 关键条）：外部语言族图谱×内部响应图谱×关联机制，三者缺一不可。
+3. **条件化齿轮组**（09-01）：单坐标是物理齿，语义功能属多坐标条件化齿轮组——已被单元级动态组装（P4472）证实。
+4. **词嵌入=指纹/键**（05-24→12-19 贯穿）：身份键在嵌入行、内容在共享权重、绑定=动态读取行为。
+5. **事前预测先于干预**（P4465 确立）：先算后改、误伤预报先行、材料过门后才做参数级编辑。
+
+## 39. P4476 · 同属双名称、同物花果与 B34 第 9998 单元
+
+**2026-12-19 03:58　GPT5 线本机 Qwen3-14B。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4056)、[六项复核](tests/gpt5/result/p4476/verification.json)与[定位补查及总核验](tests/gpt5/result/p4476/completion.json)。七项均只读查重，跳过中心登记、上传与归档。未改权重。AGENTS 第 17、18 条不变。第 38 节为历史提问整理，其中不同线路同号结论须回到各自原件，不替代本节实测范围。
+
+**新材料和停止条件。** 新增 [NHM 文献性状表](tests/gpt5/result/p4476/source/source.json)，核对 USDA 与既有 Katori/Oguro、NCSU 资料。[4,366 个候选](tests/gpt5/result/p4476/inventory/local/pairs.csv)中多项记录同意且两类名称各自等长的同属异色仅 4 属，花果均多项且异色仅 2 属，未过正式门。单来源只作模型反应开发。新测 392 种、216 属、1,728 问，主批 1,664 问。[严格八问全对](tests/gpt5/result/p4476/natural/local/pairs.csv)异色 0/124、同色 10/46、花果 2/38。花果的两个成功例全为白花红果，恒用这条规则能中 7/38。勿据此推断个例存储。
+
+**能配对到什么程度。** 同属异色[只换顺序复用 11 色分差](tests/gpt5/result/p4476/separate/local/pairs.csv)相对零差减少平方误差 91.31%，换名保序为 −69.74%。花果按其他科均值已有 59.00%，引入配对别名拟合后 70.65%。[第 32 层检索](tests/gpt5/result/p4476/identity/local/pairs.csv)给两物两名联合配对 260/340，单题从 340 个候选找正确异名，507/1,360 排第一，930/1,360 进前五。八个方向都排第一仅 2/170，同色 0/46。S138 两种白花八问全对，联合配对正确，第一种学名查俗名排第 10、9。此为外部余弦检索，不是内部算法证明。
+
+**头和单元。** [旧题预测](tests/gpt5/result/p4476/forecast/local/conclusion.json)先于[主批 24 条件首步干预](tests/gpt5/result/p4476/causal/local/conclusion.json)，保留答错题。异色 992 问中换 B28/H6、B30/H5 后朝对方天然 11 色分数移动的斜率 0.1900，错位 0.0024。异名反序匹配剂量，正向比反向多 0.0741，按属区间 0.0360–0.1114。恢复 9998 下降 0.02094，低于 0.03。异名预测干预量失败，同名 31.33% 对简单缩放 30.91%。H 在同色原答对 203 问中损坏 7 个首选。与 P4475 筛后标量定义不同。花果换 9998 的斜率 0.2016，单换上投影 0.1945，门 −0.0003。[冻结后续写入的单列估算](tests/gpt5/result/p4476/readout/local/pairs.csv)在花果减少平方误差 85.00%，同属异色 57.66%，主组超白色基线 2.44 点未过门。S184 学名果题换花题的 9998 使红变白，俗名仍红。
+
+**恢复入口。** [p4476_verify.py](tests/gpt5/p4476_verify.py)、[p4476_complete.py](tests/gpt5/p4476_complete.py)。复用 natural/local 的四位置全层、main_prefix.npy、全词表，forecast 的 before.npz 与 danger.npz、causal 的原生头和单元及分数、identity 的 cos.npz 和逐题排名。下一阶段先分开首位误配与前五落空，冻结不借助答案的近邻重排和误伤预报，留出新的科与词根。扩充非白花、非红果和同属少数色，旧题不当新盲测。单条定位和保护通过前不动参数，保留同色双副本同目标色、统一调分、重载、改写和全保护集验收。
+
+## 40. P4477 · 名称混淆、两头干预与第 9998 单元的局部保护
+
+**2026-12-19 04:19　GPT5，Qwen3-14B。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4149)、[七项清单](tests/gpt5/result/p4477/verification.json)、[核验入口](tests/gpt5/p4477_verify.py)。均只读查重，跳过登记、上传、归档。两次 CUDA 串行，未改权重。第 17、18 条不变。保留 P4476 结果，下面的“新”相对于其问题集合。
+
+**复用与新材料。** P4476 [旧场分解](tests/gpt5/result/p4477/rank/local/conclusion.json)里正确名称排 2–5 时，279/423 败给同属，排五名外仅 38/430。旧题选定第 32 层白化与局部密度校正，换新属和种加词前五字符。试跑 8 属，主批 170 属、340 种、1,360 问，允许两物不等长。[严格自然答对](tests/gpt5/result/p4477/natural/local/pairs.csv)587/1360，异色组整组 0/85，同色组 25/85。仅 5 组都有多项来源，不能估百万容量。[外部首位](tests/gpt5/result/p4477/natural/local/ranking.csv)367→466，净增 7.28 点，按科区间 4.57–9.44。整组 3→10/170，同色 2→6/85。新科且无共同词元或三字母片段 58→54/192。总体有改善，未过定位门，勿等同模型内检索。
+
+**事前预测和干预。** [预测](tests/gpt5/result/p4477/predict/local/index.json)早于[九条件](tests/gpt5/result/p4477/causal/local/conclusion.json)。末位两头 B28/H6 和 B30/H5 换成各自问法均值，异名首位 466→363。对错位、等强邻头多降 6.25、4.49 点，总体未过双 5 点门。172 次失去首位中，直接写入预报错到谁 78 次，按原第二名 58 次，新科优势不稳。颜色风险高四分之一里命中 188/252 次首选变化，简单缩放 189 次。两头干预使 81 个原严格正确首选丢失，只恢复 B34/U9998 救回 33 个、无新增此类损失。对 11 色干预向量的恢复投影 9.23%。只判首步。
+
+**定位和外溢。** [T155](tests/gpt5/result/p4477/address/local/cases.csv) 的 souari nut 原答黄，两头干预变白，恢复 9998 回黄。跨名反序局部响应目标 0.747、同属 0.704。由同一视图所有 B34 末位输入求最小范数对偶，训练表可精确分开，要求测试目标 ≥0.50 且其余 339 种绝对值 ≤0.10，[只换序、只换名、两者都换](tests/gpt5/result/p4477/address/local/pairs.csv)分别 443、2、1/1360。跨名反序同色 0/680。[同预算双表](tests/gpt5/result/p4477/two/local/pairs.csv)给定真实双名称时 1320/1360 个方向目标达标，却只有 62 个同时保护其余物种。[四向合并](tests/gpt5/result/p4477/protect/local/pairs.csv)给定别名 9/340 种、自动 6/340 种，同色对两物全过 1/85 和 0/85。去试跑属 32 条问序差后仍是 9 和 6 种。仅局部连续响应，未改参数或完成重载。
+
+**恢复入口。** 复用 natural/local 的 main_address.npz、main_hs32.npy、main_prefix.npy，predict 的 locked.npz、causal 的 lookup.npy 和 block34.npz，address 的 transfer.npz、two 的 cross.npz、protect 的 conditions.npz。运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4477_verify.py 可复核。停止重复单行最小范数和只换问序。先在分开的旧科和新科上比较最坏外溢最小化与早层条件组合，盲报超过 10% 的首个邻居，新增问法及双部位资料。通过定位和保护后才做同色双副本、同一目标色、统一调分、重载改写及全保护验收。
+
+## 41. P4478 · 只动一个物种的花色，最坏干扰下界与两批新问法
+
+**2026-12-19 04:46　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4227)、[八项清单](tests/gpt5/result/p4478/verification.json)、[核验入口](tests/gpt5/p4478_verify.py)。逐项只读查重，跳过中心登记、上传与归档。两次 CUDA 串行合计 4,424 问，460 种，后一次复用其中 186 种。未改权重。第 17、18 条不变。所有数字仅适用于对应的外部读出、固定输入或自然行为。
+
+**第 9998 单元与预算。** [取 B34 上投影固定输入乘 SiLU 门控](tests/gpt5/result/p4478/fit/local/pairs.csv)，P4477 的 1,360 旧行可插值。训练最坏响应限 0.10 时，所需长度中位比例为旧零干扰解的 0.539。换措辞后，给定别名时，同预算简单基线与优化法的其他花题最坏响应中位数 0.579 和 0.296，仍均 0/340 通过全花题保护，长方向 9/340，加果题后为 0。预报首个越线物种命中 82/340，与输入相似度持平。[揭示全部 4,912 行再拟合](tests/gpt5/result/p4478/frontier/local/pairs.csv)，旧 0.10 最小长度预算下 340/340 均不可行，所需长度比值中位 1.217。用旧零干扰长度预算则 339/340 可行，例外 Callistemon phoeniceus。后者只说明事后可拟合。
+
+**外部定位。** [新指令](tests/gpt5/result/p4478/fresh/local/pairs.csv)主名单花题 580/1360，四问全对 79/340，新旧八问全对 73/340。每个方向另须保护 3,548 问。[预先冻结的连续乘积](tests/gpt5/result/p4478/transfer/local/pairs.csv)在给定、自动别名组分别 21、8/340，自动同色整对 0/85。[事后阈值规则](tests/gpt5/result/p4478/threshold/local/pairs.csv)要求 hs28 部位、hs30 物种及 B34 门控输入三项各 ≥0.50，分别 291、101/340。自动匹配对 113 种中 101 种通过，错配 227 种全败。部位首批 3552 问都分对，仍有 1060/1776 果题部位分数超过 0.10。
+
+**固定规则换整句。** [85 对同色近邻](tests/gpt5/result/p4478/sentence/local/pairs.csv)每个方向排除 678 问。给定与自动别名单看整句通过 44、5 对，两批都过 32、5 对。自动在第一批仅 9 对通过，交集上限 9，早已低于 22 对门。部位漏花 0，误判 21 条果题。十问双方均答对花色的仅 9 对，自动两批通过仅 1 对，为 Ligustrum obtusifolium 和 L. quihoui，两者果色均缺参考。用于开发，不能再当独立确认。[等维未门控输入替换](tests/gpt5/result/p4478/control/local/pairs.csv)后两批均过仍为 32、5 对。改用一一指派自动组升到 9 对，整句单体从 42 降到 37/170。第 9998 单元在 P4477 中救回 33/81 次首选的证据保留，尚无特异物种地址证据。
+
+**恢复入口。** 复用 fit 的 Z.npy、L30.npy、dual.npz，lock 的 part.npz、risks.npz，fresh 和 sentence 的 main_address.npz 与 main_hs*.npy，frontier 的 solution.npz、control 的 X.npy 和 mapping.npz。各自位于 tests/gpt5/result/p4478/阶段/local。整句保存物名末和答案前两个位置，以 pos 为准。运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4478_verify.py 复核。D 盘约余 22.3 GiB，留足 20 GiB 后优先复用旧场。停止旧题无约束插值、扫阈值和重复采同句。下一步按科划分，先预测具体错配对象和果题误触，再用有双部位参考的新实体、新句式检验物名位置到答题位置的注意力与门控路径。达标后才做同色双副本同目标色、统一调分、重载改问及保护验收。
+
+## 42. P4479 · 物名与部位的读入，第 9998 单元的因果作用和预测边界
+
+**2026-12-19 05:08　GPT5，Qwen3-14B。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4349)、[七项清单](tests/gpt5/result/p4479/verification_all.json)、[复核入口](tests/gpt5/p4479_verify_all.py)。三次 CUDA 串行，补缺失的前缀和 QKV，做 34 条件真实干预，重放末层。旧材料，新干预，无新增物种或权重修改。只读查重，按用户要求跳过中心登记、上传和归档。第 17、18 条不变。
+
+**定位。** [按科留出](tests/gpt5/result/p4479/trace/local/pairs.csv)中，340 种的学名找俗名首位命中，旧问法 hs32WD 为 113，新问法 125，加嵌入及字符 138，多层加花果差 131。多层拒绝全部 64 个缺候选物种，但有候选也只接受 20 个。整句 hs28 部位分数用 16 个平衡试跑物种重定中心，错误从 21 个果误判降为花果各 1 个。[两批共同选择](tests/gpt5/result/p4479/joint/local/pairs.csv)给定别名从 32 升到 42/85 对，旧自动由 5 到 8，简单组合按折一一指派加校准 15/85，十问稳定子集仅 4/9。仍是旧场外部判别，不能当作编辑。
+
+**物名和部位的真实干预。** [整句来源](tests/gpt5/result/p4479/paths/local/pairs.csv)中 B28/H6、B30/H5 物名权重均值为 88.3%、54.8%。[阻断两头物名 V](tests/gpt5/result/p4479/causal/local/pairs.csv)，有利的给定别名 X 读出 615→563/680，邻头等强对照 566，未达身份特异门。替换同物另一部位的物名处 KV，向花果自然差移动 1.32%，替换部位词处 0.20%，净差未达 5 点。176 条原严格答对的花题损失 12 个正确首选，恢复 9998 救回 3 个，同时新增 1 个损失。Deinandra conjugens 学名黄→白→黄，俗名 Otay tarweed 始终黄。两种白花女贞仍白。恢复投影比等强错位多 8.52 点，按科区间 6.51 至 10.66 点。上投影单独恢复为 8.64%，门控单独恢复 1.19%。仅首步，不等于完整事实地址。
+
+**预测。** [事前预报](tests/gpt5/result/p4479/predict/local/cases.csv)对 55 次错认命中 25 次，原第二名 29 次。第 9998 乘积差的代数分解中，上投影项占投影的 88.61%。[以新整句阻断拟合、旧异色 85 属复算](tests/gpt5/result/p4479/cross/local/pairs.csv)，预测 11 色恢复向量的 R 为固定白色 −0.065，实测 Δz 调白 0.639、共享向量 0.726，改用预报 Δz 仅 0.263。FP64 连续重建 0.936 低于 0.95，保留失败。[原生 BF16](tests/gpt5/result/p4479/native/local/pairs.csv)重放 40,800 字段逐位一致，真实下投影列近似 R=0.759，错位 0.115，同色组原列只有 0.502。未独立盲测。
+
+**恢复入口。** 复用 tests/gpt5/result/p4479 下 trace/local 的 features.npz、trajectory.npy、organ.npz，paths/local 的 prefix.npy 和 qkv28、qkv30，predict/local 的 locked.npz，causal/local 的 block28、30、34、identity.npy 和 scores.npy。运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4479_verify_all.py。D 盘约余 21.4 GiB，保留 20 GiB 后优先复算。下一步冻结 B28 到 B34 的直接及中间写入、逐坐标上投影项，预测未见条件的 Δu、Δg、Δz、误认对象和颜色变化。不得把实测 B34 差当提前可用。停止重复旧题扫阈值、两头归零与既有恢复。另补缺别名、多别名、新科、花果双部位参考与同色稳定基线。达到自动选择和保护门后再做同色双副本持久编辑与重载。
+
+## 43. P4480 · 从物名分段预报颜色变化，向上追到 B33 的单元
+
+**2026-12-19 05:43　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4444)、[本地清单](tests/gpt5/result/p4480/verification.json)、[复核入口](tests/gpt5/p4480_verify.py)。复用 P4478 整句 170 种、85 对同属同花色、44 科、680 问。材料已见，留出新干预。只读查重，跳过中心登记、上传和归档。CUDA 串行四次完成，relay 因 17408/5120 重排错误在选单元前中断一次，relay2 原判据重跑，Δx 重放差为零。未改权重。第 17、18 条未变。
+
+**封存预测和实际恢复。** 只在答题末位 B28/H6、B30/H5 分别遮蔽物名末词元或前段的 V。沿原生自然轨迹对末位逐层求导，含自键值。R=1−误差平方和/真实变化平方和。[与只看直接写入相比](tests/gpt5/result/p4480/causal/local/conclusion.json)，末片 B34/9998 的 u 由 0.402 升至 0.941，乘积 z 由 0.254 升至 0.934。前段 z 由 0.325 升至 0.943。11 色变化分别 0.906、0.905。[同对花题做差](tests/gpt5/result/p4480/review/local/conclusion.json)仍有 0.861、0.817。给定别名外部字典 615 条基线居首，失去首位 30、28 次，同时预警和报对竞争者 23、17 次，误报均为 0。旧整名复算联合 39/55，误报 1。
+
+**[24 条件](tests/gpt5/result/p4480/causal/local/pairs.csv)。** 按预测输入变化乘上投影权重的绝对值选 128/5120 项，只在该行用实测差恢复，u 误差减少 53.55%、50.15%，最大权重对照 29.3%、28.5%。只恢复整个 9998 乘积，颜色回移投影比等强错位两段均多约 8.11 点。176 道原严格正确花题中，末片丢 2 救 0 新伤 1，前段丢 11 救 4 新伤 0。Deinandra conjugens 屏蔽 ens 前的物名后，z 预报 −32.266、实际 −32.25，学名黄→白，恢复乘积又黄，俗名和同色近邻学名始终黄。
+
+**[B33 另 26 条件](tests/gpt5/result/p4480/bridge/local/conclusion.json)。** 同层按预测乘积变化乘 B34 上投影对它的梯度选单元。每题只恢复首选一个，预报 u 相对阻断的变化 R 为 0.886、0.922，对自然值的误差却只减少 0.97%、2.78%。选 32 个的效应能量未达激活基线两倍。限花题，另一名称选的 32 个相对同色近邻另一名称的能量优势按自选能量归一为 +1.9%、−3.2%，两段区间均跨零。不能认定物种地址。两轮合计 34,000 个条件首选，同机重判，非独立新题。
+
+**恢复入口。** 复用 tests/gpt5/result/p4480 下 tangent/local/locked.npz、causal/local 的 block34、identity、scores，relay2/local/sets.npz、bridge/local 的 block33、block34、scores 和 review/local/pairs.csv。运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4480_verify.py。D 盘约余 21.36 GiB，保留 20 GiB。停止在本组扫层、扫阈值或把 310、8271 当专属地址。先查旧场，补新科、多别名、缺候选、花果均有参考的材料。接着从物名嵌入到 B28/B30 分开验证键选择与值写入，用同词形异物、异词形同物及剂量对照，封存跨名与同色近邻的定位及干扰预报。未通过自动定位、跨名和部位保护前，暂缓双副本持久编辑和重载。
+
+## 44. P4481 · 物名输入行的传播、共享行的干扰和三名称检验
+
+**2026-12-19 06:20　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4540)、[清单](tests/gpt5/result/p4481/verification.json)、[本地复算](tests/gpt5/p4481_verify.py)。只读查重，按用户要求跳过中心登记、上传与归档。六次 CUDA 串行。共八项完成，一项在重复校验失败，一项因父索引占位符未替换而运行前停止。未写权重。第 17、18 条不变。
+
+**[从输入到两个头](tests/gpt5/result/p4481/pulse/local/conclusion.json)。** 旧组 170 种、85 对、680 问，各取一个差异词元向同属同色近邻的词元方向移动自身范数的 1/8、1/2。自然点逐层微分预报末位 B28/H6 的 R 分别 0.633、0.208，B30/H5 为 0.568、0.207，B34/9998 乘积为 0.461、0.147，11 色为 0.274、0.194。小幅通过，大幅 z 区间跨零。恢复两头消去颜色变化投影 35.2%、20.8%。孤立键、值的小剂量颜色预测仅 0.004、0.032。只恢复 9998 比等强错位多 2.80、4.68 点，均未达 5 点。原严格花题 176 个，大幅损失 6，恢复救 2 新伤 1。[第一块精度复核](tests/gpt5/result/p4481/precision/local/conclusion.json)小幅末位向量预测在 BF16 为 0.230、连续 FP32 为 0.977。不得推广到所有层。
+
+**[固定输入行](tests/gpt5/result/p4481/exact/local/pairs.csv)。** 340 个目标方向，324 种不同改动，覆盖 3,426 个实际读者组合。大幅 24 个目标首选归类改变，其中仅 7 个从一种明确色变为另一色。24 个里同时影响其他物种 8 个、同物果题 9 个。两档均 0/340 跨名称共同换到同一新色、0/85 同色双向。threadleaf horsebrush 的 brush 向 orn 移半范数，花与果从黄变白，学名花题仍黄，另两株首选归色也变。只为敏感性检验，未进行指定新色的持久改写。share 两个重复对照失败，exact 复用封存向量，重算 198 个作业后 32 条对照两档逐位通过，后续以 exact 为准。
+
+**[新组三名称](tests/gpt5/result/p4481/gallery/local/pairs.csv)。** 64 种主组、8 种试跑、16 种缺候选，共 232 问。主组仅两种来自旧问句未见科。三名称同一明确色 16/64，均与参考一致 9/64。俗名查接受名，嵌入均值 6、两头拼接 34、hs32 为 33。增加分类异名仍 33，分差超过 0.05 接对 26、接错 13，缺候选误接 7/16。未过门。余库 633 种中花果均有参考仅 2 种且同色。
+
+**恢复入口。** 复用 tests/gpt5/result/p4481 下 source/local 的 rows 和 remaining，predict/local/locked.npz，pulse/local 的 block28、30、34、level 和 scores，exact/local 的 jobs、inputs 和 scores，gallery/local 两组 41 个原生边界和 similarity.npz，precision/local/gram.npy。运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4481_verify.py。D 盘约余 21.10 GiB，保留线 20 GiB，大采集前重新估算。下一步先在旧场比较多词元联合定位、词形和双头路径，预测具体误接与同词片干扰，另补多名称与花果异色可靠资料。停做旧组单行、9998 剂量和阈值扫描，保留统一调分与双副本重载验收待定位保护通过后执行。
+
+## 45. P4482 · 同名时可复用的花果变化与跨名称失败
+
+**2026-12-19 06:42　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4627)、[六项清单](tests/gpt5/result/p4482/complete.json)、[复算入口](tests/gpt5/p4482_final.py)。六项完成，四次 CUDA 串行。只读查重，按用户指令跳过中心登记、上传和归档。第 17、18 条未变。材料已见，新干预逐项冻结。无权重修改。
+
+**[单侧预报](tests/gpt5/result/p4482/single/local/pairs.csv)。** 85 对同属同参考花色、170 种、44 科、680 问。每层从单物单名称来源部位的末位注意力写入，加上其余科平均花果写入差，重放 40 层归一化和 MLP。果→花、花→果的同属物种间 11 色分差 R=0.833、0.825，直接沿用 0.599、0.548，错位 0.605、0.550，换另一名称作来源 −0.649、−0.759。复现 284/328、242/320 个原有明确首色。交互 R=0.585、0.613。来源与目标在同一问法，供体按科排除。未证明植物学事实、跨问法稳定或身份位置。[双侧重建](tests/gpt5/result/p4482/shared/local/conclusion.json)用过两部位，异科部位替换 R=0.636，换物种项为异名 R=−0.267，不可与单侧预报混用。
+
+**[原生干预](tests/gpt5/result/p4482/factor/local/pairs.csv)。** I=(A花−B花)−(A果−B果)。异花色 85 属冻结，9998 交互排名第一。去掉其乘积的交互，相对等强错位，输出交互投影下降 5.13 点，明确颜色互换仅 3/680。自身交互投影约 79.86% 来自上投影已有差异，直接主效应相乘仅 8.07%。前 128 单元净作用 33.63 点，最强激活组 33.62 点，未证实专用地址。Miami mist 花题白→粉，学名仍蓝，参考紫。[末位清除](tests/gpt5/result/p4482/reset/local/pairs.csv)在 hs24、28、32、35 分别净降 3.8、16.8、50.3、75.7 点。hs32 清除后，冻结后续注意力并去掉其交互，仍保留 37.87% 原方向投影。其他位置未清除。
+
+**[优先处理别名](tests/gpt5/result/p4482/alias/local/conclusion.json)。** 换问法保留名称交互方向匹配 80/85，再换名仅 41/85。170 选一，俗名找学名，均值嵌入 12，hs28 全词元 34，双头 44，hs32 末位 53。2,746 个共享行额外读者按风险取前四分之一，双头读入量预警弱于首二名间隔。停止旧组扫层、剂量、单行与相同匹配法。先在旧场隔科比较别名漏接、同色误认与词形，再独立固定跨科部位差，跨句式和新科检验单侧预报。补可靠多名称、花果异色材料。定位及保护通过后再做同色双副本、统一调分对照与重载。
+
+**恢复入口。** .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4482_final.py。复用 tests/gpt5/result/p4482 下 lock/local 的 locked.npz、alias/local 的 similarity 和 risk、factor/local 的 parts 和 dose、reset/local 的 energy、shared 与 single 下的 donors、power、scores 和 z。总清单 SHA-256 4325e87f38484c7c0ae39415b0aa19e3015a2a1a6f39fdff69c7d924120035ae。本地同机核验，D 盘余约 21.08 GiB，保留 20 GiB。
+
+## 46. P4483 · 浅层到中层的功能分段与颜色机制检验方案
+
+**2026-12-19 06:48　GPT5。** [方案和判据](research/gpt5/docs/AGI_GPT5_MEMO.md#L4698)。用户明确层号仅为示例。只复核历史与文献，未新增实验、查重或归档。第 17、18 条未变。通用语言能力是共享机制假说的背景，不能由颜色任务证实，不做推理、翻译和其他能力测试。
+
+**两个不能混用的结果。** [P4471](tests/gpt5/result/p4471/words/local/pairs.csv) 在物名整段替换 B5–12 MLP 输出，新科颜色转向 64/88，注意力输出 14/88，按当时限定审计使用。[P4482](tests/gpt5/p4482_reset.py) 只清答案位物种×部位项，其他位置可再读。两者相容。P4482 单侧预报采用全部层的来源注意力轨迹，不能作浅层已能独立预测的证据。
+
+**恢复次序。** 先从 P4478 fresh 的物名末位、部位末位、两者之后、答案前和 sentence 的两个实际位置入手，复用 P4470、4474、4479 对应原场。在开发科比较跨名定位、只用当时状态对后段的预测增量与可复原因果作用，按稳定变化确定候选区段。旧材料物名先出现时已提示“颜色”。补中性物名前缀后才分叉问花或果的对照，与提前给颜色任务及提前给部位做比较。隔科、隔问法、双向换名，控制同属同色、共享词片、长度和首选分差。
+
+**停做与判决。** 冻结物名位置早层候选与后段读取边，分开 QK 选择、V/O 内容，交叉干预并恢复。独立预报时禁用目标后续状态、答案和完整写入轨迹。仅能读出、仅能改变单名结果或未胜基线，都不能升级为可编辑地址。继续保留 9998 作为监测与对照。停止旧组扫层、扫剂量和单行名单重跑，保护不通过不升级到持久改写。
+
+## 47. P4484 · 物名尚未见颜色任务时的预测与条件读取
+
+**2026-12-19 07:07　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4753)、[总清单](tests/gpt5/result/p4484/verification.json)、[复核入口](tests/gpt5/p4484_verify.py)。五项完成，map 原负控失败保留，GPU 三次串行。按要求只读查重，跳过登记、上传和归档。第 17、18 条未变。未改权重。
+
+**[开发与新问法](tests/gpt5/result/p4484/prefix/local/pairs.csv)。** 旧网格 40 科 47 个异花色对开发，44 科 85 个同花色对检验，物种已见。开发侧按三边界平均分选出 hs[15]，候选增量段 B2–4，开发单点 R=−0.009，不能定性为语义分界。旧检验同名 R=0.080。新问法 256 试跑、2,720 主组。预报同一中性目标的物种间颜色分差，两个中性标题 0.0775、0.0769，提前给颜色 0.0738，再给部位 0.0723。原中性换来源名 −0.176。均未过 0.10。首个中性组预报 9998 乘积 0.099，区间跨零。不能由此排除其他位置和非线性。
+
+**[数值对照](tests/gpt5/result/p4484/pad/local/conclusion.json)。** 旧 PN 部位相同文本前缀在物理列不同时 hs[2] 出现数值差，align 保留同补齐逐位门，排除 PN 部位视图。物名前置的花果对在物名末位 41 个边界均逐位相同。去除后缀 528 条同列重放全等，统一起始位置重算预测 R=0.0783。禁止将补齐差当未来信息。
+
+**[因果路径](tests/gpt5/result/p4484/route/local/conclusion.json)。** 中性 680 题，B2–4 物名末词元各抑制 128 个乘积，损失比错位多 7.85 点，较强激活组少 0.71 点，早层名单未胜。B28/H6、B30/H5 末位恢复物名 K、V、KV 各恢复受扰分差投影 2.56%、15.40%、24.81%，加 9998 为 29.23%。四格阻断净 19.43 点。强激活、错位扰动也可恢复 25.29%、24.47%。[逐题救援](tests/gpt5/result/p4484/transfer/local/pairs.csv)原符参考花题 207 问中损 28，KV 救 18，再加 9998 共救 22。全组 154 个首选变化中联合救 52、新损 7。cliff bottlebrush 红→粉，恢复 V 回红，单独 9998 仍粉。KV 跨名称恢复方向仅 39/85，未过身份检验。
+
+**恢复入口。** .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4484_verify.py。复用 tests/gpt5/result/p4484 的 align/local 下 map、predictions 和 parity，prefix/local 的 main_name、main_raw，route/local 的 block2–4、14、28、30、34 与 scores，pad/local 的 aligned，transfer/local 逐题风险。停止同一末词元岭回归扫层、原三块抑制、9998 剂量重跑。先用 P4479 全段与 P4481 词片对照，预报物名全段到两头的键值作用、查询端变化和同属误触，独立跨科换问法确认。超出强激活与首二名间隔基线后才升级编辑。D 盘约 21.04 GiB，保留 20 GiB，运行器另查 1 GiB。
+
+## 48. P4485 · 整段物名可跨问序读入，异名尚不能选中同色个体
+
+**2026-12-19 07:29　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4808)、[总清单](tests/gpt5/result/p4485/complete.json)、[同机复算](tests/gpt5/p4485_final.py)。只读查重，按用户指令跳过中心登记、上传和归档。六项完成，三次 CUDA 串行，未写权重。第 17、18 条不变。沿用 P4478 已见植物，新增干预条件。以下百分比为受损分差方向的投影，非成功率。
+
+**[整名读入](tests/gpt5/result/p4485/read/local/conclusion.json)。** P4479/P4480 旧句预报中性题双头遮挡物名值后的物种分差变化，680 问 R=0.390，改用异名 −0.990。预报前段或末片影响较大，旧阻断 643/680，仅按加权值长度 642/680。花果两题在 B28/H6、B30/H5 的全部物名 K、V 逐位一致。换另一部位查询，物名内部条件值吻合。但只换条件值、查询、整头输出，仅向另一部位的物种交互移动 1.20%、1.73%、2.27%。
+
+**[浅层与 9998](tests/gpt5/result/p4485/span/local/pairs.csv)。** B2–4 每个物名词片每层抑制 128 个乘积，末片、其余、整段分别损失原分差投影 26.85%、34.37%、59.24%，强激活 58.87%。恢复物名 KV、再加末位 Q、再加 9998 分别恢复整段受损分差 18.02%、18.59%、23.39%。Q 增益区间跨零。原符参考花题 207 道中损 81，QKV 救 38 新损 0，联合 9998 救 41 新损 2。cliff bottlebrush 只扰末片红变粉，补 V 回红。整段受扰后联合补仍粉。[逐题表](tests/gpt5/result/p4485/risk/local/case_results.jsonl#L22)
+
+**[换名强对照](tests/gpt5/result/p4485/cross/local/conclusion.json)。** P4478 卡片 2,112 问。40 科异参考花色 47 属、44 科同参考花色 85 属。保持名称跨问序预报物名值阻断效应 R=0.637、0.583。按接收方原幅度配平，补同名恢复 98.12%、96.78%。本种异名减同属错种异名，异色组多 10.29 点，同色组 24.60% 对 24.94%，净 −0.34 点 [−8.22,7.34]，仅 45/85 方向占优。两组科与色同时变化，不能归因于颜色。计入偏离目标方向的误差，同色组异名恢复 R=−1.391。原符参考花题 201 中损 6，本种异名救 3 新损 12。[输出投影](tests/gpt5/result/p4485/link/local/pairs.csv)对齐 48/85，拼写 55/85。无跨名地址证据。
+
+**恢复入口。** .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4485_final.py。总清单 SHA-256 131708aa80ab9c01ebfdacb2fc48640b1ec4283c9f01ab43054003c41f638938。复用 tests/gpt5/result/p4485 的 forecast/local/locked.npz、read/local 的 block28/30、span/local 的词片名单及分支分数、cross/local 的 natural 和 scores、risk/local 逐题表、link/local/alignment.npz。停止同组扫层、末片同名单、同名遮挡及 9998 加剂量。下一步按科隔离，控制词片、名称长度、属、花色、问序，预测本种异名能否比错种异名多救且不伤近邻，同时计残余误差和拒识。在新科同属同色、异色组冻结验证。定位与保护都通过后再做同色双副本及重载。D 盘约 21.02 GiB，保留 20 GiB，运行器另查 1 GiB。
+
+## 49. P4486 · 已指定干预的后果可预报，同色物种的异名仍难定位
+
+**2026-12-19 08:19　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4889)、[七项清单](tests/gpt5/result/p4486/audit.json)、[复核](tests/gpt5/p4486_audit.py)。只读查重，按用户要求跳过中心登记、上传、归档。四轮 CUDA 串行。未写权重。第 17、18 条未变。P4478 已见 340 种、170 属、84 科。沿用同色 85、异色 47，另补与同色组共享 19 科的 38 个异色属的未测条件。19 科等权后两组旧异名净优势仅差 0.18 点，区间跨零。
+
+**[正反向因果检验](tests/gpt5/result/p4486/effect/local/conclusion.json)。** 固定 B28/H6、B30/H5 物名读入的同属平均信号，翻转等长的个体差。用每题自然状态的局部导数预报 11 色分数正反半差，同色组 R=0.937，重叠科异色组 0.944，直连 0.148、0.151。用实测异名半差替代同名半差却为 −0.667、−0.495。已知配对预报两者同向与否 78/85，[独立排序再选配对](tests/gpt5/result/p4486/match/local/conclusion.json)只对 45/85，拼写 55/85。钳制 B34/9998 消去异名半差方向的 10.03%，在同名目标方向仅 −0.11 点。未找到单物种地址。
+
+**[风险](tests/gpt5/result/p4486/risk/local/pairs.csv)和[计算背景](tests/gpt5/result/p4486/context/local/conclusion.json)。** 整段异名替换后 170/680 首选变化。导数预警 AUC=0.927，首二名差 0.835。完整词表预报放行 516 问仍漏 11 问。保持物种差输入，换另一部位的末段局部导数，R 降到 0.299。[只换 B31–33](tests/gpt5/result/p4486/pieces/local/pairs.csv)注意力 R=0.932，MLP 为 0.734，单换乘积两项系数 0.731，单换 MLP 输入归一化导数 0.938。窗口为事后探索。该差异衡量预测对当前计算背景的依赖，不能当成存储位置或注意力无关的证据。
+
+**恢复入口。** 依次运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4486_final.py 和 p4486_audit.py。复用 pair/local/locked.npz，tangent/local 的 extra 和 pred，effect/local 的 scores 与 block34，risk、match 逐题表，context 和 pieces 的响应。先从物名与部位前缀预报后段两项系数，再做 B31–33 原生单元删除与恢复。控制强激活、错位、邻块、同色异名和拒识覆盖。新科、新问法验证前不升级持久写入。停止同组相似性扫层、重复双头遮挡和 9998 剂量。D 盘余约 21.005 GiB，保留 20 GiB，现有运行器另查 1 GiB，下一轮启动前核算峰值。
+
+## 50. P4487 · 花与果的部位差可复用，同物的异名信号不能直接互换
+
+**2026-12-19 08:40　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L4974) · [五项回执与索引](tests/gpt5/result/p4487/complete.json) · [本机复算](tests/gpt5/p4487_final.py)。按用户要求只读查重，跳过中心登记、上传和归档。三轮 CUDA 串行，无权重修改。AGENTS 第 17、18 条不变。47 个异色属开发，85 个同色属评估，40/44 科互斥。旧卡 1056 问复用前缀与原输出，补末位置原生输入，新问法评估 680 问。均为已见物种。花有参考，果仅对照行为。两种问法按旧、新顺序报告。
+
+**[前缀](tests/gpt5/result/p4487/forecast/local/conclusion.json)与[因果检验](tests/gpt5/result/p4487/native/local/pairs.csv)。** B31–33 每块开发斜率前 64 的两项偏导，开发平均花果差预报 R=0.800、0.797，hs15 联合位置预报物种×部位双差 R=−0.116、0.007。删末位置所有乘积的交互，11 色分数双差沿原方向损失 42.45%、40.37%，归类改变 52、51/680。有参考的花原匹配 201、211/340，失去 4、2，新增 4、1。删斜率组损失 23.14%、22.30%，保留该组恢复 21.51、20.83 点，未胜乘积强度和邻块。仅去 B34/9998 的交互损失 8.59%、6.30%，B31–33 全删后钳回该单元只补 4.23、2.53 点。无独占存储证据。
+
+**[交叉替换](tests/gpt5/result/p4487/transfer/local/pairs.csv)。** a=SiLU(g)，z=a·u。每名称四格内 s、p 是带符号物种与部位主效应。本块乘法新交叉项 m=sₐ·pᵤ+pₐ·sᵤ。保留其余项，以删 m 到自然输出双差的平方距离为分母，R恢复=1−替换误差平方和/该分母。保持实际物种项，换开发属部位均值 R恢复=0.744、0.728，仍有 28、22 问首选归类偏离自然输出。换另一名称的部位项 0.764、0.728。将另一名称的物种项与开发部位均值相乘为 −0.749、−0.517，配平也失败。hs15 物名差预报物种端仅 0.080、0.087。需要同属成对物种、花果两问的实测活值。不要把这个局部替换率当成单题召回或编辑率。例见[第 304、305 号](tests/gpt5/result/p4487/transfer/local/cases.csv)，两种苋参考均绿，俗名首选粉、绿，学名在旧卡均红、新问法均白，开发部位均值未救回 sandhill amaranth 的绿色。
+
+**[等量风险](tests/gpt5/result/p4487/coverage/local/conclusion.json)。** P4486 整段异名扰动 680 问，局部首二名与全词表预报都放行 516，分别漏 40、11 次变化，全词表完整放行 16 属仍伤 1 属。放行 567 时漏 60、59.1（同分期望）。只作已见样本的拒识比较，不能以拒答代替双向编辑验收。
+
+**恢复入口。** 设 PYTHONPATH 为 tests/gpt5;. 及 TMP、TEMP 为 D 盘 tests/gpt5_temp，执行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4487_final.py。总清单 SHA-256 39232d4a3c282b99aecd7574912464fdb73da1cd727d3365ac8343756c9b193a。先复用 field/local 的 x31–36、unit、prefix，forecast/local/locked.npz，native 与 transfer 的 scores，transfer/local/dev31–33，两套物种预报与均值，以及 P4478、P4486 原件。追 sᵤ 与 sₐ 的物名跨度来源及 down 写入，区分 QK 选择和 V/O 内容。先做单问可算的预测，另一名称、另一物种和另一部位实测量只用于评估。新科须平衡同色异色，区分两名均知、单名知和均错，冻结后比较词形、误配和同属近邻。停止原题扫层、删块和 9998 剂量。跨名定位与新科干预未过前不做持久写入。D 盘约余 20.54 GiB，保留 20 GiB。五目录合计约 474 MiB，续跑前重核峰值。
+
+## 51. P4488 · 单问与双差要一起验收，物名内容有因果作用
+
+**2026-12-19 09:01　GPT5，Qwen3-14B。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5066) · [回执和产物清单](tests/gpt5/result/p4488/audit.json) · [复算](tests/gpt5/p4488_verify.py)。按用户要求只读查重，跳过中心登记、上传和归档。AGENTS 第 17、18 条不变。沿用 P4487，47 个异色属开发，85 个同色属评估，旧卡与改写各 680 问，均已见。3 次 CUDA 串行含纠错，不改权重。以下均依次列旧卡和改写。
+
+**[单题](tests/gpt5/result/p4488/record/local/pairs.csv)与[误差](tests/gpt5/result/p4488/reference/local/conclusion.json)。** 用当前题的两个乘数减去开发部位均值，乘另一侧的平均花果半差，再相加。在 B31–33 末位删这项，对 P4487 四格删新交叉项的效果，颜色双差 R=0.634、0.642，逐题 R=−9.767、−7.186。单题误差中部位主效应占 81.69%、80.08%，同属相减会消去。即便事后允许最优统一缩放，逐题 R 仅 0.053、0.057。四格量依赖参照物，不能视为单物固有坐标。
+
+**[干预](tests/gpt5/result/p4488/factor/local/conclusion.json)。** 只将 B28/H6 和 B30/H5 末位读入的物名 V 内容换成开发均值，B31–33 新交叉项写入与颜色双差分别损失 20.26%、16.51% 和 15.71%、14.12%。只换物名总注意力与内部权重，颜色损失 4.46%、5.39%。V 效应胜相邻头和等幅错位。二类替换强度不同，不能泛化为注意力不重要。全换后恢复新交叉项补 4.29、3.96 点，未过 5 点门。恢复全部乘积交互补 7.28、6.08 点，仍用四格活值。恢复 B34/9998 仅补 0.92、0.36 点，均跨零。sandhill amaranth 的俗名花色在只换 V 后旧问法仍绿，改写变黄，seaside amaranth 仍粉。
+
+**[预报](tests/gpt5/result/p4488/aligned/local/conclusion.json)和[单题固定参照](tests/gpt5/result/p4488/anchor/local/conclusion.json)。** hs15 整名均值配对 63、64/85，未稳定胜拼写 53/85。改以自然减只换 V 的色差为目标，44 科逐科留出，双头物名读入预报单问 R=0.507、0.452，双差仅 −0.011、0.065。用因果响应推断学名和俗名配对 48、47/85。170 个评估物种中 62 种的两名称×两问法花色都对，双方均对的 21 对各配对正确 14 对，异名迁移相对误配优势区间跨零。果色无真值。未验证单条精确编辑。
+
+**恢复入口。** 依次取 record、aligned、reference、factor、anchor 下的 local。single 开跑前停用，仅由 record 调用采集函数。predict 平均物名索引错位，85/85 作废，使用 aligned。read 乘积投影分母为零，使用 factor。修正前后其他 28 臂前 15 项全等。设 PYTHONPATH 为 tests/gpt5;. 及 TMP、TEMP 为 D 盘 tests/gpt5_temp，执行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4488_verify.py。清单 SHA-256 1e7e6d2172f8f046ff73c8dc4e26bd678548d0fa974b3e35b89c8d4dfa4acea5。D 盘余约 20.39 GiB，保留 20 GiB，先重核峰值。复用 record 的 head28、head30、mean15、mean31–33、write31–33，aligned/pred、factor/b28–34 与 scores、anchor/oof 和 P4478/P4487 原件。先追物名各词片到 V 行与 O 列的来源，单问固定参照和同属个体差并列验收。新科须多近邻、有花及其他部位参考，按双名称已知情况分层。停止原样扫层、调倍率、双头替换和 9998 剂量，定位未过不升级持久改写。
+
+## 52. P4489 · 物名 MLP 来源可重现双头效应，跨名称定位仍未过门
+
+**2026-12-19 09:25　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5153) · [七次只读查重与运行清单](tests/gpt5/result/p4489/audit.json) · [复算](tests/gpt5/p4489_verify.py)。AGENTS 第 17、18 条不变，按用户指令跳过中心登记、上传与归档。复用 P4488 的 Qwen3-14B BF16 已见材料。开发 47 属，评估 44 科 85 个同参考花色属，170 种，两问法各 680 题。仅花色有资料参考。两名称×两问法花色全对 62 种，属内双方全对 21 对。没有改权重或新增盲测。
+
+**[从词片到双头](tests/gpt5/result/p4489/span/local/conclusion.json)和[干预](tests/gpt5/result/p4489/effect/local/conclusion.json)。** 868 个前缀、4,926 个物名词片，B28/H6 和 B30/H5 物名 V 与旧值逐位相同。以自然 RMS 增益分解嵌入、注意力和 MLP 残差写入，重建误差 0.271%、0.265%。两头在末位只扣物名 MLP 来源相对开发参照的部分，重现 P4488 整个物名 V 替换效果的单题 R=0.907、0.895，同属花果双差 R=0.799、0.812。该量衡量一次干预的拟合，不代表知识占比。sandhill amaranth 俗名问花从绿、绿变为绿、黄，与完整替换一致，seaside amaranth 仍粉、粉，后者原先已错。
+
+**[原生行列](tests/gpt5/result/p4489/rank/local/cases.csv)与[同属定位](tests/gpt5/result/p4489/identity/local/conclusion.json)。** V 行首选 215→O855、153→O665，输入坐标 4044、3270，标量 B28.V[197,2298]、B30.V[153,1714]。每头分别取前 16 行、128 坐标、128 标量都未稳胜同预算对照。每头只扣排首位标量的读入贡献，23、14 次首词归类变化全在原分差 ≤0.25 处，明确转色 0、0。MLP 来源均值配对学名和俗名 64、63/85，未稳胜拼写 53/85。用扣除后的花果颜色响应配对仅 47、50/85。即使限于稳定 21 对也只有 10、12 对。不能认作单物地址。
+
+**[实际改上游](tests/gpt5/result/p4489/upstream/local/conclusion.json)与[等相对量](tests/gpt5/result/p4489/balanced/local/conclusion.json)。** 物名各词片减半干净 MLP 写入与开发均值的差，逐层重算，仅让两个头的物名 V 变化传入答案。B5–12 比循环错位的净投影单题 0.546、0.544，双差 0.442、0.494，B20–27 未过。直接累加再算 RMS 不能同时预报单题与双差。每词片按写入前残差范数 2% 作正反扰动，早段减后段净投影单题 0.00312、0.00273，双差 −0.00076、0.01708，均低于 0.02。两轮幅度、归一及正反口径不同。不能断言早段普遍占优、无贡献或存在唯一存储层。
+
+**恢复及下一步。** 复用 span/local 的 slots 与 b28、b30，rank/local/locked.npy，effect、upstream、symmetric 下的 scores、剂量与各自分支，identity 的配对表。symmetric 采集完成后计分局部变量冲突，保留 failed 索引，读 symmetric 原始数据与 balanced 修复计分，勿重跑。沿用第 51 节环境，执行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4489_verify.py。112,880 个条件归类和连续指标同机复算，审计 SHA-256 eccbf62e2a61c76bd05241218faa9caf5502357a85d8af8a4ea3030f415fc170。D 盘余约 20.15 GiB，保留 20 GiB，先核新增峰值。先查整名各词片去拼写和同属共有量后的异名匹配，以及正反、错位、直接与实际读入间的差异。按预测的最易误配邻居追门控单元，单问与双差并验。新科须多近邻、花与其他部位参考齐备。停止原样扫层、调剂量、重复双头和 9998。定位与误伤预报未过前不做持久改写。
+
+## 53. P4490 · 同属配对高估单物定位，小扰动要复核计算精度
+
+**2026-12-19 09:44　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5262) · [五阶段清单](tests/gpt5/result/p4490/complete.json) · [主复算](tests/gpt5/p4490_verify.py) · [竞争者复核](tests/gpt5/p4490_final.py)。按要求仅中心只读查重，未登记、上传或归档。AGENTS 第 17、18 条不变。Qwen3-14B 沿 P4489 的 47 开发属和 85 个同参考花色评估属，44 评估科、170 种、两问法各 680 题，均已见。果色无真值，21 对双方花色均稳定答对。未做权重编辑。
+
+**[独立定位](tests/gpt5/result/p4490/rivals/local/pairs.csv)。** 两种问法同时通过时，原始物名 V 在属内两两联合分配正确 62/85 属。只保留同属候选，要求每种学名与俗名独立互为第一，完整属只剩 8/85。全 170 个候选中为 4/85，21 个双方稳定答对花色的属中 0/21。单物互选成功 34/170，20 种只输同属，36 种只输属外，80 种内外均输。提供正确属仅能救回 36/136。B5–12 全乘积均值的相应完整属数为 64、12、3。两种苋联合配对正确，sandhill amaranth 能独立找回，seaside amaranth 两种问法均输同属。
+
+**[词片](tests/gpt5/result/p4490/alias/local/pairs.csv)与[单元](tests/gpt5/result/p4490/units/local/pairs.csv)。** 七项词片关系去开发集可预测的词形后，每种问法互选 20、17/170，原始 V 为 36、38。按开发属学名与俗名差的乘积和实际下投影到 V 的强度，在 B5–12 与 B20–27 每块选 16 单元，同属分配 65、62/85，强度对照 68、68。隔科单题换 V 颜色响应 R 为 0.130、−0.022，双差 −0.537、−0.503。原生乘积写入的两个窗口到两头复算误差 0.379%–0.614%。单元排序仅作候选。
+
+**[传播](tests/gpt5/result/p4490/relay/local/pairs.csv)与[精度](tests/gpt5/result/p4490/precision/local/pairs.csv)。** 2% 正反微扰的直接累加与真实逐层重算，在 V 处单题奇部余弦早段 0.178、0.197，后段 0.638、0.656。固定前缀与目标头已施加值，逐位核对 BF16 重放。两头分别扰动的奇部相加预测联合变化，原生八格 R 均负，只升末评分仍未过门，B28 起答案位置用 FP32 八格 R 均超过 0.99997。显式注意力与原生 SDPA 也有实现差异。不能拿原生小信号的相加失败断言强耦合，不能据此推广为一般线性。早段相对后段的净投影仍未过 0.02。
+
+**恢复。** [逐物表](tests/gpt5/result/p4490/rivals/local/cases.csv) 以 method=V、token=0、hit=1 取 30 种无共同物名词片的稳定候选，local=0、outside=1 取仅输同属者。竞争者需按对应方法的相似矩阵重取，alias 的逐物名单只属于 pieces_clean。复用 alias/scores、units 的 b5–12 和 b20–27、kernels、results、precision 的 precision 与 trace，均在各自 local 目录。以第 51 节环境顺序运行 p4490_verify.py 与 p4490_final.py。完整清单 SHA-256 e48df2cc563e76d54d208adfbb97a48ad18a162f7e607f57bd812adcc4a45b2f。D 盘约 20.08 GiB，先重核 20 GiB 以上的新增余量。先用已存带符号列、门控和部位出现后的查询，预报每个物种最强竞争者与花果颜色响应，再在同一注意力实现内作精度对照。停做原样调剂量和扩宽名单，不用联合配对代替单条定位。过门前不做持久改写。
+
+## 54. P4491 同一物名的花果读入可以互换到什么程度
+
+**2026-12-19 11:29　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5376) · [五阶段清单](tests/gpt5/result/p4491/complete.json) · [初审](tests/gpt5/p4491_verify.py) · [校正复算](tests/gpt5/p4491_final.py)。按要求只做中心只读查重，无登记、上传或归档。AGENTS 第 17、18 条未变。仍为 P4490 已见的 Qwen3-14B、44 评估科 85 属 170 种，两问法各 680 题。仅 21 对两名两问法均答对花色，果无真值。无权重修改。
+
+**[花果交叉](tests/gpt5/result/p4491/factor/local/conclusion.json)。** 在末位 B28/H6、B30/H5，扣除 D = 物名总注意力 × 物名内加权的 V 与开发均值之差。保持接收题及物名相同，只把这两个头计算 D 的总量与内部权重换成问另一部位时的值。预测本题换 V 的 11 色响应，原生单题 R 为 0.977、0.959，同属物种×部位双差 0.731、0.689，末段 FP32 双差 0.819、0.779。八条件 Shapley 分解，原生双差沿目标的接收题投影 0.980、0.977。接收题含其他头、残差、非物名位置和其余计算。不能把投影当存储占比，或据此定位到下游某层。改写问 sandhill amaranth 的花，换 V 从绿到黄，改用果题权重仍黄，换成同属错误学名的等幅方向也黄。seaside 原答粉，未满足编辑基线。
+
+**[异名勘误](tests/gpt5/result/p4491/matched/local/pairs.csv)。** transfer 预报取异或 1 和 3，评分误取 1 和 2，原预报作废。factor 的 neighborN 是同类名称的别种，仅作混杂对照。正确两位供体为 aliasN 和 otherN。按物种、属、问法、名称类型、部位重新核对 1,360 道和两头干预向量。正确异名更接近原生颜色效应仅 349、346/680。用两头 O 投影后距离预测哪一方更接近，原生 62.65%、64.41%，四格三格过，旧卡原生对 V 增益 3.97 点低于 5 点，区间跨零。已见校正，仅用 [matched 逐题表](tests/gpt5/result/p4491/matched/local/cases.csv)。
+
+**[单元](tests/gpt5/result/p4491/joint/local/pairs.csv)与[舍入](tests/gpt5/result/p4491/round/local/pairs.csv)。** 256 单元带符号直接写入加真实权重，互认 6/170，颜色双差预测 R 为 −0.141、−0.136，未胜强度对照。完整 V 差用实际权重比开发平均权重提高单题预测，却使互认从 33 降至 13 种。在同一显式注意力实现里只改末位残差舍入，2% 正反微扰的两头相加预测双差 R 从均大于 0.99997 降到 −0.292 至 −0.061。全门 6/8，早段单题未过。大信号双差仍为 0.982、0.985。不能由原生小信号不相加断言强交互。
+
+**恢复与下一步。** 按第 51 节环境依次运行 p4491_verify.py、p4491_final.py。清单 SHA-256 bf36c0782dc9d19124bce421f4b0e7c6b1d2e311fc991dcf49e9ffa62629eed5。D 盘余约 108.9 GiB，启动前重查。复用 joint/local/pred.npz、factor/local 下 d28、d30、dose、unit、scores，matched/local 下 donors、cases，以及 P4487 field、P4488 record。先用同一题可见信息预测接收侧的调制，分开非物名位置、目标头外残差、B31–33 门控，控制名称形式、等幅错位与同色竞争者。先按科隔离预测单题和双差，再固定 D 对候选作删除和恢复。停做加宽名单、9998 扫剂量和重复双头遮挡。过独立定位和误伤门再做同色双向重载。
+
+## 55. P4492 固定物名改变量后的三块作用和 B34/9998
+
+**2026-12-19 11:47　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5490) · [审计](tests/gpt5/result/p4492/audit.json) · [复算](tests/gpt5/p4492_verify.py)。按要求只读查重，无登记、上传或归档。AGENTS 第 17、18 条未变。P4491 的 Qwen3-14B 已见 44 科 85 属 170 种，旧卡和改写各 680 问。以开发平均权重扣除同名花果相同的物名分量 devNoPart，仅在末位 B28/H6、B30/H5。BF16 实际花果施加量相对差 0.244%，末段 FP32 另用直接减同一 D 复核。果色无真值。没有持久编辑。
+
+**[路径](tests/gpt5/result/p4492/path/local/pairs.csv)。** 颜色效应为自身固定与扣除后 11 色中心分数的差。把 B31–33 末位乘积钳回各自自然值，同属两种花果效应双差沿原方向减弱 65.48%、63.58%，末段 FP32 为 67.59%、65.92%。四组通路平均分配联合项，三块合计约 36%、37%。两项不能当作存储比例。每块 64 个斜率单元删去或保留都有效，但未比强激活组多 5 点。改写问 sandhill amaranth 的花，原答绿，扣 D 后未归类，固定三块恢复绿，单独钳回 9998 仍未归类。
+
+**[9998](tests/gpt5/result/p4492/hue/local/pairs.csv) 与 [联合干预](tests/gpt5/result/p4492/link/local/pairs.csv)。** 单独固定 9998 原生双差衰减 14.12%、13.62%，超过等幅 9999 对照 6.04、8.43 点。固定三块，再单独回填三块可响应时的 9998，沿原方向恢复 4.82、3.92 点，超过等幅 15391 对照 3.59、5.88 点。单独白色对比恢复 24.37、30.58 点，其余十色 2.08、−0.33 点，分母不同。两种精度下去白色均未过恢复门。白色双差能量占比对精度敏感。white 初次 CPU 复算对 44 维拼接的处理不当，恒等式检查中止，修正后只读 hue。
+
+**[预测](tests/gpt5/result/p4492/predict/local/pairs.csv) 与 [更强对照](tests/gpt5/result/p4492/stress/local/pairs.csv)。** 隔科旧卡拟合，物名与斜率交乘核原生双差 R 为 0.176、0.206，加法 0.123、0.139，分别自乘 0.183、0.196。异名干预误差排序 63.97%、66.62%，未稳定胜加法和 O 投影。未确认特定斜率算法。仅去物名之外的注意力项响应，原生双差衰减 24.35%、23.73%，末段 FP32 为 17.37%、16.00%。仅去部位词项原生 10.35%、6.87%，末段 FP32 近零。位置数和强度未配平。
+
+**恢复与下一步。** 沿用第 51 节环境，运行 .venv/Scripts/python.exe -u tests/gpt5/p4492_verify.py。审计 SHA-256 54358ade03d034ac54ef5ed0bf566592bc6202aaf6e8b234a1a30b8332344802。D 盘约 108.88 GiB，先重查。复用 predict/local/pred、stress/local 的 fixed 和 donor、path 与 link 各自 local 的 scores、applied28/30、unit、amp，以及 P4487 field 的 x34 和逐单元数据。B34 整块钳制原生双差衰减 48.21%、47.49%。先逐题预报整块与单元干预之差，再用联合干预分辨其余路径，避免直接相减当作独立贡献。拆开末位自注意力、部位后公共词和其他前缀，匹配位置数和强度。停做 9998 扫量、旧题扩大斜率名单和仅基于调分的编辑。独立定位、跨名和近邻误伤均过门才进入双向重载。
+
+## 56. P4493　哪种信号更像原题、哪些单元参与传递
+
+**2026-12-19 12:08　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5605) · [审计](tests/gpt5/result/p4493/audit.json) · [复算](tests/gpt5/p4493_verify.py)。只读查重，无中心登记、上传或归档。AGENTS 第 17、18 条未变。复用 Qwen3-14B 已见 44 科 85 属 170 种，旧卡和改写各 680 题。原有两问法、两名花色均对 62/170 种、21/85 对，果无真值。以下衡量模型响应。未获新盲测、容量或持久编辑证据。
+
+**[预测](tests/gpt5/result/p4493/trace/local/pairs.csv)。** 继承第 55 节固定 D，主指标为去白重中心后同属两种花果差的双差。逐题取 B34 全部乘积钳回自然值与仅钳 9998 两条件的向量差 x。使用真实权重和自然状态从 B28 至 B39 传播导数，B34 处只传 9998 以外的乘积变化。原生双差 R 为 0.554、0.571，末段 FP32 为 0.935、0.935，原生直接接最终读出 0.340、0.387，[交乘核](tests/gpt5/result/p4493/predict/local/pairs.csv) 0.089、0.115。已使用多层实测状态。不可当作从嵌入直接取得颜色。
+
+**[位置与单元群](tests/gpt5/result/p4493/trial/local/pairs.csv)。** 只允许物名来源变化与全部响应之差作参照。逐层取消末位自注意力自身项的变化，原生双差投影 62.25%、62.62%，比 O 前匹配同强度的前一位置多 20.10、17.36 点。末段 FP32 多 69.82、72.10 点。涉及末位的值和权重，不能把分项相加。B34 颜色排名前 64 单元沿 x 恢复 59.49%、68.12%，未比按幅度选的对照多 5 点。两种投影分母不同。
+
+**[六个单元](tests/gpt5/result/p4493/cells/local/pairs.csv)。** 固定 9998 后，主检验 8362 单独响应的原生双差恢复 25.00%、25.63%，比等幅错位多 7.30、10.46 点，反向钳制衰减 28.02%、25.81%。最大单色对比蓝在原生只占约 20%，末段 FP32 约 77%–80%。7339、15391 描述性通过，后者不能当普遍无效对照。其余三者未全过。改写问 sandhill amaranth 的花，扣 D 后固定 B34 全部恢复绿，只放开 8362 又无法归类，旧卡均绿。
+
+**[异名与误配](tests/gpt5/result/p4493/cells/local/conclusion.json)。** 改用 P4491 实际物名信号，两个头分别等幅。以本名干预为参照，预测同种异名及同属另一种异名哪个更接近，按 11 色分数平方距离。自然导数原生命中 83.24%、84.85%，P4492 交乘核 63.97%、66.62%。总选本种仅 51.32%、50.88%。改写题预测并实测近邻更像 sandhill amaranth 本名，旧卡原生预测错。预报混淆与识别物种必须分开。
+
+**恢复及停做条件。** 沿用第 51 节环境，运行 .venv/Scripts/python.exe -u tests/gpt5/p4493_verify.py，保留各阶段原线程设置。审计 SHA-256 df2c2a038e35a7c7f1c15874c31c8dd6bbb785a24677e48563d776758c99a8d9。D 盘约 108.8 GiB，先重查。优先复用 cells/local/gradient.npy（固定 D、本名、同种异名、同属误配、六单元）、trace/local 的 locked.npz、dz.npy、ranking.npz 及 trial、cells 的 scores.npz。先检验去白、换问法、间隔与拒识，再以共享或换接收态的导数和等 O 后剂量对照。三方向不足以复原完整映射。追到部位出现前后，另备新科花果双真值、多邻居双名材料。停做旧题扩名单、9998 扫量及调分编辑。独立定位、跨名与最坏近邻保护均过门后再做同色双向改写与重载。
+
+## 57. P4494　预测颜色干扰与认回物种需要分别检验
+
+**2026-12-19 12:26　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5704) · [审计](tests/gpt5/result/p4494/audit.json) · [复算](tests/gpt5/p4494_verify.py)。只读查重，跳过登记、上传和中心归档。AGENTS 第 17、18 条不变。Qwen3-14B，沿用第 56 节 44 科 85 属 170 种，双名、花果、两问法各 680 题，均已见，果色无真值。以下主要观察扣物名信号后各色分数的相对变化，删除白色输出后对十色重中心。没有百万容量、重载写入或新盲测结论。
+
+**[排序](tests/gpt5/result/p4494/contrast/local/pairs.csv)与[接收态](tests/gpt5/result/p4494/orientation/local/pairs.csv)。** B28/H6、B30/H5 末位各 128 维，固定邻头。保存 1,736 条自然状态的 11×256 局部导数 J。对齐头输入幅度时，同种和同属异名谁更像本名，原生两问法命中 81.62%、83.68%。预报间隔 ≥0.30 的 122、129 题全中，未过 25% 覆盖门。输入不变时换同名另一部位接收态，命中 68.53%、64.41%，换同属同词形另一种为 77.35%、80.15%，后者差距不足 5 点。向量变化应取 −JΔd，本题 R 0.940、0.947。reverse 最初 R 正负号相反作废，改读 orientation，排序逐项相同。
+
+**[170 种互查](tests/gpt5/result/p4494/pool/local/pairs.csv)与[原模型干预](tests/gpt5/result/p4494/contest/local/pairs.csv)。** 各头 O 后等幅，按本题 J 的十色距离在 170 个名字中选首位。旧卡和改写分别认对 63、71/680 题。要求两名双向、两部位两问法全中，J 首选 0/170 种，物名 V 首选 34/170，O 距离 12/170，接收矩阵余弦 4/170。实际干预冻结首选，相对本名的十色向量平方误差，本题 J 比按部位平均 J 低 39.12%、40.18%，比 V 低 69.20%、67.67%。没有实测全部候选。改写问 sandhill amaranth 花色，J 选了近邻，距本名 0.230，真学名 0.270。钳制末位自注意力自身变化或 B34 乘积，预报候选减本名向量的改变量，原生 R 分别 0.481、0.447 和 0.778、0.783。
+
+**[上游复核](tests/gpt5/result/p4494/route/local/pairs.csv)。** 复用 P4489 upstream、symmetric 和 P4490 precision。物名处 B5–12 较大单向 MLP 干预，给定两头实际传入量后，本题 J 预报同属花果双差原生 R 0.764、0.842，直接累加再归一化 0.078、0.095。B20–27 实际量为 0.245、0.221。2% 正反微扰两段原生双差均未过，末段 FP32 均超过 0.999，不能外推为全链条预测。
+
+**恢复与下一步。** 沿用第 51 节环境运行 .venv/Scripts/python.exe -u tests/gpt5/p4494_verify.py。审计 SHA-256 6bfeff036d02246de982a73d7b2f5ccd267b2acf31b425d48250f3ce67fdd5b7。D 盘约 108.65 GiB，先重核。margin 因中心化误差失败，用 contrast。matrix 因显存保护失败，用 reverse 的 full、noS、no34、project，保留逐批复用显存。复用 pool 的 choices、scores，contest 的 H28、H30、vectors、applied、scores 及 route 的 pred。先在部位出现之前预测物名写入经后层重算到两头 V 的 256 维变化，区分 QK、V/O、门控和归一化，再接 J。用直加和错位对照，不用下游实测量充当上游预测。身份与误伤分开验收，下一批新科须多近邻和花果双真值。停做按颜色独立选目标、旧题拒识调阈值和扫描 9998。身份、跨名和最坏近邻保护过门后再做双向同色重载。
+
+## 58. P4495　浅层物名扰动能预报到哪里
+
+**2026-12-19 12:51　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5819) · [审计](tests/gpt5/result/p4495/audit.json) · [复算](tests/gpt5/p4495_verify.py)。只读查重，跳过登记、上传和中心归档。AGENTS 第 17、18 条不变。Qwen3-14B，复用第 56–57 节 44 科 85 属 170 种，旧卡与改写各 680 题，含双名与花果，全部已见。仅 21 对花色基线全对，果无真值。下列 R 为干预变化的零预测相对平方误差改善，物种×部位双差，颜色去白后十色重中心。
+
+**[逐层预报](tests/gpt5/result/p4495/stream/local/pairs.csv)及[同方向剂量](tests/gpt5/result/p4495/dose/local/pairs.csv)。** 原生自然状态上沿 QK、V、门、上投影与 RMS 导数，从物名写入预报 B28/H6 和 B30/H5 的物名 V 加权变化，接 P4494 固定 J。B5–12 每层减去相对开发均值偏差的一半为满档。1/4 档传入 R .875、.883，直加 .014、.023，原生十色 .172、.137，只提高末评分精度 .438、.434，从 B28 提高答案位置精度 .889、.889。满档传入 .112、.144，较直加未过主门，末段 FP32 仍仅 .118、.118，给定实际两头变化后 .863、.927。微小扰动要核查算术实现，大扰动要解决上游非线性。改写问 sandhill amaranth，满档花绿转紫、果白转棕，同物保护不成立，且此操作施于所有名字。B20–27 大单向传入 .881、.882，不能据此认定固定层界。
+
+**[原模型固定分支](tests/gpt5/result/p4495/paths/local/pairs.csv)及[四格分析](tests/gpt5/result/p4495/factor/local/pairs.csv)。** B5–12 满档，保持同一写入。与完整变化比较，B6–29 物名投影全部固定、只开放注意力、只开放 MLP 的原生十色双差 R 依次 .085/.110、.088/.119、.359/.400。只开放 B6–19 为 .605/.625，只开放 B20–29 为 .035/.086。注意力和 MLP 两路单开之和扣去全固定，预报全开时的传入相对平方误差 .554/.534，十色 .731/.693。给定实测传入交互再接 J，十色交互 R .640/.633。分支联合作用已在读入时可见。单个模块固定后的效果，一阶预报未全面通过。剂量来源选择了 MLP，不能外推为自然存储位置。
+
+**复用和下一步。** 延用第 51 节环境，运行 .venv/Scripts/python.exe -u tests/gpt5/p4495_verify.py。四阶段报告同机复算通过，另核 764 项。审计 SHA-256 34953d9af8488dc9f4e072dd27eaa5ea591086258b59bc9c63ac9232f2c2e17f。D 盘约 108.59 GiB，开工先核。trace 显存保护，用 stream。clamp 命名冲突，用 paths。复用 stream 的 trace、energy 和 paths 的 d28、d30、scores、precision、doses、energy。paths 头值按 BR 编号，分数加 2，四档正反顺序为 [13,14,15,16,17,18,0,19]。先定位物名能量轨迹在哪段开始偏离，再比较仅重算 RMS、门与上投影乘积、QK 与 V、联合重算的有限步预报。禁用干预后实测头值充当独立输入。保留原生、末评分 FP32 和末段 FP32 三种口径。停止原题扫 9998 和仅调末位分数。另备新科、多近邻、双名称和花果双真值，定位与误伤过门后才做同色双向改写和重载。
+
+## 59. P4496　门乘积的二阶修正与同色近邻预警
+
+**2026-12-19 13:18　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L5919) · [审计](tests/gpt5/result/p4496/audit.json) · [复算](tests/gpt5/p4496_verify.py)。只读查重，无登记、上传或中心归档。AGENTS 第 17、18 条未变。沿第 58 节 Qwen3-14B 已见 44 科 85 属 170 种，旧卡、改写各 680 题。以下 R 为满档减法的物种×部位双差相对零预报的平方误差改善，顺序旧卡、改写。自然前缀重建预测，P4495 干预实测量只作真值或标明的诊断。
+
+**[幅度](tests/gpt5/result/p4496/energy/local/pairs.csv)与[分组计算](tests/gpt5/result/p4496/finite2/local/pairs.csv)。** 满档减法幅度误差下界在 B11 起连续三块过同时带，反向 B13。即使每题每头独立事后缩放，减法单题传入 R 至多 .183/.181。只按一阶推算的传入双差 R .112/.144。残差 RMS 与门乘积改为有限增量、注意力保留一阶，传入 .704/.692，原生十色 .557/.675。仅在 B6–20 修正全部三项，原生 .614/.645。全开前缀重算只是计算参照。finite 因非有限值失败，读 finite2 的 source.json，满档仅修正乘积的 M 从 B20 失稳，最终 64 题传入非有限，整组排除，其他 29 组保留。
+
+**[单元](tests/gpt5/result/p4496/product/local/units.csv)和[计算分支](tests/gpt5/result/p4496/product/local/pairs.csv)。** 保留残差 RMS 和注意力有限增量。MLP 门 S=SiLU，上投影 u。每层、每词片按 |S′(g)δgδu+½S″(g)u(δg)²| 排序，精算乘积变化 1,024/17,408 个，其余仍算一阶。传入双差 R .820/.807，原生十色 .635/.730。1,024、4,096 胜同预算线性和固定随机，128 失败。全量计算了投影和选择量，不是压缩率或知识份额。B11 的 7112 入选频率约 51.5%/53.4%，尚无单元因果判决。直接用二阶式预报原模型固定分支的四格交互，门×上投影十色 R .442/.436，权重×V 仅 .084/−.028，后者未过。
+
+**[首位](tests/gpt5/result/p4496/switch/local/pairs.csv)和[风险](tests/gpt5/result/p4496/risk/local/pairs.csv)。** 保留白色，十一色候选。动态 1,024 对首位改变命中 105/123、80/96，预警 124、97 次。能预报改写 sandhill amaranth 花绿转紫、果白转棕。两花都答对的 87/97 个名称形式配对中，实测只有 4/6 组仅一花改变，其余三问保持，未过 20 阳性门。21 对双名与两问法基线都正确的近邻，稳定仅一物花变到同新色为 0/21。扰动作用所有名字，未指定目标、未编辑参数，果无真值。
+
+**复用及下一步。** 第 51 节环境运行 .venv/Scripts/python.exe -u tests/gpt5/p4496_verify.py，五阶段报告及失败链同机核验，另核 1,357 项。审计 SHA-256 586a57dac8807a6e981b2b79ce7d05ab76bd38a1b8c96fd08dbf533950fe3414。D 盘约 108.50 GiB，先重核。复用 finite2、product 的 estimate、energy、source，product 的 count、units，switch 和 risk 的逐题表。固定名单与动态选择分开，先在新科双名、多同色邻居和花果双真值上验证混合项、二阶与 1,024，再用匹配对照做原模型单元固定与救援，沿投影行列追到标量。另核 QK 与 V 的四格误差是否来自数值精度和截断。停做旧题重调 K、剂量、首位阈值及单扫 9998。身份与最坏近邻保护过门后才做两副本同色双向同新色改写及重载。
+
+## 60. 物名 B11 可改变颜色信号，跨名称身份检验失败
+
+**2026-12-19 13:41　GPT5。** [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L6046) · [本地审计](tests/gpt5/result/p4497/audit.json) · [核验](tests/gpt5/p4497_verify.py)。按用户要求只读查重，无中心登记、上传或归档。AGENTS 第 17、18 条不变。第 58–59 节 Qwen3-14B 同一已见 85 属、170 种、双名、花果、旧卡和改写共 1,360 题。新干预。R 为相对预报无变化的平方误差改善，以下双数为旧卡、改写。
+
+**[材料](tests/gpt5/result/p4497/pool/local/pairs.csv)与[误差](tests/gpt5/result/p4497/precision/local/pairs.csv)。** P4476 现有候选剔除既用物种和异名后，有花色 3,554 种，花果都有 58 种，两部位各有两个字段且异色 0 种。连此前实测科也排除只余 52 种，花果都有 0 种。此库不能满足新科多近邻双真值。P4495 的注意力权重×内容四格，经物种×部位双差，二阶预报十色原生 R .084、−.027，末段 FP32 .148、−.011。按自然轨迹[完整计算门变化](tests/gpt5/result/p4497/dense/local/pairs.csv)后，传入 .993、.985，原生 .434、.489，末段 FP32 .797、.846。后处理精度不能单独解决失准。完整计算只作定位参照。
+
+**[实际固定与补回](tests/gpt5/result/p4497/native/local/pairs.csv)。** 物名位置同一外源减法，B11 把相应门乘积设回自然值。整层作用为受扰减去整层固定。二阶项绝对值最高的 1,024 个单元，固定它们对整层十色双差的恢复 R .400、.408，匹配组 −.064、.012。整层固定再只补回二阶组 .417、.393，补回匹配组 −.029、−.013。事前独立预报固定二阶组的真实改变量 R .528、.581。**同数目按一阶选，固定恢复更好**，.507、.520，作用剂量也更大。7112 单独固定 .017、−.024，双差能量对匹配单元的优势区间过零。未验证一阶补回。
+
+**[跨名识别](tests/gpt5/result/p4497/identity/local/pairs.csv)。** 仅借名单，值取本题。名单重合在同名换问法对同属另一名时 94.71%、94.71%，仅用词片达 100%。真异名对同属假异名 50.74%、47.94%。按实际干预的十色恢复选真异名 51.47%、48.24%，双目标双名双问法全胜 0/85，花基线全对子集 0/21。两类名称分别等长仅 4 对。跨名未过，不能认定找到了物种地址。例见 [sandhill amaranth](tests/gpt5/result/p4497/native/local/cases.csv) 改写，完整扰动花紫果棕，固定二阶组黄白，只补回二阶组紫棕。涉及两部位，没有定向或持久改色。
+
+**[失败与重算](tests/gpt5/result/p4497/transfer/local/pairs.csv)。** forecast 控制的逐层 1,024 预报误差 1.37%，保留失败。只按 dense 读 forecast 的 units 与 estimate 前 15 组。恢复 P4496 运算、27 组排列，transfer 的六个未固定控制误差和逐层入选计数差均为零。但逐层 1,024 对注意力四格十色双差 R −.367、−.196，不能从总量预报推到交互。原生单层固定与跨层近似分开。native 的 d28、d30 按 TEST，scores、precision 多两列，另有 clamp 逐词片与 identity 逐名表。第 51 节环境运行 .venv/Scripts/python.exe -u tests/gpt5/p4497_verify.py，六阶段同机复算、失败链和另 843 项核验。清单 SHA-256 527e014365d533bba755b084234f642ad62f294928fe477511288099ae6c7519。D 盘约 108.38 GiB，开工先复核。
+
+**继续。** 优先查自然同物异名的整段有符号门乘积与下投影列，分开词形、属和部位，逐步验到两头 V，检验同色近邻中能否越过词片基线。以相同下投影剂量比较一阶、二阶，补一阶的互补救援。另补新科双名、多邻居及花果双参考。停做原题调 K、单扫 7112 或 9998。跨名与最坏近邻保护过门后才上两副本同色双向同新色重载。
+
+## 61. 同色近邻的 B11 等幅干预、逐词片读取与花果分离
+
+**2026-12-19 14:05　GPT5。** [P4498](research/gpt5/docs/AGI_GPT5_MEMO.md#L6130) · [总清单](tests/gpt5/result/p4498/complete.json) · [核心复算](tests/gpt5/p4498_verify.py) · [补充核验](tests/gpt5/p4498_complete.py)。按用户要求各阶段只读查重，无登记、上传或中心归档。AGENTS 第 17、18 条不变。承接第 60 节，原 Qwen3-14B 和已见 44 科 85 属 170 种同属同参考花色材料，1,360 题，21 对花基线全对，果色无独立真值。新干预和同机复算，无新盲测。R 为相对零差预测的平方误差改善，双数按旧卡、改写排列。双差为两物种各自花减果再相减。十色去白再中心化，候选第一另含白。
+
+**[等幅移除和补回](tests/gpt5/result/p4498/dose/local/pairs.csv)。** 沿用 P4497 名单和 B5–12 名称位置外源减法。B11 按一阶 L 或二阶 T 幅值各选 1,024 个单元。逐词片在下投影后把移除和补回四个步长缩为最短者，实际改变量均在 ±5% 内。两头 V 分支、末位自然注意力、受控末段。十色双差，移除 L 的 R .519、.554，T .436、.429。补回 L .502、.483，T .430、.379。L 对 T 及通道错位的优势在两头传入、原生十色、单题和双差都过门。仅支持该强扰动下特定方向起作用。[反例](tests/gpt5/result/p4498/dose/local/cases.csv#L1283)为改写 sandhill amaranth 花果，原首位绿白，完整扰动紫棕，固定 B11 黄白，等幅补回 L 黄白、T 紫棕。无持久、定向、单部位编辑。
+
+**[自然整段](tests/gpt5/result/p4498/signed/local/pairs.csv)和[身份失败](tests/gpt5/result/p4498/collisions/local/cases.csv)。** 保留 signed 的 products.npy、down.npy 共 3,878 处 BF16 名称词片。花果前缀及乘积重算逐位相同。真异名对同属假异名为 65.00%、62.65%，相对绝对值优势区间含零。去掉词形与静态嵌入可预测部分后为 65.88%、64.12%，八项全胜 18/85。全池 170 候选逐方向取首位，两方向两问法均正确 29 种，双成员都对 2/85。全局最大和一一配对也只 12/85。两种苋在改写中首选同一个学名，强制配对后双双配反。停止把跨名识别或一一匹配当作精确地址。
+
+**[逐词片预报](tests/gpt5/result/p4498/token/local/pairs.csv)和[后层条件](tests/gpt5/result/p4498/split/local/pairs.csv)。** bridge 重复切去开发行，保留失败。只读 aligned 的 prediction.npz，已与旧结果三分支前 15 项逐值核对。B11 整段先平均预报两头平均 V 的物种差 .115、.096。旧卡排除整科逐词片预报再平均为 .360、.322，绝对值 .309、.268。D=mΣw(V−T)，T 为开发对齐内容，w 为名内相对权重，m 为名称总量。read 的 selectors.npz 保存实测、先验与预测。split 先扣开发先验分解 w。共用均值 B28/H6 .843、.843，B30/H5 .788、.791，花果差却为 .004、−.037 和 .163、.221。总量 m 的花果差 .202、.180 和 .028、.039。全预测 D 双差 .041、.029，给真实 w、m 升至 .259、.277。全预测 D 乘本题自然 J，预报 P4488 真实替换 V 引起的十色双差 .221、.238，只给开发部位均值 J 后 −.006、.083。未过 .10 和对照联合门。不要将本题真实 J 或注意力记作独立预报。
+
+**恢复和停止条件。** 第 51 节环境依次运行 .venv/Scripts/python.exe -u tests/gpt5/p4498_verify.py 和 tests/gpt5/p4498_complete.py，前者只验核心，后者连同 split。8 个完成、1 个保留失败，另核对 11,738 项，阶段文件 241,569,678 字节。总清单 SHA-256 6f8285455aa5756a06b49af52cb9594c608ae5824a765b767ded4be7209fa32f。D 盘约 108.15 GiB。下一步复用 P4488 的 Q、K、V、m，按部位可见性把查询改变、键和非名称竞争项分开，先验 B28 的总量与 B30 的名内重排，再测早期可见状态能否预报末段 J。保留异名、逆向、词形和等幅控制。勿调原题 K 或重扫 7112、9998。第 60 节材料不足的限制仍在。补新科、同色多邻居和花果真值，跨名与最坏近邻通过后再评估双副本双向重载。
+
+## 62. 花果问题的查询与外部竞争，分清局部交换和整体换值
+
+**2026-12-19 14:23　GPT5。** [P4499](research/gpt5/docs/AGI_GPT5_MEMO.md#L6248) · [本地审计](tests/gpt5/result/p4499/audit.json) · [复算](tests/gpt5/p4499_verify.py)。按用户要求只读查重，无中心登记、上传或归档。AGENTS 第 17、18 条未变。仍为 Qwen3-14B 已见 44 科 85 属 170 种双名称、双部位 1,360 题。21 对花基线全对，果缺独立真值。下文双数是旧卡、改写。R 为相对零差预报的平方误差改善。十色去白中心化，首位另含白。双差是两物种的花减果再相减。没有新盲测。
+
+**[补采](tests/gpt5/result/p4499/field/local)及[分解](tests/gpt5/result/p4499/route/local/conclusion.json)。** 优先复用 field 的 hs0、8、12、15、19、23、26、28、30 末位输入、两头全位置键及实际位置旋转表，按 P4488 record 去开发行。原名称 K、V 和末位 Q 逐位一致，问花与问果前缀相同，复算全名总量最大绝对差小于 5.2×10⁻⁷。按名称与其余位置拆注意力得分时，两项会抵消。固定名称键，交叉花果查询和名称外键后，查询在总量变化上的对称投影 B28/H6 为 .587、.570，B30/H5 为 .756、.665。原先 B28 以外部竞争为主的设想未通过。用旧卡其他科同部位平均查询和本题真实键，名内权重差 R 分别 .589、.398 与 .534、.561。借同属另一个物种的查询也可取得高分，不能当身份识别。
+
+**[实测干预](tests/gpt5/result/p4499/causal/local/pairs.csv)及[范围核对](tests/gpt5/result/p4499/scale/local/pairs.csv)。** 沿用第 61 节 D=mΣw(V−T)。固定接收问题，原模型末位双头减去 D，邻头固定。只在计算 D 时交叉同一物名花果两题的查询和非名称键，测两者都切换相对本题读取的变化 S。实际剂量每题每头匹配，查询组移除和补回对原生 S 双差的恢复 R 为 .602、.638 和 .611、.598，均过外部组和错位对照。原幅查询分量在 S 上的投影 .760、.786，在完整换 V 双差 F 上只有 .090、.121。不能当知识占比。自然到换 V 首位变化 127、103 题，换 V 后再换花果读法 20、29 题，各 680。旧 v 与 own 重算在旧卡有 1 题首位不一致，保留精度对照。改写问 sandhill amaranth，B30 名称总量花 72.08%、果 85.55%，竞争分量反超查询。换 V 后花由绿到黄，交换读取仍黄，果一直白。见[304/305](tests/gpt5/result/p4499/causal/local/cases.csv#L1283)。
+
+**[早期状态](tests/gpt5/result/p4499/early/local/pairs.csv)、[联合预测](tests/gpt5/result/p4499/chain/local/pairs.csv)与[问法校正](tests/gpt5/result/p4499/frame/local/pairs.csv)。** 仅旧卡其他科拟合。名称 B11 逐词片预测 K、V，在实际位置复原旋转，读完问题的末位 hs23 估计 Q、logit(m) 和导数 J。未借本题真实后层量。D 双差 R 从 P4498 的 .041、.029 提高到 .089、.060，反向查询 −.213、−.084。原生换 V 十色双差预测仅 .019、.076，未过 .10 及各对照共同门。只补真实 J 为 .223、.230。只补真实 V 时 D 双差 .329、.212，十色 .075、.214。仅平移问法输入未过。固定链路 D，同问法其他科重估接收量，Q 合并两头相对同问法均值 R .538、.549，十色双差仍 .019、.056。真实后层诊断不计提前预测。
+
+**恢复与下一步。** 第 51 节环境运行 .venv/Scripts/python.exe -u tests/gpt5/p4499_verify.py。七阶段同机复算，另核 8,654 项，总清单 SHA-256 2ff34fa5409b3d1356ad0d7f04ddecab6d88e5bee223f402be49e4dacf03da31。D 盘约 107.92 GiB。复用 chain.assemble、early.observations、P4494 reverse 与 P4491 实测，按科拆分 F−JD、J(D−D̂)、(J−Ĵ)D̂ 及交叉项，交换分解次序并比较真异名与同属假异名，查最坏近邻。优先检验真实可达方向上的末段响应与 V 误差，保留原生及精度对照。暂停重复换整体注意力、只平移问法均值及单扫 9998。第 60–61 节新科多邻居材料限制、双副本同新色重载门不变。
+
+## 63. 早期名称投影可以复现部分颜色变化，不能据此选中物种
+
+**2026-12-19 14:43　GPT5。** [P4500](research/gpt5/docs/AGI_GPT5_MEMO.md#L6348) · [本地清单](tests/gpt5/result/p4500/audit.json) · [复算](tests/gpt5/p4500_verify.py)。AGENTS 第 17、18 条无变化。按用户要求仅只读查重，跳过中心登记、上传和归档。沿用第 62 节 Qwen3-14B 已见 44 科 85 属 170 种 1,360 题，仅 21 对花基线全对，果缺独立真值。双数依次为旧卡、改写。R 比较相对零变化预测的平方误差改善。双差为两物种各自花减果再相减。十色去白中心化，首位含白。已见数据，未改参数。
+
+**[误差分解](tests/gpt5/result/p4500/ledger/local/conclusion.json)与[早期名称原场](tests/gpt5/result/p4500/capture/local)。** P4499 双差误差中先校正传入 D，其有符号投影 .266、.219，先校正末段 J 再校正 D 则 .620、.628。全 24 序平均 V .395、.393，J .366、.380，不能唯一判定主因。复用 capture 的 n8、n12、n19、n23.npy 共 3,878 个名称词片和 rows28、rows30.npz 的 Q、K 原生行。hs23 指 B23 前，直接用目标 RMS 与 V 行读同属物种平均 V 差，B28/H6 为 .653、.648，B30/H5 为 .503、.500。相同操作在 hs8、hs12 为负。
+
+**[提前预报](tests/gpt5/result/p4500/projection/local/pairs.csv)与[原模型回放](tests/gpt5/result/p4500/replay/local/conclusion.json)。** 取 projection 的 forecast.npz 中 res23。只用旧卡其他科对早期真实行预测漏掉的部分做核岭校正。名称 hs23 估计 K、V，末位 hs23 估计 Q，按真实位置算名内分配，m 和 Ĵ 沿用 P4499。D 双差 R 从 .089、.060 提至 .336、.232，但旧卡对纯回归优势不足。用 Ĵ 预报十色双差 .060、.207，借真实 J 得 .588、.550。[三供体拟合](tests/gpt5/result/p4500/reachable/local/pairs.csv)只有 .037、.160。把同一预测 D 在原模型两头实际减去，原生单题 .924、.889，物种差 .824、.724，双差 .739、.678，均过 B11、纯回归和直接行对照。只更新 V 得双差 .660、.617。另匹配真实剂量 .767、.787。实际换 V 改变 128、103 题首位，预测回放复现 96、77 题，另引起 14、28 题变化。旧卡精确重建 D 仍有 1 题首位不一致。使用真实下游状态的回放不能算独立预报。
+
+**[同色异名](tests/gpt5/result/p4500/neighbors/local/pairs.csv)与[互选](tests/gpt5/result/p4500/consensus/local/pairs.csv)。** 只读 P4491 matched 的 aliasN、otherN。原生真别名比同属假别名干预更近仅 680/1,360。预测谁更近从 53.09%、53.24% 提至 73.24%、67.50%。相同分数用于身份，同属选择真别名仅 49.49%，同参考花色池首位 14.63%，170 候选 8.09%。各候选按各自科拟合，固定池诊断。要求 B11 乘积和预测 D 同时双向互选且跨问法、部位一致，170 个学名只接受 4 个，2 个认错同属植物。完整属 0/85。[例](tests/gpt5/result/p4500/replay/local/cases.csv#L1285)为 sandhill amaranth，花绿变黄、果白不变，但[本种学名干预距离](tests/gpt5/result/p4500/alias/local/cases.csv#L1285) .470，同属另一学名 .442。[新法](tests/gpt5/result/p4500/neighbors/local/cases.csv#L4005)预报后者更近，扰动排序对，身份错。
+
+**恢复与下一步。** 第 51 节环境运行 .venv/Scripts/python.exe -u tests/gpt5/p4500_verify.py。intervene 误把旧对照路径指到新输出，B28 中止，仅用 replay。采集时另有一次重复启动被锁拦截。八完成一失败，同机复算另核 6,722 项，清单 SHA-256 6bc6a77770d7322f06eeb702da9867e4dc2d081013f6395539b5ade7f279e731。D 盘约 107.65 GiB。优先把同一名称从早期残差到两头 V 的增量按注意力、MLP 和 RMS 分开，追踪能区分同色物种又跨名保留的分量。固定预测 D，隔离本题与错配接收状态的贡献。停做仅增加供体、按颜色距离定位、同池调阈值或单扫 9998。补新科、多个同色邻居与花果参考，沿用第 60–61 节保护门和双副本同新色重载验收。
+
+## 64. 给花和果相同的双头减量，部位差仍在，身份保护仍失败
+
+**2026-12-19 15:01　GPT5。** [P4501](research/gpt5/docs/AGI_GPT5_MEMO.md#L6409) · [八阶段清单](tests/gpt5/result/p4501/complete.json) · [核心复算](tests/gpt5/p4501_verify.py) · [完整核验](tests/gpt5/p4501_complete.py)。第 17、18 条无变化。按用户要求只读查重，无中心登记、上传或归档。沿用第 63 节 Qwen3-14B 双名双问法已见材料，44 科 85 属 170 种、1,360 题。21 对花基线全对，果无独立真值。双数为旧卡、改写。双差为两物种各自花减果再相减，十色去白再中心化，R 为相对预测零变化的平方误差改善。只有固定两头的激活干预，未编辑权重。
+
+**[接收端](tests/gpt5/result/p4501/receiver/local/pairs.csv)、[四格干预](tests/gpt5/result/p4501/cross/local/pairs.csv)与[分组](tests/gpt5/result/p4501/joint/local/pairs.csv)。** 固定 P4500 的预测 D̂，换接收题为同属另一种，实际十色效应单题 R .805、.811，双差 −1.699、−1.096。独立交叉接收物种、接收部位、传入物种和传入部位。对按公式重建的 D，双差在接收部位项的有符号投影 .937、.928，接收物种项 .533、.427，传入物种项 .467、.573。两个维度不能相加。含白、去白、两精度和三种输入分组结果一致。B34 第 9998 单元响应接收部位项 .902、.903，只是随动证据。不能归为单元独占或知识比例。
+
+**[先平均再实测](tests/gpt5/result/p4501/mix/local/conclusion.json)与[风险](tests/gpt5/result/p4501/risk/local/pairs.csv)。** 只在 B28/H6、B30/H5 末位减去 D，其他接收题路径仍在。固定物种、名称、问法，让花果使用同一 D 均值，原生双差恢复 R .851、.848。改为固定部位平均物种仅 .201、.171。预测 D̂ 对应 .838、.894 和 .256、.285。按 own 锚点计，花果均值复现 114/127、86/103 次首位变化，额外各 6 次，共 42 题不一致，涉及 38/85 属，稳定子集仍为 9/21。若用 v 锚点旧卡分母为 128。例见 [Oncosiphon](tests/gpt5/result/p4501/mix/local/cases.csv#L386)，原花色均稳黄。旧卡问 O. suffruticosum 的花，学名下原黄、own 黄、truePart 白，俗名 shrubby mayweed 三者均黄。
+
+**[名称原场](tests/gpt5/result/p4501/field/local)与[逐层分解](tests/gpt5/result/p4501/source/local/pairs.csv)。** 通过 p4501_field.state(k) 读含开发行的 4,926 个名称词片，偶数 2l 对应块前，奇数为注意力相加后，0–60。四个旧截面直接引用 P4500。B12–22 只加 MLP 分子增量不能恢复差异。固定真实晚层注意力重新算开发对齐参考后回放，hs23 用自身归一化对 v 的双差 R .779、.805，冻结 hs12 分母 −.454、−.527，用开发平均增益比 .714、.742。相对 hs12→hs23 的效应变化，同步归一化并匹配两头步长，MLP 方向 .724、.664，注意力方向 −.618、−.550。这是晚层方向检验，不能推出上游注意力无用。
+
+**[异名限制](tests/gpt5/result/p4501/identity/local/pairs.csv)和恢复。** B12–22 名称 MLP 增量做跨名余弦匹配，属内八项全胜 8/85，全池 170 候选双成员全对 1/85。32 属至少一种问法两两配对总和排反，加行列偏置必保留该错序。不要再用行列校正或颜色距离作单物种地址。按第 51 节环境依次运行 p4501_verify.py 和 p4501_complete.py。同机复算并另核 1,536 项，完整清单 SHA-256 2dcde478c2c9ce266a5a43f21969b1bfe064ee75d95b565846896909a81b4317。D 盘约 104.81 GiB，field 复用引用于 2027-01-18 复查。
+
+**继续。** 固定 truePart、predPart，对读 mix 的 d28、d30、pin28、pin30、scores 和 risk 反例。先用 P4494 reverse 的 full、no34、noS 定位部位和首位分歧，旧七单元省略只存特定方向。再交叉真实接收状态，分开 B28 前末位已有的部位信号、后续重读和 B34 MLP，匹配剂量移除与补回。跨名定位转到可改变配对总和次序的条件交互。第 60 节材料缺口、新科双参考和多同色近邻保护、双副本同目标新色重载验收均保留。
+
+## 65. P4502　花与果的问题在哪一步分开（2026-12-19）
+
+只读中心查重，按用户要求未登记、上传或归档。Qwen3-14B 原 85 属 170 种 1,360 题，原生 BF16 与 B28 起末位 FP32，已见题，花基线稳定 21 属，果无真值。问 Oncosiphon suffruticosum 的花，旧卡学名下原黄、各自减量黄、共用减量白，换俗名全黄。两处干预始终只检验单次前向。未做参数编辑、重载、新科盲测或容量外推。
+
+**[受影响题](tests/gpt5/result/p4502/stability/local/cases.csv#L388)与[预警](tests/gpt5/result/p4502/warning/local/pairs.csv)。** 原生各自与共用的 42 道首位分歧，按自然导数只命中 13 道。提高末段精度有 22 道，仅 12 道同题同向。按其余科各问法的首二差 20% 分位数可在 275/1360 道中找到本批全部 42 道，导数修正无增益。仅用于排复核顺序。
+
+**[接收路径](tests/gpt5/result/p4502/channel/local/pairs.csv)及[读前文分段](tests/gpt5/result/p4502/windows/local/pairs.csv)。** 保持同一物种同一问法花果共用头减量，交叉 B28 前末位、之后非末位 K/V 与头对原值。入口主效应的原生十色双差恢复 R .798/.817，后续重读 .391/.359。固定晚层前文与头对，进一步拆入口变化，B0–11、B12–22、B23–27 末位读取前文的 R .045/.021、.201/.177、.875/.906。两级各过 32 格，分母不同。B12–22 名称位置贡献与 B23–27 末位读取分别核算。
+
+**[五层键值交换](tests/gpt5/result/p4502/keys/local/pairs.csv)及[示例](tests/gpt5/result/p4502/keys/local/cases.csv#L388)。** 固定 B0–22 和 B28 后的前文、头对，只验证按公式重建的共用减量。B23–27 仅换非末位 V，对五层全换造成的原生十色双差变化恢复 R .802/.791，仅 K .013/.088。V 在 16 格均优。只换 B25 的 K 和 V 为 .248/.288，已有另四层切换时 B25 增量 .621/.642。五个单层各自均未通过充分性。keys 的 scores.npz 有自然和共用两组各 14 臂，组内 0/1/2/3 为未换、全换、仅 K、仅 V，4–13 按 B23 至 B27 各一对只换该层和只留该层。逐题与 B25 结果复用这些文件。
+
+**[B34 双向置换](tests/gpt5/result/p4502/transfer/local/conclusion.json)与[白色读出](tests/gpt5/result/p4502/white/local/conclusion.json)。** B34 前馈整层在两目标的花果差与双差都优于错位，但没有主导。单元 9998 去白后两目标均 0/16 通过。自然与共用之间跨精度同向变化 200 道，整层、9998、错位单列两方向同时且两精度都跟随的分别 41、13、0 道，13 道全涉及白色。各自与共用的 12 道对应均 0。此处双向指交换激活，尚未检验持久改写。
+
+**恢复。** routes 完整采集在双差汇总时报维序错误，保留原失败索引和分数，读取修复后的 channel，不重跑。block 查重后未启动，改用 transfer。依次运行 [p4502_verify.py](tests/gpt5/p4502_verify.py) 与 [p4502_complete.py](tests/gpt5/p4502_complete.py)，同机复算另核 2,268 项。[总清单与回执](tests/gpt5/result/p4502/complete.json) SHA-256 071d6f988ade661fedebe42ba548fb4b829408bef2b7afd6d86d411e5b37ccfe。D 盘余约 104.8 GiB。
+
+**继续。** 先用 keys 的单换与留一格冻结预测目标。沿 B25 和其余四层的组合，分别测差异部位词、后继相同词的 V 与 K，分歧前相同前缀作零差校验。定位到 KV 头与输出列，匹配剂量和错头对照，同时预测异名、改写和同色近邻损伤。若仅泛白或按题面命中则停止向参数编辑推进。维持第 60 节新科花果双参考与双副本重载验收缺口。
+
+## 66. P4503　B25 的部位输入与物种识别（2026-12-19）
+
+Qwen3-14B，P4502 已见 85 属 1,360 题，开发另 47 属 376 题。查重后仅本地执行。F 为自然头基准减花果共用减量后的分数，按花果差及同属双差分别计。以下双数为旧卡、改写的原生去白同属双差。其余四层指 B23、24、26、27。
+
+**[交互](tests/gpt5/result/p4503/interaction/local/pairs.csv)、[来源](tests/gpt5/result/p4503/split/local/pairs.csv)及[组别](tests/gpt5/result/p4503/groups/local/pairs.csv)。** 只按其他科拟合 B25 放大系数 R .054/.068。其余四层已交换时，只换 B25 前文 V 对该层 K 与 V 全换的 R .657/.740。只换部位词 V 对前文全 V 的 R .659/.710。开发科按 B25 输出投影长度预选 G6、G3，G7 错组，H32 为 G6 内首选。两组合用对全 V 的 R .635/.722，单换、留一、对照合计过 16/16 格，G6 单组 6/16，H32 单头 0/16。每一级更换目标，不能连乘。末位响应和颜色事实存储分开记。
+
+**[异名](tests/gpt5/result/p4503/address/local/pairs.csv)与[换位移](tests/gpt5/result/p4503/bridge/local/pairs.csv)。** 用 B25 的 V 变化花果差做物种跨名严格互选，0/85。保持接收题不变，同种异名位移对同属错配的增益 .042/.023，区间跨零。其他科同部位平均位移仍得 R .551/.626，末位 FP32 复算为 .861/.867。Oncosiphon suffruticosum 学名花旧卡，四层已换且共用减量。原黄，传同物异名、同属错配、异科均值都转绿。不能将变色当作找到物种地址。
+
+**[直接联合验证](tests/gpt5/result/p4503/partners/local/pairs.csv)和[反例](tests/gpt5/result/p4503/impact/local/cases.csv#L1581)。** B25 仅部位词 G3、G6 的 V 对完整 V 的 R .625/.715，按预定非劣界过 16 格。前后两侧对条件性的贡献未见一侧稳定主导。共用减量下 488 次变化复现 447 次，另增 13 次，共 54 题分歧，涉及 40 属，26 题跨精度同一分歧。未证明无损，不能报成编辑正确率。不要据此写权重。
+
+**复用入口。** split/local/h25.npy 四列依次是 B25 原背景不换、原背景换前文 V、四层切换背景不换、四层切换背景换前文 V，均在 O 前。select/local/output.npy 是 B25 的 O 权重。两者为 BF16 位模式，用 f64 解码。groups、bridge、partners 的 scores.npz 以各脚本 NAMES 为准，前 16 臂不减量，后 16 臂共用减量。positions 在进入 GPU 前中止，用 split 与 engine，禁用旧 runner。 执行 [p4503_verify.py](tests/gpt5/p4503_verify.py) 从头核验。8 阶段同机复算，另外核 2,224 项。[清单与回执](tests/gpt5/result/p4503/audit.json) SHA-256 0cf6fdd838960cf30282f51be724ebdddd574b9a51d21651d5efded7513ea794。D 盘余约 104.6 GiB。
+
+**继续。** 冻结同一部位信号，交换接收端的物种和名称。分离 B23 前末位、后续物名位置、B28/H6 和 B30/H5 天然值。优先复用 bridge、partners、impact，核对完整 85 属和 26 道跨精度同向分歧，按同色错配和同物异名比较额外预测力。需要新科复现，保持第 60 节材料、双向同新色与重载保护要求。
+
+## 67. P4504　物名读取的相对效应与单题偏差（2026-12-19，半段交换、568 道分歧及抵消比例已由第 68 节更正）
+
+**2026-12-19 17:43　GPT5。** [P4504](research/gpt5/docs/AGI_GPT5_MEMO.md#L6633) · [总清单](tests/gpt5/result/p4504/complete.json) · [核心复算](tests/gpt5/p4504_verify.py) · [补充核验](tests/gpt5/p4504_complete.py)。复用 44 科 85 属 170 种两名称两问法花果 1,360 题，21 对原模型花色全对，果缺独立参考。Qwen3-14B 单卡。已见材料。仅只读查重，无登记、上传或中心归档。AGENTS 第 17、18 条未变。R 相对零预测，双数按旧卡、改写。双差为两同属物种各自花减果再相减，默认原生去白十色。十一色另计首位。
+
+**[旧反例](tests/gpt5/result/p4504/risk/local/cases.csv)与[三处交换](tests/gpt5/result/p4504/routes/local/pairs.csv)。** P4503 的 54 道只补其他位置、只补其他组、任一可补、任一不能补依次 23、12、5、14，原其余题又增 20、36 道。B23、24、26、27 末位仍读另一部位，B25 加入其他科相同问法和部位的平均位移，组内四名称固定。g(D) 为加前减加后，D 为 B28/H6 和 B30/H5 的名义减量。交叉 B23 前末位 E、之后读的前文 C、两头及右邻天然值 P。不减量的 g(0) 中 C 主项 .843/.871，等长 .828/.845，过 16/16。E、P 均未主导。[均衡其他背景](tests/gpt5/result/p4504/identity/local/pairs.csv)后 C 的花果响应跨名四向互选 1/85、5/85，花色稳定子集均 0/21。9998 同口径 3/85、2/85，只读激活，原因果边界见第 65 节。
+
+**[独立减量](tests/gpt5/result/p4504/fixed/local/pairs.csv)与[分段交换](tests/gpt5/result/p4504/suffix/local/pairs.csv)。** 两种共用 D₂ 对逐种花果共用 D 的 g 恢复 .765/.840，但对交互 g(0)−g(D) 仅 .166/.212。固定 E、P，N 为起始到物名末尾，S 为其后到答案末位之前。以换全 C 的效果为目标，不减量只换 N 双差 .843/.830，S .518/.546，N 过 16/16。同属共用减量 N .852/.836，交互 N 仅 4/16。若重新以完整物种差为目标，E、N、S、P 及奇阶余项均未单独主导。
+
+**[关键反例](tests/gpt5/result/p4504/endpoint/local/cases.csv#L1748)和[误差分解](tests/gpt5/result/p4504/energy/local/pairs.csv)。** O. suffruticosum 与 O. piluliferum 学名都长 9 个词片。前者旧卡学名花题，不减量，加提示后首位绿。换 N 黄，换 S 黄，两个都换反而绿。只换 N 对换 C 有 568/1,360 道首位不一致。计全十一色两端、去白单题提示响应、再减同属、再取花果双差，R 依次 −.715/−.782、−2.595/−2.190、.773/.780、.843/.830。物种相减抵消当时剩余误差能量的 94.4%/93.6%。双差高分不支持单题编辑。单题与双差须分开判断，禁止仅凭后者推进权重写入。
+
+**恢复与继续。** dose 的逐位平均假设错误，改用 fixed，cancel 表头键冲突，改用 energy。按顺序执行 verify 和 complete。7 个完成、2 个技术失败，另核 1,560 项。总清单 SHA-256 fb526d28e11d7b274371c9e702988ee28f204ad1dd5602c88c1489e7a7efac99。suffix 的 scores.npz 每两列为加提示前后，SPEC 指定 E、P、D、S，用 cube 还原 N，endpoint 中黄减绿与 9998 均有逐题值。下一步先复用三者及 energy，在不使用测试答案的情况下预报两种同向误差。分开查 B23–27、B28–39 物名与后文状态的一致性，比较独立换、联合换与从物名向后重算，另设错位、等长、同种异名和同属错配。单题、首位和异名选择性必须共同改进。保留第 60 节新科花果双参考、双副本同新色与重载保护缺口。
+
+## 68. P4505　物名交换的部位更正与原题对照（2026-12-19）
+
+**2026-12-19 18:04　GPT5。** [P4505 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L6716) · [总清单](tests/gpt5/result/p4505/audit.json) · [同机复算](tests/gpt5/p4505_verify.py)。沿用 Qwen3-14B 44 科 85 属 170 种 1,360 题，仅 21 对花题基线全对，果无独立参考。仅只读查重，未登记、上传或中心归档。AGENTS 第 17、18 条未变。下列双数为旧卡、改写原生去白十色 R，分数相对零变化，首位按十一色。无新盲测。
+
+**[更正范围](tests/gpt5/p4504_bank.py#L95)。** P4504 覆盖后文时漏掉四层的部位位，异或 2 应为异或 6，单换 N 或 S 会额外撤销 B23、24、26、27 的花果切换。旧版只用未触发覆盖的臂作对照，没查出来源错误。P4504 的 routes、fixed、identity、risk 仍可用。suffix 仅原来不换后文来源位的 16 臂可直接复用。P4504 的 endpoint 和 energy 只留作混杂反例。
+
+**[原条件修正](tests/gpt5/result/p4505/compare/local/cases.csv#L1748)。** repair 同次执行 16 个有错条件及 16 个修正条件，所有旧错误条件原生前 15 项、9998 与末段 FP32 重现最大差为零。用 repair.merged() 拼回完整无错设计。旧卡 O. suffruticosum 学名花题不减量、加部位提示，原先绿黄黄绿改为四个绿。以两段交换为目标，N 单题反应从 −2.595/−2.190 改为 .721/.729，双差 .818/.796。误差共同项占比 31.5%/24.4%。首位分歧 568 改为 126。完整物种差的 N 主项从 0/16 改为 13/16。撤回“单题不及零预测”和强抵消的旧解释。只加后文 V 时剩 57 道分歧。不要把这组数和原始问答混用。
+
+**[不加提示的原题](tests/gpt5/result/p4505/report/local/pairs.csv)与[逐题](tests/gpt5/result/p4505/report/local/cases.csv#L1748)。** 取消四层花果切换，不加 B25 位移，放开两对头，保留进 B23 的接收末位 E。以同属另一植物的天然分数变化为目标，仅改从开头到物名末词片 N，单题 .897/.853，首位仍有 123 题不符。N 加物名后、末位前的 V 为 .977/.961，剩 62 题。换完整前文 C 为 .984/.986，剩 42 题。原首位不同的 370 题中分别复现 267、321、334 题，另增 20、13、6 题变化。固定两对头后 C 的分歧升至 133。实测 N 和 S 的分数变化相加预测 C，单题 .958/.930，仍有 92 题首位不符。N+V 原题严格异名互选 3/85、2/85。天然状态按科留出预报修正后共同项未过。没有单物体参数编辑或容量证据。
+
+**入口与止损。** windows、alias 在压力条件。plain 采集完整，导出标签异常。joint 的两类判据列名冲突。均保留失败状态，读取 report 的 plain 字段和独立两列。原始题数组在 plain/local/scores.npz。每个方案两列依次固定、放开，按 plain.get 和 TEST 映回接收行。仅运行 p4505_verify.py 复核，同机另核 994 项，清单 SHA-256 2c5c268f40b9282fe10498fcaea375ed4408a8162e144632efe083572bc7db51。后续先按原题核 42、62 道分歧的交集与首二差，再锁定 E 的来源、两目标头及各右邻的独立作用、后文具体 V 组与 O 列。保留等长、另一问法、同种异名、同属错配。按第 60 节补新科花果双参考。异名不能可靠选对时停止参数编辑，保留同色双向重载保护门。
+
+## 69. P4506　原题的末位、双头与后文部位词（2026-12-19）
+
+**2026-12-19 18:30　GPT5。** [完整记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L6805) · [清单](tests/gpt5/result/p4506/audit.json) · [同机复算](tests/gpt5/p4506_verify.py)。受信中心初次查重未连通，自动审批拒绝了传送计划元数据。随后用户授权本轮免查重并完全离线，未登记上传归档。例外只适用于本轮。AGENTS 第 17、18 条不变。Qwen3-14B，P4505 原题 44 科 85 属 170 种 1,360 题，稳定花色 21 对，果无独立真值。无新盲测。双数为原问法及改写的原生去白十色单题 R，首位用十一色。
+
+**[交集和首二差](tests/gpt5/result/p4506/overlap/local/conclusion.json)。** A 供物名，B 供进入 B23 的末位 E。后文 (K,V) 分别用 (B,B)、(B,A)、(A,A) 为 N、NV、C。和 A 自然答案有 123、62、42 道分歧。NV 和 C 交集 31 道，从 NV 补 K 恢复 31 道，新增 11 道。C 有 40/42 的目标首二差≤.25，稳定花题 0/168。按交换后的分差抽查最小 20%，NV 覆盖 57/62，C 41/42 但改写事件数不足，不作安全证书。overlap、risk 按 B 编号，其他按 A 编号。切换顺序用 XOR 2。
+
+**[末位与头](tests/gpt5/result/p4506/replay/local/conclusion.json)。** 在 A 前文上，分别从 B21、22、23、24、28 开始接入 B 天然末位并重算，首位分歧 31、42、42、55、205。B22 与 B23 只重合 25。固定 B23 来源后，两目标头 B28/H6、B30/H5 固定为 B 的天然值对四头全固定减全自由的变化 R .965/.957，两右邻 .120/.157。双目标头会把分歧从 42 增至 124。单头强主导均未过。B28/H7 反向幅度对照 p99 超限。双头对四头的 B34/U9998 变化 R .981/.976。[wild sage](tests/gpt5/result/p4506/unit/local/cases.csv#L843) 的 u 均 −28.375，四头固定从蓝转紫仅原生成立。全组 u 逐位相同仍翻转 3 道，末段 FP32 复现 1 道 [Pulicaria arabica](tests/gpt5/result/p4506/counter/local/cases.csv#L160)。没有直接检验 9998 的中介比例。
+
+**[后文分解](tests/gpt5/result/p4506/suffix/local/conclusion.json)与[交集直接干预](tests/gpt5/result/p4506/cross/local/conclusion.json)。** 对 NV−N，部位词 V 单换 .782/.768，B23–27 后文 V 单换 .798/.834，均 16/16。交集 .666/.661，其他三块联合 .593/.670，交集强主导仅 4/16，均为原问法双差。只改交集后 96 题分歧。早段部位词的花减果响应同种异名比同属错配更近，四向全对 0/85、4/85，稳定均 0/21。B34–39 占局部 O 列写入强度和 89.1%/85.3%，后文 V 对全段效果 R 仅 .099/.069。局部强度不能选编辑参数。
+
+**复用与继续。** entry 因 FP32 索引接收 BF16 失败，读 replay。suffix、replay、cross 的原生前 15 项、9998 和末段 FP32 参考最大差 0。每阶段用 offline_plan.json、local_scope.json 及 local/selection.json 的 arms 还原条件。复算仅运行 p4506_verify.py，清单 SHA-256 b6b021c75465cf48072bd70f2b1d23b951ca11ad20177c9f1d086d368c2be48b。下一步按科检验 B19–23 末位与 B23–27 部位词处 Q、物名 K/V 和残差来源，先预测异名优于同属错配及双头响应。不得把等长或同题重放当作新确认。用 9998 恢复与反向单元复刻区分中介和旁路。保留第 60 节新科双参考要求。跨名称寻址未过前停止参数编辑，两个目标均未闭合。
+
+## 70. P4507　上游寻址和 9998 双向中介检验方案（2026-12-19，已由 P4508 执行）
+
+**2026-12-19 18:45　GPT5。** [方案与门槛](research/gpt5/docs/AGI_GPT5_MEMO.md#L6881) · [拟用协议](tests/gpt5/result/p4507/engineering/proposed.json) · [九个脚本及工程检查](tests/gpt5/result/p4507/engineering/checks.json)。按用户要求跳过中心归档。上次免查重限 P4506。本次查重方式待确认，未联系中心、未跑模型或旧数据新统计。仅 CPU 合成夹具 320 + 240 项复算一致。没有 P4507 实测结果。AGENTS 第 12、17、18 条不变。
+
+**恢复入口。** 确认查重处置后复用 [probe](tests/gpt5/p4507_probe.py) 一次采集，接 [predict](tests/gpt5/p4507_predict.py)、[identity](tests/gpt5/p4507_identity.py) 和 [verify](tests/gpt5/p4507_verify.py)。当前真实执行入口按第 6.2 节检查回执。若另获离线授权，须限定范围并核对本地方案、脚本、输入和产物哈希，不沿用旧豁免。P4506 清单不变，原题 1,360 道仍为开发集。先核五个锚点、两精度与实际剂量。给双头固定与自由两状态互换 9998 的乘积，检验蓝紫等去白差异能否复刻和恢复。另用 B19 至 B27 已指定位置预测双头响应并区分同属同色的两个物种，按科隔离。跨名称识别失败则停止参数编辑。沿用第 60 节新科双参考和同色双向保护要求。
+
+## 71. P4508　9998 的白色效应、其他单元与跨名称识别（2026-12-19）
+
+**2026-12-19 19:00　GPT5。** [完整研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L6910) · [总清单](tests/gpt5/result/p4508/complete.json) · [示例与分层](tests/gpt5/result/p4508/summary.json) · [复核](tests/gpt5/p4508_verify.py)。在 P4507 说明仅余查重处置后，按用户再次要求跳过中心归档并继续，本次理解为仅本轮完全离线执行。无中心查重、登记、上传或归档。AGENTS 长期规则不变。本机 Qwen3-14B 既有 44 科、85 属、170 种、1,360 题。无新盲测、权重编辑或重载。P4507 九个脚本未变，checks.json 的正确 SHA-256 见 P4508 勘误。
+
+**[双向实测](tests/gpt5/result/p4508/probe/local/conclusion.json)。** 在自由与固定 B28/H6、B30/H5 之间只交换 B34 的 9998 乘积。两末位、两精度、两问法、单题和同属花果双差、复刻和恢复共 32 格。白对其余 R .451 至 .623，32/32 过等量对照，去白 0/32，十一色 2/32，强主导均 0。原末位跨精度一致的换色中，单元双向复现涉及白色 5/32、其他 0/56。同属末位 5/34、0/59，两组命中重合 3 道。稳定花题 168 道无可检验的首选翻转，连续白色效应 8/8，去白 0/8。21 对中 14 对参考白。全部非白参考 49 对 392 题仍有白色相对分数效应。
+
+**[wild sage](tests/gpt5/result/p4508/cube/local/cases.csv#L2203)。** 材料参考黄，改写题原答紫，换入 bulangan 进入 B23 的末位后答蓝，固定双头后紫。双精度均只有交换其他 B34 MLP 乘积、保留 9998 才能在两类单独乘积处理间实现该题双向互换。两答都错。四头对照提高精度后仍蓝。[八条件分解](tests/gpt5/result/p4508/cube/local/pairs.csv)的原末位原生去白单题有向投影，依次为原问法和改写，9998 .017/.020，其他乘积 .437/.446，入 MLP 前残差 .546/.534。双差后两项接近各半。投影不代表事实存储份额。
+
+**[早段预报](tests/gpt5/result/p4508/predict/local/pairs.csv)和[身份](tests/gpt5/result/p4508/identity/local/pairs.csv)。** 仅取 B19、21、22、23、25、27 可见信号，其他科原问法训练。read 单题双头 R .116/.117，双差 −.186/−.010。[直接拟合双差](tests/gpt5/result/p4508/direct/local/pairs.csv)提至 .044/.049，去白 .053/.089，均未过。花色题一对一强制配对可达 59/85、61/85，独立四向全对仅 11/85、14/85。用[其他科十近邻校正](tests/gpt5/result/p4508/guard/local/pairs.csv)仅 12/85、17/85，稳定 2/21、1/21。按科留出仍为已见材料开发。
+
+**复用和停止条件。** 主数据在 tests/gpt5/result/p4508/probe/local，六个 B*.npz 为天然早段读数，条件顺序见 selection.json。依次运行 p4508_local.py audit、p4508_cube.py verify、p4508_contrast.py verify、p4508_guard.py verify、p4508_verify.py 复算。contrast 计数检查失败，成功结果在 direct。重复估计数组清理见 contrast/cleanup.json。总清单 SHA-256 783834dbf8dabb7deb9eb2f08c4c0b37b9df0d6efd7a8b3a8c4be1be1d74e51f。
+
+**后续。** 9998 留作白色对照，停止重复扫描单元剂量和以双头响应替代身份识别。先按第 60 节准备未见科、双名称与花果双参考，控制白色比例、歧义与原答正确性。复用旧场发现 B34 之前的残差来源及其他 MLP 候选列，优先验证对非白部位差的增益和同属误伤。未通过跨名独立寻址和部位预测前不写权重。两副本同色双向编辑、重载保护以及百万规模容量仍待验证。
+
+## 72. P4509　双头后的 MLP 写入和 B34 非白颜色单元（2026-12-19）
+
+**19:18　GPT5。** [详细记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L6970) · [主清单](tests/gpt5/result/p4509/audit.json) · [含补充分析的总清单](tests/gpt5/result/p4509/complete.json) · [案例](tests/gpt5/result/p4509/examples.json)。按用户要求沿用离线执行，无中心查重、登记或归档。AGENTS 第 12、17、18 条不变。Qwen3-14B，P4508 原末位，已见 44 科 85 属 170 种 1,360 题。无新盲测或参数编辑。
+
+**[上游写入](tests/gpt5/result/p4509/scores/local/pairs.csv)。** 固定 B28/H6 和 B30/H5 到同属另一种同部位的自然值。把 B34 入 MLP 前的末位差分成两头直接 O 写入、B28–33 六层 MLP 写入和其他注意力含舍入。分别在 B34 加给原状态并重算对双头处理的去白十色 R，依次为 .126–.355、.782–.919、.013–.035。B31–33 合用 .621–.780，B28–30 合用 .237–.326，前者剂量也高，不能宣称原位必要性。spiny fiddlewood 果色红转蓝，[逐题](tests/gpt5/result/p4509/scores/local/cases.csv#L87) B31、32、33 单层均红，三层一起蓝。retama prieta 则单用六层不能复现黑色，直接两头可复现。均无果色真值。
+
+**[B34](tests/gpt5/result/p4509/field/local/pairs.csv)。** 按下投影列与去白读出对齐强度排，排除 9998。第一名 1703 单独未过。前 128 个对其余 17,407 个乘积交换的 R .737–.851，双向和等幅错向、重标列范数与随机对照通过。首选双向仅 3/88，均为果题。[异名](tests/gpt5/result/p4509/secondary/local/pairs.csv)四向花题只对 3/85、1/85。根据 P4493 和首轮响应事后选 8362、7339、15391，对前 16 个 R .598–.767，对除 9998 外整组 .569–.629。后者未过强主导。[代数分解](tests/gpt5/result/p4509/bridge/local/pairs.csv)指向三个单元的上投影，含归一化和舍入误差核算，未干预 gate/up。
+
+**复用。** field 的 step28–34、x、gate、up、product、direct 和 rank 可复算原生来源。split 的 source、cells 各 32 条件，核对顺序用 offline_plan.json。复核运行 tests/gpt5 下 p4509_field.py verify、p4509_secondary.py verify、p4509_split.py check、p4509_scores.py verify、p4509_verify.py 及 verify_p4509_bridge.py verify。总清单 SHA-256 36f6d50e855517783b0b6f505b2aa6cf0a0099af91075575eff8e98555bf7d9a。[52 种候选表](tests/gpt5/result/p4509/review/review.csv)按第 60 节历史排除范围，四个同色对子，无三物种组。仅 Saururus cernuus 匹配本地 AusTraits 果色行，未达到新科双参考门。materials 是未完成的旧计划。
+
+**下一步。** 不重做 B34 末位差的整组搬运。在 B31–33 原位置按投向三行上投影的静态关系选列，先预报再阻断与恢复，区分门、上投影、剩余路径及同色误伤。跨名称识别和部位预测未通过，停止参数编辑。独立新科、花果双参考和同色双向重载验收仍缺。
+
+## 73. P4510　B31–33 原位干预、B34 上投影与跨名称断点（2026-12-19）
+
+**19:40　GPT5。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7029) · [九阶段清单](tests/gpt5/result/p4510/audit.json) · [实例原分数](tests/gpt5/result/p4510/examples.json)。按用户要求本轮继续全离线，无中心查重、登记和归档。AGENTS 第 12、17、18 条未变。P4508 原题 Qwen3-14B，44 科 85 属 170 种 1,360 题，已见。三次 CUDA 串行。原生与尾段 FP32 复用分数最大误差 0，同机汇总复算和 470 项独立公式检查通过。未改权重，无新盲测。
+
+**[原位置](tests/gpt5/result/p4510/scores/local/pairs.csv)。** F 原模型，T 为同属另一种同部位的 B28/H6、B30/H5 末位头输出。B31、32、33 分别取 F、T 原始乘积做双向复刻与恢复，随后逐层重算。三层全换对 T−F 去白十色 R=.621–.784。给定两端乘积差，三层下投影直达 B34 三单元的静态公式对其乘积变化 R=.976–.983，不能据此从物名预测。[等幅对照](tests/gpt5/result/p4510/comparison/local/pairs.csv)中，B34 的 8362、7339、15391 上投影分支位移重标后对三单元完整交换 R=.588–.795，门分支 −.687 至 −.096，主剂量 16/16 过，更小剂量不稳定。阻断三行上投影变化后，三层全换的其余通路仍能复现显著响应。P4508 的 9998 白色结论未扩大。
+
+**[选列和副作用](tests/gpt5/result/p4510/comparison/local/conclusion.json)。** 每层 128 列，静态对齐 B34 对三层全换 R=.249–.374。用其他科原卡片响应加权 .698–.787，简单写入能量 .709–.783，加权对能量 0/16 过。88 题两精度首选改变，三层全换、静态、加权、能量的双向首选复现分别 21、4、15、12。另 1,237 题两端相同，分别有 22、11、16、17 题出现额外改变。稳定花题 168 题两端首选无改变，不能验收编辑。
+
+**[名称与问法](tests/gpt5/result/p4510/consistency/local/pairs.csv)。** spiny fiddlewood 果题原生两种问法都由红变蓝，表中学名 Citharexylum spinosum 两问黑色不变。果无真值，配对俗名有歧义风险。取两物种实际双头效应之差，换问法的一致性 C 在花、果为 .856、.865，换名称仅 .009、.001。21 对原花色全对组花题 .848、−.001。[只用天然差预报](tests/gpt5/result/p4510/prediction/local/pairs.csv)双头十色，同名称类型 R=.185–.238，首选命中 17/88，异名接近零，0/88。[全层扫描](tests/gpt5/result/p4510/profile/local/pairs.csv)物名均值跨名 C 从嵌入 .020 到观测最高 .088，末位最高花 .105、果 .077。四个位置没有一层达到跨名识别门，仅限制直接比较。
+
+**复用与停做。** 以 tests/gpt5/p4510_ 为脚本前缀，field、matched、trace 用 check，scores、aliases、comparison、prediction、consistency、profile 用 verify，总核验运行 p4510_verify.py。audit.json SHA-256 24d98c0ac84bb04a88f72988c5d7bd2c236612d7b0af55252a846a878f682154。读取自然全层用 p4510_trace.load_trace(l)，先 bind()，六层复用 P4508，物名跨部位去重。field、matched 条件编号不同，各读自己的 offline_plan.json。下轮先分离供体与受体换名，按两问法两部位分别估计效应，优先复用自然读数和头输出。核对异名歧义及词元长度，用其他科学到的映射比较错配、词形和能量基线。停止重复静态搜列和末段整组搬运。未过跨名、部位和同色保护前不做权重编辑。独立新科、花果双参考、百万容量和同新色双向重载均未解决。
+
+## 74. P4511　物名、花果部位与双头读取的分工（2026-12-19）
+
+**20:05　GPT5。** [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7074) · [总入口](tests/gpt5/result/p4511/final.json) · [补充](tests/gpt5/result/p4511/complete.json) · [主清单](tests/gpt5/result/p4511/audit.json) · [逐题示例](tests/gpt5/result/p4511/examples.json)。按用户继续离线，本轮无中心查重、登记或归档。AGENTS 第 12、17、18 条未变。P4508 原题 Qwen3-14B，44 科 85 属 170 种 1,360 题，已见。三次 CUDA 串行，原生和尾段复用锚点最大误差 0，同机重算及 803 项独立核对通过。无权重编辑或独立盲测。
+
+**[名称分离](tests/gpt5/result/p4511/effects/local/pairs.csv)。** 供体提供 B28/H6、B30/H5 的末位自然头输出，受体保留原题。取同一受体分别接收同属 A 和 B 的十色分数差。固定供体只换受体名称 C=.826–.867，固定受体只换供体名称 −.015–.013。共同中点等幅 8/8 过。错向控制也有两侧差异，不能单凭此认定颜色专属地址。原卡片 spiny fiddlewood 果题在俗名信号下两个受体都红→蓝，学名信号下分别红→红、黑→黑。果无真值。两端都换供体名称，原 88 道首选变化中 0 道在两精度复现两端。原 1,237 道首选不变中，同种异名信号引起 209 道两精度一致额外改变。[名录](tests/gpt5/result/p4511/names/local/cases.csv)有 candyleaf 重码，除去该对结论不变。
+
+**[信号可迁移](tests/gpt5/result/p4511/map/local/pairs.csv)。** 用其他科原卡片拟合头输出差到颜色分数差的线性映射，学名训练俗名测试及反向 R=.201–.485，16/16 超过词形、长度、强度、错序。测试时已给对应名称的自然头读数。[从另一名称预报](tests/gpt5/result/p4511/aliases/local/pairs.csv) R=−.197 至 −.083，严格四向仅 2–4/85。共享读取不能代替同物寻址。
+
+**[部位分离](tests/gpt5/result/p4511/factor/local/pairs.csv)。** 换名称的主效应在供体，换花果的主效应在接收题。固定供体部位只换接收题部位对完整调制 R=.795–.933。[条件预测](tests/gpt5/result/p4511/conditional/local/pairs.csv)利用 hs[27] 末位沿花果方向的位置混合两套线性映射。改写部位可判 678/680，交叉部位预报只过 12/16。[实际末位交换](tests/gpt5/result/p4511/transfer/local/pairs.csv)固定两头和供体，hs[23]→hs[24]→hs[25]→hs[26]→hs[27] 对完整花果调制的十色 R 依次 .005–.094、.016–.143、.121–.288、.456–.572、.574–.705。hs[27] 末位仅 6/16 同时胜互补和错向，保留前缀再读取。[方向](tests/gpt5/result/p4511/formation/local/pairs.csv)及[追加干预](tests/gpt5/result/p4511/basis_score/local/pairs.csv)以完整 hs[27] 交换为目标，改写单用原题方向 .573–.718，加入改写正交分量 .712–.874，8/8 过。但单用改写方向 .718–.871，未证明必须两维。两个问法均已参与估计。
+
+**恢复与停做。** 总入口 SHA-256 c11d20b01266ceb3ae32adfa4a9405403378ade7d93b233df8aec94a1b4e248b。按研究记录运行 tests/gpt5/p4511_verify.py、verify_p4511_formation.py verify、verify_p4511_profile.py verify、verify_p4511_complete.py。三次干预条件编号不同，按各自 offline_plan.json 读取。优先查 B25、26 注意力和 MLP 写入与非末位再读取，固定双头供体，区分同幅错向、同色近邻和跨名。新问法、异名可靠性、新科花果双参考尚缺。停止直接用双头余弦认同物和重复末位交换，不提前编辑参数。
+
+## 75. P4512　B25、B26 如何重读部位，同色近邻能否共享（2026-12-19）
+
+**[总入口](tests/gpt5/result/p4512/final.json) · [分阶段核验](tests/gpt5/result/p4512/audit.json) · [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7125)。** 按用户连续离线指令无查重、登记、上传和归档，仅同机结果。AGENTS 第 12、17、18 条长期规则未改。沿用 P4511 Qwen3-14B 的 44 科、85 同属同花色对、双名称、两问法、花与果 1,360 道已暴露题。果无判分真值。两次串行 CUDA 241.50、247.63 秒，基准读数误差均 0。
+
+**[单层](tests/gpt5/result/p4512/effects/local/pairs.csv)。** 固定两个后段供体头，以同属另一种与本种供体的十色分数差 D 为读出。E_l 只换成另一部位的 hs[l] 末位。前文仅部位词不同，逐层换部位词至末位前的 K/V 都能精确复现下一层 E。以 D(E下一层)−D(E本层) 为目标，B25 只换部位词 V、只换注意力写入分别过 16/16，单换 MLP 写入 0/16。B26 同顺序 5、8、0 格。B26 部位词 V 对 9998 增量 R=.525–.972，原生十色只有 .184–.277。精度路径差异需保留，不能由 9998 的响应反推存储。
+
+**[选头](tests/gpt5/result/p4512/heads/local/cases.csv)及[连续两层干预](tests/gpt5/result/p4512/response/local/pairs.csv)。** 仅用其他科原题按 O 写入投影排序，B25 前五 15、16、32、33、34，B26 为 2、12、15、18 及 11 或 27。相对 D(E27)−D(E25)，每层一头、两头、五头分别过 0、3、16/16，五头 R=.668–.981，按原始幅度选五头也过 16/16。两个层都只换部位词 K/V 达 .737–.994，其他位置仅 .049–.277。其他科卡片平均头变化也过 16/16。E25 加五头对完整花果差异只有 .460–.668，不能拿局部结果代替全效应。
+
+**[首选反例](tests/gpt5/result/p4512/limits/local/cases.csv)及[物种差异](tests/gpt5/result/p4512/specificity/local/pairs.csv)。** 5,440 个题与供体条件中，2,171 个 E25 与 E27 首选确实不同且两精度都确认。每层五头复现 1,811 个，部位词 V 复现 1,494 个，补 K 后 1,880 个（多 419、少 33）。ix=81/761 的 spiny fiddlewood 花题用本种花供体，E25 都白，E27 分别红、黄，五头只复现原题，K/V 两题都复现。上述是干预间复现，无真实改色结论。统一供体 B−A 后，两物种共有部分占 71.1%–84.6%，11/16 超 .75。五头对共有部分过 16/16，对接收物种差异 U 过 9/16。U 跨精度 C=.659–.777，学名对俗名 −.014 至 .043。这里供体和接收题同步换名，不能定位是哪一端失配。
+
+**恢复与停做。** 总入口 SHA-256 ea25edc1c285c72ddc0878c01c1e1ea4695e8972f46199680cae5fb2a1b98a37。运行 tests/gpt5/p4512_audit.py、verify_p4512_specificity.py verify、verify_p4512_final.py，按 field、joint 两份 offline_plan.json 区分条件。保留 heads_failed_json 的序列化失败日志。停止重复换末位、按头数扫参和用共享响应指认同物地址。优先拆 q·k 和 softmax 分母竞争，保持 V 不变核对那 419/33 个已暴露条件。再冻结供体名称与接收名称独立交叉、第三问法，检验 U 能否由自然输入预测。异名、花果双参考和重载保护未过前不改参数。
+
+## 76. P4513　部位词权重、供体与接收名称、第三问法（2026-12-19）
+
+**[总入口](tests/gpt5/result/p4513/final.json) · [审计](tests/gpt5/result/p4513/audit.json) · [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7174)。** 用户连续离线指令，本轮无查重、登记、归档和上传。AGENTS 第 12、17、18 条长期规则未改。Qwen3-14B 原 44 科 85 同属同花色对，1,360 道旧题。第三种英文问法另用 64 道独立科试跑，验证 680 道，仍是原 170 个物种。格式门过，不代表果色有真值。
+
+**[选择与竞争](tests/gpt5/result/p4513/effects/local/cases.csv)和[共同变化](tests/gpt5/result/p4513/common/local/pairs.csv)。** 以 E25 为起点，两层都只换部位词 V 的基础上补同词 K。每头固定当前查询，权重变化乘部位词的值为 F，其余词的总变化为 C，独立公式重建原生头增量相对误差 1.24%–1.38%。P4512 的 419 个新增命中中单加 F 复现 380 个，单加 C 20 个，B25/H32 单头 34 个，B26/H12 单头 32 个。旧题复现首选为 1,494→1,880/2,171，[新问法](tests/gpt5/result/p4513/test/local/conclusion.json)为 850→1,075/1,181。对同一接收题，补 K 后两物种供体共有的十色分数变化占平方能量 89.4%–99.8%，新题 93.1%–99.8%。F 对该共同分量过 16/16 和 8/8，对两供体之差只过 8/16 和 4/8，精度敏感。暂时改读与持久改色分开。
+
+**[两端名称交叉](tests/gpt5/result/p4513/names/local/pairs.csv)。** 这里换回 P4512 两层总效应 T，即固定供体 B−A 的分差从 E25 到 E27 的变化。对两个接收物种平均为 S，作差为 U。固定供体换接收题名称，S 一致性旧 .599–.804，新 .669–.808，均过。只换供体名称后 S 均不过。U 只换接收名称时新题 −.022 至 .093，只换供体名称时 −.032 至 .053，新旧均无一格过门。同名跨问法 U 有 16/24 过门，同时翻转两端名称时 C 接近零。不能凭共享响应或单头位置认定同物地址。
+
+**[自然回答基线](tests/gpt5/result/p4513/reliability/local/cases.csv)。** 全词表首选花色参考命中 603/1,020。两名称各三种问法六次全对 49/170，恒答白会有 72/170。六问全对数受色频和稳定性影响，禁止换算为容量。spiny fiddlewood 六次白，近邻 C. caudatum 的俗名 juniper berry 在后两问法答绿。按色均衡及参考歧义须另查。
+
+**恢复与停做。** 总入口 SHA-256 54ab9375d5aa0baec33235e6394947d4cb4d691fa5bb3301a343a2f7061e7558。按记录复算 tests/gpt5/p4513_audit.py、verify_p4513_reliability.py verify、verify_p4513_final.py。failed_query 和 failed_rejoin 无成绩。两次有效 CUDA 241.53、209.31 秒，基准误差 0。[第三问法](tests/gpt5/result/p4513/wording/local/questions.json)前 64 条为试跑，hs0–hs40.npy 仅含后 680 条，三位置为物名末词元、部位词、末位。优先复用这些原场及 P4510、P4508 历史场，按科留出比较颜色频率、词形、同属同色与同物异名；再预测固定供体下的 U。第三问法不能复用为调参后的新盲测。停止重复扫头和单靠六问全对数估容量，未定位个体事实前不改权重。
+
+## 77. P4514　跨名配对、花色分差与同属异色的复核（2026-12-19）
+
+**[总审计](tests/gpt5/result/p4514/audit.json) · [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7227) · [复核入口](tests/gpt5/p4514_audit.py)。** 延续用户本次全离线指令，无中心查重、登记、上传和归档。对读 AGENTS 第 12、17、18 条，长期规则不变。Qwen3-14B，旧植物 340 种，两组各 85 对，重复问法不另算物种。未写权重。两次同机审计 SHA-256 9b01bef95ab45811ceb486cd07ca008465b79dfa40b8c6d2fa6b0f03e72d2edc。
+
+**[同属同色跨名](tests/gpt5/result/p4514/match/local/pairs.csv)与[供体响应](tests/gpt5/result/p4514/predict/local/pairs.csv)。** 41 边界×5 位置或差值×2 度量，学名和俗名一一配对最高均值 71.37%，三元组 65.29%。0/410 满足全条件。三元组打平的 47 对无一候选过校正。原三问法六答全对的 17 对有 13 对白花。只换接收名称，共同分量 S 一致性 .834–.913，个体差 U 为 −.049 至 .083，按科留出、换接收名称的 31 个预测方案最高单格 R=.01164。不要重扫原层或把 S 当个体事实。[颜色读出](tests/gpt5/result/p4514/color/local/conclusion.json)在末位 hs[39] 对原生色组一致率已超 92%，真值、色组首选、全词表首选分别记账。蓝、红、棕各一属，按科留出会缺训练正例。
+
+**[位置修复](tests/gpt5/result/p4514/right/local/index.json)。** P4477/78 旧左补齐，先部位后名称时，同一前缀的“花”在 hs[33] 随长度出现九种状态。within 停止。CUDA 144.53 秒，右补齐 64 列，3,400 题的 hs[0..40] 同前缀均逐位一致。新旧第一槽变 60 条，双方唯一首选的 3,201 条中变 3 条。严格颜色类别含并列/非色缺失共变 107 条。复用 right/local/questions.json、scores.npy 和 hs0.npy 至 hs40.npy。五段各 680 条，依次为 P4477 异色花、P4478 异色花、异色果、同色花、同色果。段内按属、物种、学名/俗名、先名/先部位，四列为物名末词、部位词、两者后首列、真实末位。果无统一真值。predict_failed、within_failed、within、paired_failed 均无成绩。
+
+**[抵消固定色偏](tests/gpt5/result/p4514/controls/local/conclusion.json)及[迁移](tests/gpt5/result/p4514/corrected/local/conclusion.json)。** 只用于已知两候选色的相对排序。先在同科异属、每属两种同色取均值的 69 个比较（10 科）选中“花”位置 hs[33..40]，P4478 单问法右补齐复核学名/俗名 83.13/86.02%。冻结窗口转至另一批 59 科同属异色 85 对，先名后花只得 55.00%（48.21–62.46%），选层外 40 科 47 对 56.58%。末位同窗口 59.78% 仅属次要读出。两种问法、两种名称下，八层分差均值四格均正 23/85，全词表唯一首选对 172/680，四问全对 19/170 种，双物八问全对 0/85。Aegiphila integrifolia 参考白、A. elata 参考黄，第二问法学名均白、俗名均黄。[固定第一种及候选色后换属](tests/gpt5/result/p4514/paired/local/pairs.csv)，合并两库增量 +3.01 点（−11.19 至 +17.17）。不可从粗分数落差推定按属存储。
+
+**恢复与下一步。** 同机运行 .venv/Scripts/python.exe -B -X utf8 -u tests/gpt5/p4514_audit.py。复算用对应阶段脚本加 verify，勿重跑 local。先核 P4476–78 参考来源、同物异名、同属异色例外和原生稳定性，复用 right 原场检验末位分差能否超过不含本物的色频、词形与近邻基线。P4497 已判明旧库新科双部位真值不足。双向正例不足先补独立来源。只在模型已会答、能预测个体增量的材料上追踪原生查询与内容通路，再做干预与同色双向保护。暂不加大 9998 剂量、不动参数，不把 23/85 当改色或容量。
+
+## 78. P4515　同属花色例外、名称与问序（2026-12-19）
+
+**[总审计](tests/gpt5/result/p4515/audit.json) · [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7280) · [复算入口](tests/gpt5/p4515_audit.py)。** 按本次用户指令全离线，未访问中心、查重、登记、上传或归档。AGENTS 第 12、17、18 条长期规则不变。Qwen3-14B，本机两次复算一致，SHA-256 2a29f996bfad164b180c559a1bca18df08341d95f913ddb7b7bc10776f479e2e。未写参数。两目标未闭合。
+
+**[参考质量](tests/gpt5/result/p4515/references/local/cases.csv)与[逐物种答案](tests/gpt5/result/p4515/facts/local/cases.csv)。** P4476 原 5,653 种补回主色计数，1,205 种存在主色不超过半数的字段。多字段一致或至少一源 n≥10 且主色≥80%、其他计数来源均过半的并集 2,055 种，答对 4,529/8,220，四答全对 707 种。两条件均满足且俗名无竞争代码的严格组 208/419 全对，其中白黄 203。严格同色双过 37 属，异色双过 0/13 属。独立于测试物种的 3,497 个外部参考做同属/同科回退可中严格组 298 种，不能用高命中估容量。历史不同口径另见审计 historic。
+
+**[属内置换](tests/gpt5/result/p4515/named/local/pairs.csv)与[跨名预测](tests/gpt5/result/p4515/residual/local/conclusion.json)。** 科名与属名只读 named/local/cases.csv，原 shuffle 这两列同名冲突已重建。109 个无俗名冲突的混色属共 616 种，属等权四问全对 19.62%，属内打乱标签期望 18.66%，增量区间 −0.55 至 +2.56 点。对属内中心化的 11 色分数差，用 hs[33..39] 末位预报，使用其余各科拟合的增益系数。只换问法 R=.8006，换名和问法 .0229。[逐属删除重拟合](tests/gpt5/result/p4515/influence/local/pairs.csv)发现 Cornus 占原净改善 44.22%，去掉四个双过属仅 .0086。R 仅为相对零预报的分数差误差改善。
+
+**[十问逐题表](tests/gpt5/result/p4515/challenge/local/cases.csv)与[交叉复核](tests/gpt5/result/p4515/challenge/local/pairs.csv)。** 先部位/先物名，The answer is 或 The color is 接开引号。改变顺序和答案开头 R=.7757，再换名称 .0244，区间跨零。616 种四答全对 149，十答全对 95。双过属由 Allium、Cornus、Salvia、Solanum 减至 Cornus。C. controversa、C. drummondii 白，C. mas 黄，30/30。后者六字段一致但单个计数来源不足 10 条，严格组无异色双过。Linum 五个严格物种仅 12/50，蓝花 L. pratense 和黄花 L. trigynum 均十答蓝。
+
+**原场和停做条件。** 先复用 [screen](tests/gpt5/p4515_screen.py) 的 load15 与 [order](tests/gpt5/p4515_order.py) 的 retrieve15，按 questions.json 补回 P4514 right 旧行和去掉重播锚点，禁止直接按文件行号拼接。两批右补齐四位置全层场约 18.23 GiB 含复核件。CUDA 成功轮 235.30、167.26 秒。order_failed 与 order_quote_failed 的短前缀首词门未过，仅有试跑，transfer_failed 和 facts_failed 无成绩。复算各脚本用 verify。下一步优先验证 Cornus 俗名词尾和来源混杂、独立直接花色与另一组无提示异名，加入多科可靠例外和 Linum 偏误对照，先预报个体差和同色邻居损伤。不得将一属解释为稳定通用地址。不重复采全场或给 9998 加量，未达到双向事实与预测门前不写参数。
+
+## 79. P4516　换属名后的花色分差和单物种例外（2026-12-19）
+
+**[审计](tests/gpt5/result/p4516/audit.json) · [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7335) · [复算脚本](tests/gpt5/p4516_audit.py)。** 本轮按用户指令离线，未查中心、登记、上传或归档。AGENTS 第 12、17、18 条未改。Qwen3-14B，本机两次总复核哈希 250272b0f7fca91c6634c2c9b369bf995d9507e096fc73cbc42ade82ade135b7，未改参数。2,624 条新输入、95 条旧题复用，16 条锚点不计样本。正式 GPU 含试跑 173.21 秒。不同读出批量有 7 个分数变化，最大 .00818，首选不变。原批量全场复算逐值一致。
+
+**[异名来源](tests/gpt5/result/p4516/roster/local/cases.csv) · [逐名答案](tests/gpt5/result/p4516/behavior/local/cases.csv)。** 241 种 369 个异名，原十答全对 38，纳入异名仍全对 20。宽组只剩 Cornus 有同属异色双过，严格组零。Cornus 三种原 30 答加 4 异名 20 答共 50/50。单独 dogwood 五答白，Cornelian cherry dogwood 与 European Cornel 各五答黄，排除单凭词尾的解释。大小写对照不重复计分。补查六表仍未增加 C. mas 独立计数。Linum trigynum 的异名 Linum gallicum 仍五答蓝，补充记录为黄橙大类。Adenolinum pratense 四粉一无效。
+
+**[改名预测](tests/gpt5/result/p4516/transfer/local/cases.csv) · [前缀对照](tests/gpt5/result/p4516/prefix/local/cases.csv)。** 保留种加词的 119 个异名、104 种、45 属、29 科。以新旧属名单独输入的 11 色中心化分差，预报完整学名改变后的分差。科外拟合一个系数，同问法 R=.8527/.8529，跨问法 .8019/.7405。仅旧属名加外科均值 .425/.420。读到属名末词元时提前读出 hs[20..27] 仅 .098–.107，hs[33..39] 为 .141–.153。另测个体增量，扣各自的属名效应，旧完整名分差对新名的预测未过四格及错配门。R 仅表示分数变化的相对误差改善。严格换属组仅 19 属。不能换算成知识正确率。
+
+**[已开封的发现材料](tests/gpt5/result/p4516/matched/local/conclusion.json)。** 属名在 NP、PN 均有同一有效首选，按对应物种参考记分。两次均错、完整名五次全对的 7 种为 Allium ursinum、Clematis brachiata、Clematis florida、Clematis virginiana、Cornus mas、Ipomoea pandurata、Utricularia juncea。两次均对、完整名五次均有效且全错的 7 种为 Epilobium rigidum、Lonicera canadensis、Lonicera hirsuta、Lonicera reticulata、Papaver argemone、Solanum aethiopicum、Solanum pseudocapsicum。后组错色不要求相同。另有 129 种两端均错。两组颜色和属分布不均，勿直接按组均值判定机制。
+
+**复用与停做。** 通过 [layout16 与 join16](tests/gpt5/p4516_data.py) 还原完整索引，核对 layers/local/conclusion.json 的 order 再读 layers/local/scores.npy，形状 41×8789×4×11，按原批量 768 读出。位置依次为物名末、花、二者之后一列、末列。先查 [逐层表](tests/gpt5/result/p4516/layers/local/cases.csv) 和 [同属切换配对](tests/gpt5/result/p4516/matched/local/pairs.csv)。复算用阶段脚本 verify，不重跑 local。下一步在同属、参考色、长度与属名偏向可比的条件下，区分共同偏向与个体纠正，验异名同向及同色近邻损伤预测。另供不同科的可靠新例外才可确认。未过门不重采全场、不加量 9998、不改权重。
+
+## 80. P4517　完整学名的纠正、B34/9998 与 7339（2026-12-19）
+
+**[审计](tests/gpt5/result/p4517/audit.json) · [研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7388) · [核验入口](tests/gpt5/p4517_audit.py)。** 仅本轮按连续用户指令离线，未访问中心、查重、登记、上传或归档。AGENTS 长期规则未改。Qwen3-14B，单机两次复核 SHA-256 f2d40fda14f26b3778a6ed2b1591863c93014436e0323200d4e2a49580641b8d。3956 条旧输入补采缺失的原生头和乘积，GPU 203.19 秒，41 边界与旧场一致，未干预、未改权重。没有新增独立物种。
+
+**[匹配](tests/gpt5/result/p4517/matched/local/cases.csv)与[分层预测](tests/gpt5/result/p4517/scores/local/pairs.csv)。** 第 79 节 7 个纠正案例仅 5 属，白 5 黄 2，3 种严格。与 129 个持续错样本按属、参考色、词元数精确匹配 0，容许差一词元仅 Allium ursinum 配 A. triquetrum。反向 7 种无严格种，只有 1 个目标精确匹配。不可当成有力的因果对照。全 616 种，从另一问法提前读取，学名减属名的 11 色分差 R 在末位 hs[20..27]、[28..32]、[33..39] 为 .019、.410、.621。换成预测多词俗名减末词，后窗 .050。按科留出，旧样本内部评估。
+
+**[分差分解](tests/gpt5/result/p4517/account/local/cases.csv) · [单元](tests/gpt5/result/p4517/units/local/cases.csv) · [权重行与上游分段](tests/gpt5/result/p4517/trace/local/cases.csv)。** Cornus→Cornus mas 黄减白增量 NP +16.12、PN +18.43。B34/9998 直接项 +4.82、+4.55，7339 为 +5.58、+6.99。前者主要改变白色竞争，后者主要改变黄色竞争。上投影的最大单项在前者是 B33 MLP，后者是 B28 或 B29 注意力。它们是自然端点的分数分解，含最终归一化、词元组积分及单列余差，不能当作因果删除效果。学名全部分量数值余差平均绝对值 .03677。9998 的跨问法校准 R=.128/.089，未过两向门。
+
+**[提前预测](tests/gpt5/result/p4517/early/local/pairs.csv)和[增量检验](tests/gpt5/result/p4517/added/local/cases.csv)。** 56 次按科留出全选到 7339，旧材料上事后追加两列。用真实权重行提前读 hs[28..32]，不看最终输出，9998+7339 单独 .246，完整读出 .410，合并 .451。增量 .0413 [.0156,.0722]，不及 .05。比加 8362+15391 的增量区间跨零，改俗名仅 +.00495。不可把 R 当作答对率、容量或编辑概率。
+
+**恢复和停做。** 复用 [native](tests/gpt5/p4517_native.py) local/questions.json 的 j 对回 P4516。b0…b39.npz 的 head 是 o_proj 前拼接头，mid 为注意力相加后状态，z 为下投影前乘积，均按 BF16 位保存。trace/local/projection.npz 按 hs0、mid0、hs1…mid34 排列。脚本用 verify，勿重跑 local。先利用这些记录拆 B28–30 各头与 B31–33 各列投向 B34 两行的份额，固定错配、旧列与不含白黄的对照，检查跨名同向及同色近邻损伤预测。补不同科的独立匹配例外、同物不同部位与同色双向事实后再评估原模型干预和编辑。暂不重采、不加量、不写参数。
+
+## 81. P4518　同色花的跨名配对、单名检索和两行输入（2026-12-19）
+
+**[总审计](tests/gpt5/result/p4518/audit.json) · [记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7441) · [核验](tests/gpt5/p4518_audit.py)。** 本轮按用户连续指令离线，未查中心、登记、上传或归档。AGENTS 第 12、17、18 条长期规则未改。仅 CPU 复用 P4517 本地 Qwen3-14B 旧题 3956 条和实际权重，不改模型。18 科 163 种选来源，另 38 科 453 种评估，均已暴露。7 阶段 verify 和两次同机总复核一致，SHA-256 0b8cf26ab590b0c023dbacb7823b979921c03ba1abaee53daddc7aa10e44bec2。route 保存字段重名失败，保留失败索引。用 route_fixed，只修了输出目录及字段。现有阶段只运行 verify。
+
+**[原生来源](tests/gpt5/result/p4518/sources/local/pairs.csv)与[跨名预报](tests/gpt5/result/p4518/contrast/local/cases.csv)。** 按两行上投影筛出 B29/H14、H10 与 B31–33 各 128 列。Cornus mas 在发现组，H14 两问法均为投向 9998、7339 的最大绝对单头。学名减属名，跨问法两行联合 R=.591，能量对照 .613，换多词俗名减末词 .037。[完整读出增量](tests/gpt5/result/p4518/forecast/local/cases.csv)仅 .0106，未过 .05。事后用同一批 1966 个同属物种对直接比完整 A−B，不扣参照词。学名内 .737，俗名内 .732，学名到俗名 .0095。直接用最终 11 色分差跨名也仅 .0284。R 为相对平方误差改善。
+
+**[配对](tests/gpt5/result/p4518/route_fixed/local/pairs.csv)、[单名检索](tests/gpt5/result/p4518/route_fixed/local/cases.csv)与[二维对照](tests/gpt5/result/p4518/controls/local/pairs.csv)。** 在同属同色、俗名同尾且学名与俗名无共同词元的 799 对上，双头 256 维跨名配对 .841，字符 .674，hs[27] 末位 .776。独取直达 B34/9998、7339 上投影的二维平面 .407，正交部分 .833。1024 组其他真实上投影行中位 .571。全 1293 对或字符打平 278 对，与二维对照的差异区间跨零。均为探索。单给学名，在同属俗名内检索 .388，随机 .261。两种黄花毛茛 R. abortivus 与 R. repens 各十答全对、双头配对正确，属内 16 选 1 两种问法都错取 rock buttercup。此例位于 identity 和 neighbors 的 panel.npz 第 1083 行（从零计）。
+
+**[同色保护](tests/gpt5/result/p4518/neighbors/local/pairs.csv)及恢复。** 固定输入，学名减属名作键，在另一问法下要求学名与俗名均能选 A 保 B、选 B 保 A，目标 ≥.5，邻居绝对响应 ≤.1。两头加 384 列、双头单独均为 0/1293，稳定全对仅 114 对 12 属，双严格仅 22 对 3 属。仅局部重叠，未做编辑。sources/local/panel.npz 保留索引和各路直达项，route_fixed 的 basisQ、effective 顺序 H14 再 H10。下一步先在原场对照单名检索的词形、静态嵌入及未知候选属，按异名和科分层，再分解 B29 双头实际读取的物名、部位、前缀，检验正交部分经 B30–33 的间接作用。优先补跨科可靠双部位与同色事实。暂不重采整场、不加 9998 剂量、不写权重。
+
+## 82. P4519　物名内容、共享传递和单个物种选择（2026-12-19）
+
+**[审计](tests/gpt5/result/p4519/audit.json) · [GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7484) · [核验](tests/gpt5/p4519_audit.py)。** 本轮按用户连续指令离线，未访问中心、查重、登记、上传或归档，长期规则不变。Qwen3-14B，18 科 163 种发现，38 科 453 种评估，均为旧数据。只补缺失的 Q/K/V，CUDA 两段 197.35、53.69 秒。3956 个输入四处 hs[0..35]、B29–34 末位各头均与 P4517 逐位一致。十阶段 verify、两次同机总核验通过，哈希 44f6546fb2c16b605b49bd30d5394b0b54903947dac3de9f58a39f4de2221654。transfer 逐行分母索引失败，用 transfer_fixed。原件已保留，勿重跑 local。
+
+**[分解](tests/gpt5/result/p4519/attention/local/pairs.csv)和[共享传递](tests/gpt5/result/p4519/shared/local/cases.csv)。** 719 对同属等长学名，H14/H10 的输出差中物名位置有符号份额 .977–.990，V 项 .704–.807。花部位固定。原始注意力质量、差异份额和参数存储量分开。P4518 直达正交方向经后续计算也会影响 B34 局部导数，学名 9998/7339 的正交梯度平方份额 .257/.205。[跨问法](tests/gpt5/result/p4519/transfer_fixed/local/pairs.csv) 2110 对学名的两行差 R，直达 .633、逐物种导数 .691、同属错配 .702、发现组单矩阵 .695，学名到俗名完整 .005。不能升级为因果编辑或个体特有算子。
+
+**[单名检索](tests/gpt5/result/p4519/lookup/local/pairs.csv)、[物名 V](tests/gpt5/result/p4519/readers/local/pairs.csv)及[组合](tests/gpt5/result/p4519/combine/local/pairs.csv)。** 不给属名，453 选 1 学名找俗名，双头 .192，字符 .138，hs[27] .251，等权物名 V .136。已知属名时 V .518，双头 .388。hs[27] 与 V 余弦等权 .289，反向 .343，替代学名 .139。双向两问序均找对 97 种，1293 对同色中两株都找对 77 对，稳定 17/114，严格 1/22。此为事后外部检索，不等于内部选择。
+
+**[局部保护](tests/gpt5/result/p4519/guard/local/cases.csv)和[阈值上限](tests/gpt5/result/p4519/scale/local/cases.csv)。** R. parviflorus 与 R. repens 均能配对，最弱目标 .368/.403，彼此最大绝对响应 .697。组合键固定目标 ≥.5、邻居绝对值 ≤.1，0/1293。与其他 452 种的两种名称比，即使允许事后分物种定一个门槛，仍为 0/453。分学名与俗名独立设门槛上限 69/453、30/1293、严格 0/22。此为诊断，无权重写入、无重载或其他任务。
+
+**恢复入口。** 复用 [capture](tests/gpt5/p4519_capture.py) 的 local/gqa.npz，行序同 P4517 questions.json，Q 对应 H10–14，K/V 共享，按 last 含末位裁切。B30–34 键值按 primary.npy 对齐，局部导数用 [jacobian](tests/gpt5/p4519_jacobian.py) 的 partial.npz，头顺序 H14、H10。下一步先在旧场物名末位分解 B29 V，核算属名、种加词、词形及上下文差异，先做异名和同色近邻留科预测并补跨科可靠双部位材料。停止重复头排名和简单阈值扫描，暂不加 9998 剂量、不写参数。
+
+## 83. P4520　花色读取的物名来源、异名映射与同色保护（2026-12-19）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7529) · [主审计](tests/gpt5/result/p4520/audit.json) · [补充核验](tests/gpt5/result/p4520/forecast/local/index.json)。** 按用户指令延续离线例外，未访问中心、查重、登记、上传或归档。AGENTS 规则不变。Qwen3-14B，沿用 18 科 163 种发现、38 科 453 种评估，均为旧材料。主十阶段 verify 和两次同机核验通过，SHA-256 28b8d75f9721f3d9791904198902ac3c56f40f6a3b36f3fb1a2ca49f278f90e0。mapping 的旧对照口径有误、units 数组重名，均保留失败索引，改用 mapping_fixed 和 units_fixed。主核验按落盘 FP32 均值复算。其后 [p4520forecast.py](tests/gpt5/p4520forecast.py) 单独引用审计，verify 通过，索引 ffea869bfe583c19c9ca8afabce40b257c6edbf6a5087c48e2733151dcdeed34。勿重跑 local。
+
+**[物名位置](tests/gpt5/result/p4520/end/local/cases.csv)、[残差分解](tests/gpt5/result/p4520/account/local/cases.csv)与[单元](tests/gpt5/result/p4520/units_fixed/local/pairs.csv)。** 同属等长学名 719 对，H14/H10 按实际平均注意力加权的物名 V 差异，名末占 .585–.750，低于 .90。共享属名前缀 ΔV 为零，QK 仍能改变。补缺失前缀与 B27 乘积的两段 CUDA 各 168.61、64.04 秒。全名 V 重建相对误差 .00267。MLP 净份额 .837–.851，嵌入直接项 .00019–.00033，未计其间接影响。事后最大单项 B27 MLP .107–.127。按发现组筛选的 128 单元占物名 V 差异 .055–.067，约为 B27 MLP 净项的 52%–53%。排名第一 B27/265 占 .042%–.057%。均为有符号分解。
+
+**[跨名检索](tests/gpt5/result/p4520/mapping_fixed/local/pairs.csv)与[局部保护](tests/gpt5/result/p4520/guard/local/pairs.csv)。** 453 选 1 学名找俗名，整名 hs[12] 在六处事后最高 .306，较旧组合 .289 的差值区间含零。整名 hs[29] 残差映射 .245、错配 .231，末词元 V .036。hs[12] 双向两问序均对 118 种，追加全部替代学名仅 8/164。同色两株均找对 107/1293，稳定 10/114、双严格 0/22。R. repens 在 hs[12] 两次命中，R. parviflorus 一次误取 smallflower dwarf-flax。旧组合能配对两株但最低目标 .368/.403，邻居 .697。九种方法按目标 ≥.5、邻居绝对值 ≤.1 皆 0/1293。无实际编辑。
+
+**[花色分差](tests/gpt5/result/p4520/color/local/cases.csv)、[词尾控制](tests/gpt5/result/p4520/suffix/local/pairs.csv)与[补充分解](tests/gpt5/result/p4520/forecast/local/pairs.csv)。** 2110 对同属，固定发现组岭回归，B29 名末 V 预测另一问序的 11 组模型得分差，学名/俗名同名 R=.180/.140，跨名 −.014/−.010。匹配末词元 ID 和长度，同名 72/586 对 R=.128/.102，跨名仍不稳。异色 817 对的预测方向与参考一致仅 .525/.537。固定外部读出后，B27 前 128 单元分得的误差降幅 .00437/.00188，对照静态选列 .00415/.00102，差值区间都含零。不能把物名高贡献当作颜色选择性、必要性或干预效果。
+
+**恢复入口。** 按 P4517 questions.json 行序，end/local/panel.npz 的 addr 将各物名位置映射到 13000 个前缀。前 3956 行由 [old20](tests/gpt5/p4520_base.py) 复用，后 9044 行为 prefix/local/hs0 至 hs29。用 [raw20](tests/gpt5/p4520_features.py) 合并。block/local/z.npy 为原生乘积，connection.npz 的 coeff 对应 B27 down 到 B29 V。保留 4.12 GiB。下一步利用同物异名分开共同花色分差与名称偏差，按跨名有效分差选取部位已可见处的原生路径。加入同属错配、词形、投影范数和真实参考对照，预留新科再验。先补可靠跨科双部位与同色双严格材料，当前双严格仅 22 对 3 属。若共同项不胜错配，优先修正材料与读出。停止凭同批物名差异排名和调阈值，暂不加 B34/9998 剂量、不动权重。百万容量及双向持久改写均待证。
+
+## 84. P4521　换名字后的花色信号与同色选择的反例（2026-12-19）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7608) · [总核验](tests/gpt5/result/p4521/audit.json) · [核验代码](tests/gpt5/p4521_audit.py)。** 本次用户要求继续离线。未访问中心、查重、登记、上传或归档，AGENTS 长期规则不变。Qwen3-14B，12 阶段 verify、两次本机总核验通过，SHA-256 8075337841c636b52d5bfca442002a5560a7363ab54424cf150ca15596ae509b。select 初次缺常量，在建目录前修复。总核验按科属与原始行序的差异已按物种索引核实。原件保留约 659 MiB。勿重跑 local。
+
+**[换名与换问法](tests/gpt5/result/p4521/views/local/pairs.csv)、[真实参考](tests/gpt5/result/p4521/reference/local/pairs.csv)和[替代学名](tests/gpt5/result/p4521/alias/local/pairs.csv)。** 沿用 163 种发现、453 种评估。2110 对同属，五问法异序内积除以分差平均平方，同名 .9282，异名 .1481，4096 次属内打乱无一次达到真实跨名值。817 对异色方向十次都对 142、十次全反 108，双株全答对 0。按属平均方向正确 .556，区间跨 .5。以其他四问预测第五问，学名到俗名 R=.0289，反向 .0068，均跨零。双名到替代学名均值 .0322。[词形](tests/gpt5/result/p4521/spelling/local/pairs.csv)中两株同时换到同一新属有较好分差预测，仅 17 属。[原生读出](tests/gpt5/result/p4521/predict/local/pairs.csv)查 z9998Raw，同名 R=.099/.107，异名 .002/−.011。未新增 9998 因果证据。
+
+**[附加参考](tests/gpt5/result/p4521/materials/local/cases.csv)和[增补名册](tests/gpt5/result/p4521/roster/local/pairs.csv)。** P4476 的 5653 种精确对齐 6 份旧表，新增果色候选 56，原有 9 项退出。花果各两表且异色、俗名无竞争的 4 种，无同属同花色对，成熟与独立性未核实。R. repens 新表 yellow_orange 只按复杂值处理。P4515 原严格口径保持，新筛选下原双严格 22 对收缩为 17 对 3 属。回到原 2055 种四问筛选，64 种额外物种符合补问门，旧 25 种分开计数。
+
+**[CUDA 采集](tests/gpt5/result/p4521/capture/local/index.json)、[逐题与配对](tests/gpt5/result/p4521/coverage/local/neighbors.csv)、[检索](tests/gpt5/result/p4521/neighbor/local/pairs.csv)。** 补 382 条、复用 2 条、校验 16 条。三对新增问法与旧结果合并后，新增组后六答 365/384，52/64 种十答全对，48/64 对双方十答都对，白 25、黄 22、蓝 1，19 属 10 科，未达 20 属。合并旧组共 68/106 对，不改变新增组判决。hs[27] 末位置在 64 对上同色配对 .7845，单名 64 选 1 按配对端点与属加权 .4343。仅 Senna covesii 和 S. siamea 这一对在全部组合单名检索双过。不能据四答全对预筛后的命中估计知识容量。
+
+**[局部保护](tests/gpt5/result/p4521/select/local/cases.csv)。** 旧两问学名或双名训练外部最小范数读出，新三问双名双向，目标最低 ≥.5、非目标最大绝对值 ≤.1。新增 48 对中双名 hs[27] 邻株过 0，hs[34] 过 1，扩大保护后均为 0。白花 Stellaria alsine / S. nitens 在 hs[34] 目标最低 .725/.579，相互 .09783/.06917，训练外最大绝对值 .58845/.44027，分别为 Muhlenbergia frondosa / Drosera aliciae。QR 独立解的差小于 1.23×10⁻¹¹。只是外部选择反例，无原模型改色。
+
+**恢复入口。** 用 [stack21](tests/gpt5/p4521_coverage.py) 合回旧四问。capture/local/questions.json 的 384 行按每个物种三问法、每问学名后俗名，old≥0 用 P4514 right，另 382 行由 new.json 顺序指回。保留 41 处四位置 BF16；coverage 的索引包含旧 25 种，不能当成 select 的 64 行。select/local/panel.npz 按新增 64 种加 test 指定的 453 种排列保护输入，27_dual / 34_dual 轴为选择对象、接收物种、新问法和名称。下一步固定繁缕与上述最大干扰物为探索反例，检查跨名目标响应和外溢在部位可见后沿原生读写路径的共同来源，先在新科与独立异名预测最坏外溢，预留未见保护集。补非白黄、异色双方可答及成熟果实独立来源。停止同批调阈和 9998 加量，未过关前不写权重。
+
+## 85. P4522　嵌入、读取与跨名称保护的证据复核（2026-12-20）
+
+**[GPT5 方案和文献](research/gpt5/docs/AGI_GPT5_MEMO.md#L7682)。** 本轮复核已有记录与公开论文，无新增实验、干预、中心操作或归档。AGENTS 第 17、18 条不变。上轮实测与恢复入口仍在第 84 节。两条目标均未解决。
+
+**沿用正确口径。** [20 对译词](tests/glm5_temp/noun_embedding_atlas.py#L205)均胜各自异类均值，[.1902 与 .0294](tests/glm5/result/multiplex_dimensions_v1/multiplex_summary.json)为 Qwen 静态嵌入的组内余弦，跨组 .0193。GLM4 给色网格的主效应合计 69.91%，颜色约 10.4%，纯加性残差 30.09%，见 [P4421](research/glm5/docs/AGI_GLM5_MEMO.md#L44023)。[P4469](research/gpt5/docs/AGI_GPT5_MEMO.md#L3355) 的 .922 和 .086 是换 V、K 后对全交换效应的投影。9998 参与部分颜色竞争。[P4470](research/gpt5/docs/AGI_GPT5_MEMO.md#L3474) 的 hs[8]/hs[12] 为指定读法的跨组差异。[P4505](research/gpt5/docs/AGI_GPT5_MEMO.md#L6776) 双差 .991/.993 是已知单段干预后合成联合干预的相对误差得分。不能用上述结果推出统一解压层、独立颜色旋钮、全局加法绑定或百万容量。
+
+**下一阶段先预测异名和最坏干扰。** 冻结[繁缕和两种外溢对象](tests/gpt5/result/p4521/select/local/cases.csv#L362)为已暴露反例。先复用 P4521 和 P4519–20，CPU 比较词形、属均值、整名表示、名末读值、部位可见后的加法与乘积。预留未见科、异名及未参与选取的保护集。按科估算功效后再冻结跨名预测增益，另核实真实花色方向。分开预测全位置输入命中与下游分差敏感性，检验哪个物种最先失守。P4465 的单列干预只作基线。外部响应超线不等于真实编辑损伤。缺少成熟果色独立来源，不能用这两种繁缕演示花果双部位成功。未过异名、参考、保护与原模型因果门前不做持久写入，暂停同批调阈与 9998 加量。
+
+## 86. P4523　跨名称预测、外部误触与物名对照（2026-12-20）
+
+**[研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7723) · [总核验](tests/gpt5/result/p4523/audit.json) · [入口](tests/gpt5/p4523_audit.py)。** 本轮延续用户离线安排，未访问中心或归档。六阶段 CPU local、verify 通过，两次本机总核验一致，SHA-256 822cfd4f75b2945e0f186bfae81e8248d731387bba95f8578cc7903cffb9939b。discovery 和 alias 是保留的首次失败，成功目录为 development、forecast、risk、address、boundary、alias_fixed。仅复用 Qwen3-14B，未干预、未编辑、无新盲测。AGENTS 第 17、18 条不变。
+
+**[跨名花色](tests/gpt5/result/p4523/forecast/local/pairs.csv)。** 163 种留发现科选方法，453 种 77 属 38 科评估。用源名称 1、4 两问预测另一名称 0、2、3 三问。学名→俗名的整名 hs[12] 与 B29 双头乘积核 R=.0016，俗名→学名的 B34 门和上投影交互 −.0248，真实方向 .493/.503，均未过门。B34 全乘积同名预测 .543/.612，异名 .010/−.093。不能据此认定无共同知识。
+
+**[预警](tests/gpt5/result/p4523/risk/local/pairs.csv)与[保护](tests/gpt5/result/p4523/address/local/pairs.csv)。** 预报原外部读出的最坏干扰，hs[34] 问法均值偏移校正将误差 .0804 降至 .0481，前十 61→63/64，首位仍 36/64，仍漏 1092 个超线组合。加入 163 种背景的 652 条零响应约束，配对局部过 1→4/48，广保护仍 0。未测原模型损伤。
+
+**[位置](tests/gpt5/result/p4523/boundary/local/pairs.csv)与[留名对照](tests/gpt5/result/p4523/alias_fixed/local/pairs.csv)。** 探索性双名读出。hs[12] 名末同一选择器的最弱目标都高于其他物种最高有符号响应，64/64 可排序，答案前 hs[34] 仅 18/64。另一指标是同一道题在 64 个选择器中排名，单名训练后同名换序 64/64、异名仅 3/64，两方向相同。第三学名全问排首 84/242，拼写 103/242。最终双名名末与答题分数乘积在 517 种上 17/48 对双过，扩至 2055 种为 0/48。补齐 163 种其他问法后单向仅 5/64 通过，含 S. alsine。S. nitens 对 Moenchia erecta 最大外溢 .532。复核以 audit.extended 为准，alias_fixed 单名列只作换序识别。
+
+**恢复入口。** 使用 p4523_discovery.py verify 等六脚本及 p4523_audit.py。按 development 的 train/test 与 forecast 的 pairs、boundary 的 order、alias_fixed 的 owner/sel 对齐。不得把同一前缀的两问当独立重复。冻结五个单向正例及 S. nitens 失败，区分末词元、名称重叠和真正跨名身份。优先补无共享词元的可靠异名、独立科属、非白黄和成熟果色。未胜拼写及未通过广保护前，停止同批调阈、同类加法扩展、9998 加量和权重编辑。
+
+## 87. P4524　换名后答对花色与选中个体分开检验（2026-12-20）
+
+**[研究记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7762) · [总核验](tests/gpt5/result/p4524/audit.json) · [核验脚本](tests/gpt5/p4524_audit.py)。** 按用户要求离线、跳过中心查重与归档。Qwen3-14B 4e0e90ad，八阶段 local、verify 完成，两次同机总核验 SHA-256 eb5bf7f23e1a05ca3f9c41acbe34af26d11e1645aff3dbee9e15df69f31d7316。spill、spill_checked 为前两次数组维度错误，已留索引，成功目录为 interference。保留约 1.59 GiB。AGENTS 第 17、18 条不变，无权重修改或原模型干预。
+
+**[名册](tests/gpt5/result/p4524/roster/local/cases.csv)与[采集](tests/gpt5/result/p4524/capture/local/index.json)。** 2055 种扣除原 616 种后，复用本地 USDA、NCSU 存档。每种选一个新历史异名，480 种 360 属 89 科，NP/PN 模板 1、4 共 960 条，保存 41 处四位置原生值，16 条锚通过。仅材料新，不算新物种盲测。capture/local/questions.json 按两题一组，extension/local/panel.npz 的 owner 映射原 2055 种。读旧结果用 verify，勿重跑 local。
+
+**[身份](tests/gpt5/result/p4524/identity/local/pairs.csv)、[检索](tests/gpt5/result/p4524/extension/local/pairs.csv)与[花色](tests/gpt5/result/p4524/joint/local/conclusion.json)。** 原 64 种换名识别 hs[12] 两向各 3，改 hs[34] 答案前中心化余弦为 21 和 19，随读法和位置变。新名 2055 选一，两问都唯一排首，hs[12] 128/480，字符拼写 164。末词元相同 114/148，种加词也相同 111/139。无共享词元 0/77，仍有 34 种两问花色正确。新科 26/90 对拼写 46。新 480 两问花色正确 216，固定黄 222，科内多色子集 169 对置换期望 140.30，但 268 个同属对无一异色。
+
+**[固定双路乘积](tests/gpt5/result/p4524/interference/local/cases.csv)。** 保留最低 .50 和最大非目标绝对值 .10。旧五例只加新非目标后剩四，Coffea arabica 在 C. excelsa 超线 .1454。有自身新异名的三例仅 Senna covesii 过，仍共享 covesii。原 64 种可补自身 27 种，单过 1/27，双方都有新名者双过 0/10，所有可用条件 0/48。S. nitens 换成 Stellaria praecox 两问仍白，选择仅 .0212/.0128。S. alsine 换成 Alsine uliginosa 两问 hs[34] 都排第一，实际首词元 purple 和 v，后者未分类。编辑效果仍未测。
+
+**[同色](tests/gpt5/result/p4524/matched/local/pairs.csv)与[异色](tests/gpt5/result/p4524/mixed/local/pairs.csv)。** 事后旧档复算。同属同色两株各四答都对 1532 对，答案前 hs[34] 跨名两正确边都压过两错配边仅 110 对，拼写 280。复用 P4516 旧评估中 164 种第三学名，同属异色 123 对仅一对酢浆草异名两问双方都中，原名、俗名、异名合并全中 0 对。34 个含不同花色的属共 116 种中异名两答都对 29，属内置换期望 25.22，p=.083。无共享词元异色对仅 2。不得同新 480 合并计算或称盲测。
+
+**恢复入口。** 用 p4524_audit.py 核对源，按 mixed/local/panel.npz 的 owner 与 pairs 回查旧档。下一阶段先补跨科分离、无词元共享、非白黄及成熟果色独立参考。用同属异色确认多名多问能否稳定区分个体，用同属同色检验目标与最坏误选，再按未见科预测真实分差和外溢。两名字给定后的相对配对不能直接充当独立选择。未过行为、拼写及大范围保护前，停止同批调阈、B34/9998 加量及参数写入，不把首词元命中当完整生成或容量。
+
+## 88. P4525　同属异色花色检验与统一调分上限（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7811) · [总核验](tests/gpt5/result/p4525/audit.json) · [脚本](tests/gpt5/p4525_audit.py)。** 按用户安排离线，未连接中心、查重或归档。八阶段 local、verify 及两次本机总核验通过，SHA-256 f2d1b963631d07f30097c5db7a4cc335042b4e3daa3fb62fc1b37c0fb6987917。contrast 首次在导入阶段失败，没有开启分析，修复后正常。无模型干预或编辑，AGENTS 第 17、18 条不变。
+
+**[名册](tests/gpt5/result/p4525/roster/local/cases.csv)和[采集](tests/gpt5/result/p4525/capture/local/index.json)。** 本地 USDA 同编号双名，KO、NHM、NCSU 和六份 AusTraits 档案精确物种名对齐，3,244 种双名候选中 1,501 种进入扩展参考，所有属内异色者入选。583 种 118 属 51 科，Qwen3-14B 4e0e90ad。2332 条无提示花色题，依次学名 NP、PN、另一名 NP、PN，固定末句模板 2、4。41 处四位置 BF16 与 16 锚。原件约 3.71 GiB，勿重跑 local。异名与花色参考有来源局限，未证明成熟果色。新材料与旧 163 种按科分开统计。
+
+**[行为](tests/gpt5/result/p4525/behavior/local/pairs.csv)与[差值](tests/gpt5/result/p4525/contrast/local/pairs.csv)。** 首词元四问均中 93/583，属内置换期望 90.52。较强且有异色对照的物种 17/87 对 12.04，剔除虎耳草科仍 15/85 对 11.03，较强且换名不共享词元者仅 3/26。1,316 对同属异色中四次分差同正 320，对属等权 22.28% 对置换 22.69%，未过门。双方八答全中仅 Saxifraga aizoides 与 S. sibirica，均有共享词元，异色双无重叠 0/573。S. aleutica 四答白，紫色参考仅一条 NHM。冻结案例只供探索。
+
+**[加分可行区间](tests/gpt5/result/p4525/offset/local/pairs.csv)与[11 色上限](tests/gpt5/result/p4525/ceiling/local/pairs.csv)。** 只比较两种参考色，允许逐对单独挑一档偏置，四格区间相交仅 28 对。面对全部 11 个颜色组，全批共用一套每色固定偏置，最多 7 对八问都胜。保护原分组四问均胜的 102 种或逐题保护原有 854 问时，最多 1 对，与原先一致。整数差分约束和独立兼容图最大团上界一致，留有达到上限的向量。分组胜出与全词表唯一首词元分开，不外推到个体条件化编辑。
+
+**[跨名](tests/gpt5/result/p4525/identity/local/pairs.csv)与[非目标](tests/gpt5/result/p4525/guard/local/cases.csv)。** 对两名称库做前十相似度校正，hs[34] 答案前双向两种问序唯一首位 36→62/583，字符 94→126。无共享者 33 对 23/376，差值区间跨零。同色两株八答全对 183 对，校正后答案前全库双过仅白花 Cornus asperifolia 与 C. racemosa。旧 64 个双路读出在新 583 种上超线 79/37,312。Erysimum ammophilum 在 Eriogonum ammophilum 误响应 .21629，P4524 两个剩余候选只保留 Senna covesii，仍有拼写混杂。
+
+**恢复入口。** p4525_capture.members25 对齐 capture/local/questions.json 每四行，behavior/local/panel.npz 含全部同属对，contrast/local/panel.npz 仅异色，ceiling/local/panel.npz 的 active 映射异色对，guard 的 64 行沿用 P4523。先从已存原场预测同属基线之外跨名可复现的个体分差和最大误触。按科分开发现与留出，补双名无词元重叠、非白黄、多来源和成熟果色参考。未过行为、独立识别及保护前不做 B34/9998 加量、权重写入及同批阈值搜索。
+
+## 89. P4526　同属花色分差的跨名预测与误选上限（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7874) · [总核验](tests/gpt5/result/p4526/audit.json) · [脚本](tests/gpt5/p4526_audit.py)。** 按用户安排离线，无中心请求或归档。复用 P4525 的 Qwen3-14B 原场。七阶段 local、verify 和两次本机总核验，SHA-256 07e191e668789d55becdaa7843241bf5e7336075b5ebbdc4a000d113a5712fa0。无新盲测、GPU 前向、因果干预或权重修改。AGENTS 第 17、18 条保持不变。
+
+**[分差](tests/gpt5/result/p4526/profile/local/pairs.csv)与[读出](tests/gpt5/result/p4526/trace/local/cases.csv)。** P4525 已见 583 种中按科分 155 种开发，428 种 41 科 1,765 同属对评估。11 色组分数先减每题均值，再取同属两株差。属等权，同名换问序内积一致性 0.931，换名换序 0.093，置换 p=0.0049，未过 0.10。仅两名不共享词元且另一名为俗名的 757 对为 0.897 和 −0.002。四格平均保留能量 52.98%，跨名无关时同名重复已给出 48.27%，不能将前者解释为存储比例。hs[27] 至 hs[35] 的同名增幅不能归给 9998。
+
+**[预测](tests/gpt5/result/p4526/forecast/local/pairs.csv)与[旧档迁移](tests/gpt5/result/p4526/repanel/local/pairs.csv)。** 从单名物名末位和答案前 hs[0] 至 hs[39] 的 19 项颜色读出预报另一问序。相对零分差的平方误差下降 R，同名 0.631、0.786，换名双向 0.001、−0.049。原模型给 Saxifraga aizoides 和 Leptasea aizoides 四答黄，跨名公式全预报白。冻结后转旧 453 种，同名 0.750、0.799，换名 0.010、−0.004。164 种第三名为其子集，勿重计。保存系数按来源名、方向、问序区分。
+
+**[保护预警](tests/gpt5/result/p4526/warning/local/pairs.csv)和[排序极限](tests/gpt5/result/p4526/frontier/local/pairs.csv)。** P4523 的 64 个外部选择器在 428 种上 53/27,392 误响应超 0.10，学名 14、另一名 39，无交集。hs[27] 回归命中 ammophilum 首要干扰却只覆盖 4/53，hs[33] 为 12/53。后者即使看过答案逐选择器调阈，覆盖九成时精确率最高 49.48%，旧 453 种最高 51.52%。仅限制对应分数排序，未测编辑损伤。
+
+**[同色配对](tests/gpt5/result/p4526/separation/local/pairs.csv)和恢复入口。** 在同属同参考色且两个学名与两个俗名无交叉共享词元的 312 对中，字符 70.93%，开发选物名末位 hs[38] 为 69.75%，差值区间跨零。两种问序各自两条真边均强于两条错边仅 2/312。候选名单已给，不能证明单名寻址。复用 profile 的 train/test，trace 的 lens，forecast 与 warning 的冻结系数，separation 的 pairs、matched。只运行 verify，勿重采。下一阶段补跨来源同属异色和同色、拼写打平或误导、非白黄和可核验成熟果色，封存新科。先检验控制字符、长度、词尾及属偏好后内部信号能否独立预测分差和最坏误触。未过行为、跨名及保护条件之前，暂停同批择层调阈、9998 加量和持久改写。
+
+## 90. P4527　拼写控制、单名定位与候选规模（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L7936) · [总核验](tests/gpt5/result/p4527/audit.json) · [脚本](tests/gpt5/p4527_audit.py)。** 离线，跳过中心查重、登记和归档。12 阶段 local 与 verify 以及两次本机核验，SHA-256 23f200e100aaec954abd285f000e998ec0e993396f715e32ec748522b6ca0373。AGENTS 第 17、18 条不变。仅花色，未动权重。
+
+**[采集](tests/gpt5/result/p4527/capture/local/index.json)和[历史排查](tests/gpt5/result/p4527/exposure/local/conclusion.json)。** P4525 剩余候选，学名、俗名无词元重合，开发科之外，904 种中保留新 3 科 8 种未采，JUPA7 俗名尾空格未过首次 plan 跨度门，采集前剔除。Qwen3-14B CUDA 一次，895 种 217 属 69 科 3,580 题，沿用模板 2、4，41 处 × 4 位置 BF16，16 锚一致。103 种在 P4476 至 P4478 用其他问法测过，无完整输入重复，保留其余 792 种的单独复算。保留约 5.71 GiB，勿重跑 local。
+
+**[原始行为](tests/gpt5/result/p4527/behavior/local/pairs.csv)、[定位](tests/gpt5/result/p4527/identity/local/pairs.csv)和[预测](tests/gpt5/result/p4527/color/local/pairs.csv)。** 开发 155 种中 95 种的 293 对拟合候选边。3,067 对同属且两名之间交叉无共享词元，联合公式配对率 69.89% 对词形 62.00%，增益区间 [2.92,12.90] 个百分点。1,036 对拼写弱时联合 51.58%，只用内部状态 61.86%。未过新属和严格选择。原模型 153/895 四答全中，异色 0/1,751 八答全中，本批无两端均中等以上支持的异色对。跨名内积一致性 0.117，剔除白黄仍 0.115，见[事后分解](tests/gpt5/result/p4527/origin/local/conclusion.json)。P4526 逐层法同名 R 0.688、0.770，换名 −0.002、−0.042。词形残差再拟合换名 −0.200、−0.157。勿把一致性当作已能预测个体花色。
+
+**[冲突](tests/gpt5/result/p4527/competition/local/pairs.csv)、[固定背景](tests/gpt5/result/p4527/background/local/pairs.csv)和[扩库](tests/gpt5/result/p4527/expansion/local/cases.csv)。** 原联合分数双向两问序唯一第一 9/895。事后用开发 155 种扣除行列偏好升至 74，整库均值为 77。相加的行列常量无法修复 8,411 对冲突，唯一命中上界 535。加入 P4526 的 428 种与 P4516 的 453 种后，总计 137/1,776，原 74 种保留 54。扩库同色 2/5,181 同时八答全中且两株四次第一，均有拼写线索，弱拼写 0/1,713。异色 0/6,823 同时满足。仅作探索，不能改判冻结检验。
+
+**恢复入口。** 先取 expansion 的 combined、fresh、priorWorst=1 且 worst>1 的 20 种，与保住首位的 54 种对照。拆解五处原生相似度的行列偏好和物种间交互，冻结单名预测后再开新材料。PSFA 和 PSTE4 八答白，扣偏后最差排名 56、19，扩库后 111、52。PSFA 以俗名触发 Coffea liberica 外部选择器 0.220，hs[33] 预警 0.096。[预警](tests/gpt5/result/p4527/guard/local/pairs.csv) 119/57,280 超限，hs[33] 命中 36/119。补双名无拼写优势、多来源同属异色和成熟果色。未过行为、跨名与保护门前停调层、阈值、B34/9998 剂量和权重写入。
+
+## 91. P4528　扩库竞争、跨层分差与单独换名（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8001) · [九项核验](tests/gpt5/result/p4528/audit.json) · [第十项核验](tests/gpt5/result/p4528/isolate/local/index.json)。** 全程离线，跳过中心查重、登记与归档。复用 Qwen3-14B 花色旧场和本地输出权重，未新采、未改模型。九项 local、verify 及两次 [audit](tests/gpt5/p4528_audit.py) 的 SHA-256 为 71615e6032a2a6697b65abaa38907bd4b3d6ede982ad1cb9eeafc39b4692b269。追加 [isolate](tests/gpt5/verify_p4528_isolate.py) 的 local、verify 绑定该核验，索引 829c9530eaba7e44876b3d52bcde8d30bf36957722dfeab4701d50320ab46d68。保留约 353 MiB，已落盘仅复跑 verify。同机复算，已见样本。AGENTS 第 17、18 条不变。
+
+**[失位](tests/gpt5/result/p4528/rivals/local/cases.csv)与[预测](tests/gpt5/result/p4528/predict/local/pairs.csv)。** 复原 A 库 74/895、合库 137/1,776。A 的 20 种失位关联 41 个目标与对手组合，最强新增对手同属 14/20，反向 B 仅 3/13。RATU 与 RARE3 八答黄，前者俗名到学名，拼写 +0.487，内部 −0.667，最终 −0.180。A 单名第一与第二差的 AUROC 0.716、0.708，除以第一与第十差后下降。合并四问按最小分差选 15 种仅预警 5/20。不可外推百万容量。
+
+**[计分分解](tests/gpt5/result/p4528/attribution/local/pairs.csv)、[轨迹](tests/gpt5/result/p4528/trace/local/pairs.csv)和[坐标](tests/gpt5/result/p4528/coordinate/local/conclusion.json)。** 64 种校正组合中题末 hs[7] 背景校正平均边际贡献 +97，删除该处整项却丢 39 补 8。失位组题末 hs[34] 在最不利方向 18/20 支持对手，按终局选过对手，非层因果。该位置 132/170 的最大绝对分差项为残差坐标 731。末端只去 731，固定 RMS 分母后 11 组首选变 0/7,104，重算分母变 13。不能与 B34/9998 混用。[扣 47 维直接颜色词输出方向](tests/gpt5/result/p4528/color/local/pairs.csv)原 137 个匹配保留且增 9，外部选择器越线反由 119 增至 128。
+
+**[固定尺度](tests/gpt5/result/p4528/normalize/local/conclusion.json)与[单独换名](tests/gpt5/result/p4528/isolate/local/pairs.csv)。** 去均值的余弦乘开发均方根长度乘积，联合词形。四次唯一第一 137→209，原有定位兼花色四答全中 30→39 但丢 5，未过门。同属同色联合 7/5,181，异色 0/6,823，后者原生八答全中仅 1 对。164 种历史学名组，固定尺度原 13 种首位。只换其他 163 种保留 13 并增 1，只换目标保留 0 并增 4，全部换保留 0 并增 2。仅换目标净差的整科 95% 区间上界触零，勿宣称普适或已识别原生地址。
+
+**恢复入口。** [三名行为](tests/gpt5/result/p4528/third/local/cases.csv)按 method=candidate 去重，sixRight=True 的 19 种用于发现，保留其余 145 种并核对样本来源。用 [isolate](tests/gpt5/result/p4528/isolate/local/cases.csv) 的 onlyTarget 对照 onlyOthers，先分开问序与换名，检验各原生位置能否预测身份分差和同色误触。AMCA 六答红，单独换学名最差名次从 1 到 7。仅换目标前后 19 种中 8 种均在前十，不降低首位门槛。补多来源、三名、弱拼写、同属异色与同色的独立材料，现有 3 科 8 种保留。未过原生行为、跨名定位和保护门前，停调层、外部门槛、B34/9998 剂量与写入。此后仍按同色双向独立副本、重载改问、同物其他部位和近邻保护验收。
+
+## 92. P4529　三名花色、问序与两路读数的选择性边界（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8071) · [核验](tests/gpt5/result/p4529/audit.json) · [脚本](tests/gpt5/p4529_audit.py)。** 离线跳过中心查重、登记与归档。Qwen3-14B 旧场 CPU 复算，11 项 local 与 verify。核验初次读错配对标记所在表，已纠正，随后两次核验 SHA-256 da46716484e5106b01e0526a65f1ec34d345affa842b1f5b698d1887365adca3。保留约 79 MiB，已落盘仅复跑 verify。无新采、原模型干预或权重写入，AGENTS 第 17、18 条不变。
+
+**[材料](tests/gpt5/result/p4529/material/local/cases.csv)与[行为](tests/gpt5/result/p4529/natural/local/pairs.csv)。** 164 种每种现行学名、历史名、俗名各两问，另 78 个旧称属于其中 52 种，共 1,140 个不同输入。模板 2、4。六答全中 19 种，同属内置换期望 19.3167，单侧 p=0.747。多色属 9/116 对期望 9.3167。只有 6 个属的全中数量随置换改变。没有足够依据区分属级先验与个体知识。19 种里仅 SPVI 历史名与另两名都无共享词元。
+
+**[换名分解](tests/gpt5/result/p4529/competition/local/pairs.csv)、[轨迹](tests/gpt5/result/p4529/trajectory/local/pairs.csv)和[预报](tests/gpt5/result/p4529/forecast/local/pairs.csv)。** 1,776 候选中固定俗名问序，学名换写与仅改序的绝对分差变化 0.633 对 0.118。正向平均分差降 0.324，其中正确边降 0.261，最高对手增 0.063 且区间跨零。hs[33] 直接代入预报外部公式的首选一致率 86.51%，仍需后层俗名库。[100 对同属同色且跨侧词元无重合](tests/gpt5/result/p4529/bridge/local/pairs.csv)题末 hs[34] 两名两问序成对和都胜 48，对内共用列偏置可行 11，逐名无偏置皆胜 2，兼十二答全中 0。
+
+**[保护](tests/gpt5/result/p4529/guard/local/pairs.csv)、[选择器](tests/gpt5/result/p4529/selectors/local/cases.csv)与[反例](tests/gpt5/result/p4529/bounds/local/cases.csv)。** 旧 64 个选择器无同属对照。改用 164 个由现行学名及俗名四问拟合的外部选择器，沿用物名 hs[12] 与题末 hs[34] 两路乘积。主历史名两问皆排第一 93，均≥0.50 仅 10。所有历史名兼 1,612 种四问保护 ≤0.10 后仅 CAIN15、JUBE2、SOPI7，均保留种加词，兼六答全中 0。主历史名同属同色非目标越线 3/278，题末 hs[33] 预警命中 2/3。全保护库任意正增益事后至多 7 种可行。112/164 种至少有一问被非目标两路同时压过，六问全中占 15/19。仅同属同色负例仍有 69/138。限这两个有符号外部读数的逐项单调函数。
+
+**恢复入口。** [bounds](tests/gpt5/result/p4529/bounds/local/panel.npz) 用 response、label、owner 按 cases 的 pIndex（本物种正样本局部序号）与 qIndex（全表序号）回查。AMCA 六答红，历史名 NP 两路 (0.10646,0.98179)，同属参考绿的 AMDE 为 (0.16058,1.03292)。分开对照同属同色具体反例。先检验 hs[27] 至 hs[34] 残差更新中哪些原生计算能预测或改变这组次序，按开发科冻结、独立科验证。补三名弱拼写、多来源同属多色与同色样本，增加属内置换确有辨别力的属。保留 3 科 8 种。未过自然行为、跨名定位与近邻保护前，停止对现有两路调强度、调阈值或增加 B34/9998 剂量，暂不写权重。
+
+## 93. P4530　三名花色误选的原生残差来源与跨名称保护检验（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8142) · [核验](tests/gpt5/result/p4530/audit.json) · [入口](tests/gpt5/p4530_audit.py)。** 完全离线，跳过中心查询、登记和归档。Qwen3-14B BF16。10 个阶段均完成本地核验，late 再次启动被已有目录保护挡住，未覆盖。03:29 与 03:30 两次总核验 SHA-256 均为 b0bc333f55d72dd4cfd70cea3dc3f6ba1f263ef3220899229ece4244de678c67。约 573 MiB，保留复算依据。已有结果仅跑 verify 和总核验。AGENTS 第 17、18 条不变。无新盲测、因果干预或权重编辑。
+
+**[输入索引](tests/gpt5/result/p4530/cases/local/cases.csv)、[补采](tests/gpt5/result/p4530/native/local/conclusion.json)与[预警](tests/gpt5/result/p4530/forecast/local/pairs.csv)。** P4529 的 6,932 条评估输入复算一致。全库 112/164 与同属同色 69/138 反例重叠。连同对照和双方换序共 786 个不同输入，复用 P4517 的 245 个，CUDA 仅补 541 个和 8 个锚点，hs[0] 至 hs[35] 四位置逐位一致。逐层重新选对手，hs[33] 预报全库冲突命中 109/112、误报 4，精确找回同一对问法 49。同属同色 69/69、误报 4、问法对相同 35。只预报外部选择器冲突。
+
+**[自然增量](tests/gpt5/result/p4530/account/local/cases.csv)、[单元](tests/gpt5/result/p4530/units/local/pairs.csv)与[白色对照](tests/gpt5/result/p4530/late/local/pairs.csv)。** JAMU2 与 JAOF 均六答白。选 JAMU2 的历史名问法 123 对 124，从 hs[27] 到 hs[34] 目标减对手由 −0.02966 到 −0.16043，注意力 +0.01513、MLP −0.14589。AMCA 对 AMDE 由 +0.01427 到 −0.05113。同属同色反例 69/69 分差变差，换序 60/69，非反例对照 22/69。按终点选对，不推因果。B28/H6、B30/H5 在另 15 科同属同色的直接项重构 R=0.110，区间跨零，128 个 MLP 单元不及激活幅度对照。B34/9998 的白色直接差绝对均值 1.261，但它接收 hs[34]，不能导致此前失序。
+
+**[固定算法](tests/gpt5/result/p4530/extra/local/pairs.csv)、[同一名称对的比较](tests/gpt5/result/p4530/trajectory/local/pairs.csv)、[仿射上限](tests/gpt5/result/p4530/envelope/local/cases.csv)与[排序上限](tests/gpt5/result/p4530/ordering/local/pairs.csv)。** 物名 hs[12] 与题末 hs[34] 两路乘积，或把题末换为独立 QR 读取 hs[34]−hs[27]，均只有原来的 3 种满足目标≥0.50、非目标绝对值≤0.10，兼六答全中 0。题末同方向八层和另四路合成共 13 项，仍有 28/138 种遇同属同色同一对手在全部四种问序配对上逐项胜出。允许逐种看完 8,208 行再取任意正负系数与偏置，13 路可排序 120 种、兼达门 3 种，加原始乘积变为 124 和 14，19 种六答全中里 15 和 1（JUAD）。两种白花各自作为目标均可排前，但全库保护下最弱响应上限仅 0.11173、0.19594。仅为这类外部公式的事后可行性，不能当编辑成功、可部署系数或模型容量。
+
+**恢复入口。** 从 [ordering 逐目标表](tests/gpt5/result/p4530/ordering/local/cases.csv) 取 group=allProduct，gap≤1e−7 的 40 种先找超出这 14 项的身份信息。gap>1e−7 且 onUpper<0.50 的 110 种检验可事前预测的近邻抑制，先比较整段物名各词元和部位可见后的原生门控与词形、属级和乘积对照。按目标和竞争者家族隔离，禁用评估侧最优系数。复用旧场做发现，再补多来源、三名弱拼写与同属多色、同色对照，保留原 3 科 8 种。未过真实花色、跨名定位和全库保护前，停止本读数族调参、B34/9998 扫剂量及写权重。后续仍须同色双向独立副本重载改问与其他部位、近邻保护。
+
+## 94. P4531　跨名花色定位的竞争抑制与原生条件检验（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8222) · [审计](tests/gpt5/result/p4531/audit.json) · [脚本](tests/gpt5/p4531_audit.py)。** 按用户指令离线跳过中心查询、登记和归档。Qwen3-14B。8 项 local 与 verify，另保留 1 个原始失败索引。03:52 与 03:53 同机总核验哈希均为 1db80e4897be35ffba059c1657803d091a12f2fe08181589295c328b183850ac。约 3.52 GiB。无新盲测、干预或权重编辑，AGENTS 第 17、18 条未变。
+
+**[数据](tests/gpt5/result/p4531/material/local/pairs.csv)与[恢复](tests/gpt5/p4531_recover.py)。** 8,208 个旧输入，1,931 种。开发侧 89 个目标，检验侧 75 个目标，连对手按科隔离。CUDA 补采一次，35 个状态边界×4 位置与原场逐位一致，786 个锚点的两层头和 B33 乘积一致。原 [capture](tests/gpt5/result/p4531/capture/local/index.json) 在回读三份数组头 np.int64(47980) 时失败，未改原件。[recovered](tests/gpt5/result/p4531/recovered/local/index.json) 核过原始哈希、字节长度、状态与词元，使用 p4531_recover.arr31('span0')、span12、span20 以及 offsets31(docs31()) 读 47,980 个词元，标准 np.load 无法直接读三份跨度文件。另有 B20/33 题末门控、上投影、乘积，B28/30 全头。已有结果只跑 recover verify 等核验，勿重跑 capture。
+
+**[竞争](tests/gpt5/result/p4531/competition/local/pairs.csv)、[近邻](tests/gpt5/result/p4531/protection/local/cases.csv)和[原生分解](tests/gpt5/result/p4531/anatomy/local/pairs.csv)。** 整段名 hs[12]、hs[20] 加 B28/H6、B30/H5、B33 乘积的共享公式，在检验侧加入竞争后正负排序从 11 到 15，同属同色有向误触 26/82 降为 16/82，但目标最低响应过线由 9 降为 6，同时过保护门仅 1/75，兼六答全中 0。换 B33 乘积为 up 同样 15 种可排序。交互项对实际花色分差的额外收益在检验科区间跨零。选 JAMU2 时，现行名和俗名四问最低 0.844，JAOF 现行名最高 0.054，改问历史名后分别为 0.208 与 0.553，两种原本都六答白。
+
+**[上限](tests/gpt5/result/p4531/bounds/local/pairs.csv)与[逐例](tests/gpt5/result/p4531/bounds/local/cases.csv)。** P4530 的 110 是看完评估集能排序的上限。新主公式在 full 子组 100 种即使关竞争仍过不了 0.50，最弱全是历史名。另 9 种竞争强度上下界冲突，只有 SISE2 存在可行区间。evaluation 对应 39、6、1。两组固定规则均 0。110 中有 85 种存在非目标自身证据更强且所受竞争更弱，检验侧为 27/46，限制仅用这两个标量的单调映射。按全库比较时包含开发数据，所有事后系数禁用于部署。
+
+**恢复入口。** 先从 material 的 origin、ids、owner、train 和 questions.json 复原角色。按完整名称留出，轮换现行名、俗名、历史名作为参照和查询，排除同名锚点自匹配。用旧场先比较新旧名称的逐词元对齐、整名均值、末位与拼写对照，分层核对同属同色和异色、种加词与词元重合，先预测最弱正例再核最坏误触。不调当前竞争倍率，不开原保留 3 科 8 种。补多来源、可靠异名与同属多色新材料，原生行为、定位和全库保护过门后才考虑同色双向重载改问。
+
+## 95. P4532　花色身份跨名轮换与逐词元对齐的检验（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8276) · [主审计](tests/gpt5/result/p4532/audit.json) · [补充一](tests/gpt5/result/p4532/supplement.json) · [补充二](tests/gpt5/result/p4532/recurrence.json)。** 仅离线复用 P4531 的 Qwen3-14B BF16 旧场，跳过中心查询、登记和归档。12 项 local、verify，04:12、04:13 主审计同机两次均为 dcfb28d216fe2347bf7f27a7551176ee2d86faafb003cb873a6676523de0bc72。补充依次为 flower4532_bounds.py 和 flower4532_recurrence.py。已落盘只用 verify。无新盲测、GPU、原模型干预和权重改写。AGENTS 第 17、18 条未变。
+
+**[轮换](tests/gpt5/result/p4532/rotation/local/pairs.csv)修正第 94 节的解释。** 164 种三名各两序，开发 89 种，检验 75 种，按科隔离。固定旧公式，74/75 三次均为留出名最弱。只比各名自己被留出的分数，最弱为俗名 70、历史名 5、现行名 0。自匹配仅作偏差对照。新 [11 种选择器](tests/gpt5/result/p4532/protection/local/pairs.csv) 三名同时排名第一仅 4–11/75。主方法拼写加整段与逐词元为 6/75，未过增益门。[预测最弱花色](tests/gpt5/result/p4532/forecast/local/pairs.csv) 35/75，恒猜俗名 37/75。JAMU2 六答白，留出俗名时身份分最低但原模型色差最大。
+
+**[同属同色](tests/gpt5/result/p4532/samecolor/local/pairs.csv)与[上限](tests/gpt5/result/p4532/ceilings/local/pairs.csv)。** 俗名对双方学名无共同词元，native 用 hs[12]/[20] 整段均值、B28/H6、B30/H5 和 B33 乘积，在 33 对里双向两序都认对 14 对，同属同登记色内精确重排均值 17.24%，8 项校正 p=0.000364。事后分析，较纯整段 11 对的增量按科区间跨零。三名双向都认对且双方原六答都正确为 0 对。11 法全库统一排序均 0/75。每种每轮各给事后阈值只救回 tokensOnly 的 SISE2，原六答不全对。
+
+**[下一步及反例](tests/gpt5/result/p4532/recurrence/local/cases.csv)。** native 的 12/75 三轮最高负例都是同一物种，10 个目标每轮均被压过，涉及 9 个同属背景种。JAFL 与 JAMU2 都被 JAEL2 压过。固定背景复用，回顾性命中不能冒充预报。用 roster 的 indices、offsets、owner、train，states 和 tokens 的逐序相似度，ceilings 的每轮正负极值恢复。先在开发科仅用两种参照和候选背景预测具体最强对手、最弱正例，隔离待预测名称及其响应，比较整名、词形与同属基线。旧测试科只作淘汰。补可靠多来源异名及同属异色独立科，保留 3 科 8 种。通过原生行为、跨名定位与全库保护后再做因果删除、救援和同色双向重载改问。
+
+## 96. P4533　花色跨名干扰的双侧留出预报与分层检验（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8348) · [审计](tests/gpt5/result/p4533/audit.json) · [入口](tests/gpt5/p4533_audit.py)。** 离线跳过中心查重、登记与归档。Qwen3-14B BF16 旧场 CPU 复算，10 项 local 与 verify，两次同机总核验均为 47472b3c4d6bf3d832d40ddc1d450d84dd4c33da4ebbed77a17afbbc36faaec0。约 446 MiB。没有新盲测、GPU、干预或权重修改。AGENTS 第 17、18 条未改。
+
+**[双侧留出](tests/gpt5/result/p4533/score/local/pairs.csv)。** 沿用 P4532 开发 89 个目标加 767 个背景，检验 75 加 1,000。两种目标名加每个背景的一种名称预报换名后 P4532 native 最强背景。六格共用目标。组合命中 63/450，直接沿用可见名排名 52/450，增量 2.44 个百分点，按科区间跨零。六格全中分别 1、5 种。题末 hs[28] 由开发选择，仅 48/450。JAMU2 的对手 JAEL2 两名首词均为 Jasminum。63 次里 20 次来自仅 3 个两名首词相同的对手。[排除共同词元](tests/gpt5/result/p4533/restricted/local/pairs.csv)后 39/405，保持无重合的属内重排均值 25.07，校正 p=0.0781。
+
+**[实际花色](tests/gpt5/result/p4533/profiles/local/pairs.csv)和[同色供体](tests/gpt5/result/p4533/identity/local/pairs.csv)。** 参照相似度预测登记色分差误差 2.729，开发中位数 2.365。允许用另两名真实 11 组输出均值则降至 1.549。限制同属同色有对照的 37 种，自己的误差 1.664，用邻株为 1.755，按科差值区间 −0.086 到 0.290。不能归为独立个体记忆。JAMU2 俗名轮自己误差 2.501，邻株平均 0.688。
+
+**恢复入口。** map 的 u、bg、origin，surfaces 的 X、Y 与 L，forecast 固定预报，outcomes 反向验收。layers 只存排名，禁止按检验侧换层。已运行项仅 verify。下一阶段先查 P4526、P4529 与本轮 profiles、identity，核实无给色、异名、部位与登记色。按科隔离，预先固定区分同属异色两株的色对，扣除开发侧共享倾向，检验未见名的个体残差与具体误选能否同时预报，配同属同色、交换和换序对照。原答错者另列。避免再做整体分差、同名自匹配或排名普查。材料不足先补独立整科，保留原 3 科 8 种。原生行为、定位和全库保护未过前不写权重。
+
+## 97. P4534　同属异色植物的跨名分差、误选与原答覆盖（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8404) · [审计](tests/gpt5/result/p4534/audit.json) · [入口](tests/gpt5/p4534_audit.py)。** Qwen3-14B BF16 旧场 CPU 离线复算，跳过中心查重、登记和归档。12 项 local 与 verify，另做名录盘点。首次总核验读错留科数组的轴，仅改审计索引。重新求解最大差小于 9.58×10⁻¹⁴，修正后两次哈希同为 15c2fad5ccbb9b8af12f30699c86a7c47ef26e0b993e6e3479a445e2897820fe。结果 303,252,602 字节，无 GPU 重采、外部盲测、干预或权重修改。AGENTS 第 17、18 条不变。
+
+**[原始表现](tests/gpt5/result/p4534/assignment/local/pairs.csv)与[反例](tests/gpt5/result/p4534/behavior/local/cases.csv)。** 开发 45 科 856 种，检验 44 科 1,075 种。无跨名称词元重合的检验异色对 4,308 对，796 种 107 属 33 科。固定两株登记色，逐株同向分差 x、y，相对次序 x>y 四条件都对 1,018 对，双方 x>0>y 全过仅 39 对，11 组全对 1 对，全词表唯一首词元八答全对 0 对。ALCR3 对 ALUR 的粉白选择全对，学名下 ALCR3 的紫胜粉，俗名下粉胜紫。允许每对知道答案后单独选一个共享偏移且忽略其他九色，[上限](tests/gpt5/result/p4534/intervals/local/pairs.csv)仍仅 162 对。非编辑结果。
+
+**[辨别力](tests/gpt5/result/p4534/coverage/local/conclusion.json)。** 同色对照八答全对 466/3,208。同属异色中，双方各自稳定的 1,060 对有 1,057 对同答一色。稳定异色的 3 对均含 SOQU。逐对放宽到属内重分整套四答，也只有 139 对能找到所需两色。8,192 次属内重排有 78.98% 也得零。不能按独立样本解释零值或断言缺少个体记忆。较强登记色 395 对中二色过 17 对只涉 2 属，八答全中仍为零。
+
+**[预报](tests/gpt5/result/p4534/contrast/local/pairs.csv)与[分解](tests/gpt5/result/p4534/shared/local/pairs.csv)。** 扣开发名型和问序均值后，共同偏好跨名余弦 0.677，个体分差 0.245。另扣词形的个体残差同名换序 0.953、0.959，跨名 0.230，属内交换均值 0.215，[六项校正未过](tests/gpt5/result/p4534/specificity/local/pairs.csv)。预报学名、异名残差误差 0.945、1.766，零分差 0.911、1.742。联合预报两问序分差符号和双方二色误选 25.20%、18.18%，较词形增益区间跨零。hs[28] 和 hs[34] 只作输出投影，不能定位因果参数。
+
+**恢复与停做条件。** 已完成项只用 verify。pairs 的 U、pair、scope_primary，behavior 的 obs、top、D、T，prediction 的 pooled，specificity 的 mapping，coverage 的 tokenCounts 可复算。[事后名录盘点](tests/gpt5/result/p4534/supply/local/pairs.csv)由 [flower4534_supply.py](tests/gpt5/flower4534_supply.py) 单独复核，限 P4525 名录中 P4527 已见科且不在 P4531 的物种，最多 256 对，双方达到 strong 的 0 对。不要继续在这批数据上找最优层或调统一分数。下一阶段先找独立来源整科，核实名称、花部、状态和可接受多色。发现科单独校准首词元、完整色词和第三色，冻结异色与同色匹配对照，报告全量和可区分子集的独立属数及重排功效。跨名预报与原生行为有辨别力后再定位、删除与救援，之后才评估独立副本同色双向编辑、重载及全库保护。
+
+## 98. P4535　花色原始证据、完整词与同色预测互换（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8449) · [总索引](tests/gpt5/result/p4535/audit.json) · [入口](tests/gpt5/p4535_audit.py)。** 离线跳过中心查重、登记、上传和归档。9 项 local 与 verify 通过，05:21 两次同机总核验哈希 38e298a378a21ddbb5e5ea5c0e1d0dd4ad7896797f01952b431bb2722097fc14。1,506,320,728 字节。Qwen3-14B BF16 CUDA 串行，补开发题续词和并列处末层投影，未新测检验科问句。无盲测、参数干预或写入。AGENTS 第 17、18 条不变。
+
+**[资料](tests/gpt5/result/p4535/sources/local/cases.csv)与[可用范围](tests/gpt5/result/p4535/aliases/local/pairs.csv)。** 从 USDA、KO、NHM、NCSU、AusTraits 等本地原件重建。13,235 种有可连接字段，7,155 单色过门，657 两表一致，528 再去异名和花瓣、花冠异色提示。多表不保证独立。双名词元互斥的保守异色对 45 对 12 属 9 科，P4534 外科为 0。原 4,308 对按保守档只余 12 对 6 属 5 科。ALCR3 粉花仅 6/10，不足以据此判定真实知识错误。
+
+**[完整词](tests/gpt5/result/p4535/calibration/local/conclusion.json)与[上限](tests/gpt5/result/p4535/bounds/local/pairs.csv)。** 原开发 856 种 3,424 问，首步分数前 15 列精确重现，16 题 41 边界各 4 位置一致。首步唯一与完整贪心色词编码有 158 处不同，154 处涉及首步并列，保持同样首步唯一性只差 4 处。枚举 401 处全词表并列，续写 79 处中 71 处所有最高选项给相同闭合色。开发四答全对 156 种、完整贪心 160 种、首步唯一且词尾并列均闭合同色 151 种。即便各题任意选最高分首词元并允许后续任意补对标准色词，检验八答可行仍 0/4,308，含词元重合仍 0/5,537。仅限当前题面、11 色、贪心首步，不能否定参数中有物体知识。
+
+**[第三色](tests/gpt5/result/p4535/transfer/local/pairs.csv)与[交换](tests/gpt5/result/p4535/matched/local/pairs.csv)。** 预报两株两问序的最强非登记色和它是否获胜，旧组合预测对学名、异名分别 17.44%、11.21%，同属其他植物均值含回退为 21.90%、16.95%。同色 3,208 对原配 665/778 对命中，交换后其中 660/766 对仍中。原配独中 5/12，交换独中 4/5，按属等权差的科区间均跨零。CANU2 和 CASP 均登记紫，八次首词元都白，互换预测不影响竞争赢家。将有效个体增量与共享竞争分开记。
+
+**下一阶段。** [三株清单](tests/gpt5/result/p4535/triples/local/cases.csv)同属 A、B 同色，C 异色。保守档 138 个组合只有 24 种 4 属 4 科，不能按 138 个独立样本使用。新双名且科外的两属均不直接采集，排除松属花部不匹配与 UTAM 语义色根、117/231 弱标签。优先补独立整科、异名和可接受花色集，按属与科核算配对功效。先校准真实原答，冻结后预报哪些题交换会失败及连续分差，再看早中层选择、干预及保护。现有项只 verify。开发续词读 words/local/tokens.json、g1、g2，已完成 41 层采集。并列读 ties 的 items 与 maxima，首步索引是 P4534 全名册展平，后续是开发子集展平。名单及终点可复用，无需重采或改判。
+
+## 99. P4536　同属三株的分差与四株颜色归属（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8498) · [总索引](tests/gpt5/result/p4536/audit.json) · [入口](tests/gpt5/p4536_audit.py)。** 离线跳过中心查重、登记、上传和归档。复用 Qwen3-14B BF16 旧场，CPU 9 阶段 local 和 verify 通过。05:42、05:43 两个进程同机复算哈希 f4bb67600679cb37e57d2d62e5c53babbfc284aa44d4bdb526b21749a6e07b62。结果 115,391,167 字节。没有新盲测、模型前向、参数干预或写入。AGENTS 第 17、18 条不变。
+
+**[供给](tests/gpt5/result/p4536/supply/local/pairs.csv)与[词典线索](tests/gpt5/result/p4536/lexicon/local/cases.csv)。** 从本地 WordNet 植物义精确接入 372 条，56 条支持登记色，6 条冲突，另有 242 个待核异名。原保守三株 138 组、4 属 4 科。乐观地允许词典补支持也仅 139 组，新增旧科 Verbesina 的 VEAL、VEHE 黄花配 VEWA 白花，未测。P4534 科外两档均零。不能把词典和原登记的相符当独立植物观察。一般档已索引未问过的 592 组三株也都在旧科。
+
+**[原答](tests/gpt5/result/p4536/natural/local/pairs.csv)与[预报](tests/gpt5/result/p4536/score/local/pairs.csv)。** 旧检验科 726 种 75 属 29 科的 50,134 个组合折合 2,876 个同色 AB、10,056 个不同 (A,B,d)。A、B 登记 c，C 登记 d。12 问原答及最宽前缀上限均无整组通过。两色分数中 A、B 始终高于 C 有 4,552 组，其中 1,449 组换名两问序均反转，例见 panel 与 natural 的零基第 8141 组鼠尾草。先平均同一 (A,B,d) 的 C 再属等权，科重抽。同名换序保持 A、B 分差方向为学名 88.45%、异名 90.11%。换名两问序都保持 49.27%，都反转 31.62%，成对随机交换基准 40.45%。八核组合报学名 44.38%、异名 45.06%，平均绝对误差 0.950 / 1.578，零差 0.827 / 1.570。预定八项比较无一通过。另做的开发属内去均值与单系数缩放均不解决。
+
+**[配平](tests/gpt5/result/p4536/quartet/local/pairs.csv)与[功效](tests/gpt5/result/p4536/precision/local/pairs.csv)。** 换名保持减反转 +17.65 点，扣拼写预测后 +6.78 点，区间跨零。探索性同属两对花换登记色，在完全相同的九个第三色上比较，149,777 组实为 527 种 38 属 21 科，原配比交换 −1.71 点，科区间 [−11.90,+8.40]。在同一批四株上用两登记色对比另 36 个无关色对，差 +1.83 点，区间 [−10.60,+17.02]。不能从名字重复性推出个体事实。保守四株只有 1 组，强档 4 属。原配对交换粗略可检出差约 14.25 点，未排除小效应。
+
+**下一阶段。** 不从已开封旧科挑高分对作确认。先补不同科、独立整花实测、可接受色集合与无泄露别名，分清花期、品种、花部。预留同属二加一与二加二并按整科隔离，20 属 10 科仅作起步，按配对设计复核 5 点功效。先验证原模型能自然答对，再冻结预测跨名分差和哪一对会换错，最后才推进早中层选择与双向编辑保护。旧结果只 verify。材料见 panel/local/panel.npz，实测见 natural，来源名预测见 forecast，逐科删除见 precision/local/cases.csv，四株索引见 quartet/local/panel.npz。不要重跑既有采集、用字典替代生物学复核或增加 C 的重复数冒充功效。
+
+## 100. P4537　整花资料重建、答案冲突与标签修复上限（2026-12-20）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8572) · [总索引](tests/gpt5/result/p4537/audit.json) · [入口](tests/gpt5/p4537_audit.py)。** 按用户要求离线跳过中心查重、登记、上传及归档。Qwen3-14B BF16 已暴露旧场，CPU 12 项 local 和 verify 通过。06:03 至 06:05 三进程同机复核总索引 81c667102cdbfe4e97afd4cad55f1d78b051507fe4f02c1a761220c4d3f443e4，留 107,692,678 字节。初版 grouping 元组回读不等标失败，使用 grouping_v2。数组与结论哈希一致，失败版只清除重复数组。未做新模型前向、盲测、权重编辑。AGENTS 第 17、18 条不变。
+
+**[名册修正](tests/gpt5/result/p4537/repair/local/cases.csv)和[独立范围](tests/gpt5/result/p4537/revised/local/pairs.csv)。** USDA 原表可严格 UTF-8 解码。区分作者缩写 f. 与种下等级，先判等级再索引双名。原 P4535 的 13,235 种全保留，另接入 3,823 种。旧场 23 种缺行补回 21 种，CAFR3、RUHU 的误用名碰撞仍隔离。词典和花部提示不作整花证实，主色以外未列出颜色的次数不作别色。双名未问过有限色集三株扩至 27 属 16 科，整科外仅兰科 Spiranthes。SPDE6、SPEA 白和 SPBR 黄均为 NHM 单表，SPEA 花瓣另见绿。两表档科外双名三株和四株都为零。此表是资料线索，合格观察及功效仍缺。
+
+**[词尾](tests/gpt5/result/p4537/violet/local/pairs.csv)与[上限](tests/gpt5/result/p4537/bound/local/pairs.csv)。** 开发首选 v 的 106 问都续作 violet。检验唯一 v 的 148 问未续写，含并列共 178 问。即使逐问可择蓝或紫，保留登记色上限为 7 对、6 组三株、0 组四株。原 11 色按任意并列前缀补全，允许每组事后任意选两个互斥色集，4,308 对中最多 95 对，50,134 组三株中 656 组，149,777 组四株中 3 组，后者仅茄属 5 种。原标签仍须各归一侧时分别为 54、217、0。上述均非成功编辑或事实正例。
+
+**[同色冲突](tests/gpt5/result/p4537/collision/local/pairs.csv)和[最低错误](tests/gpt5/result/p4537/contrast/local/pairs.csv)。** 重点读 freePrefix。令任何非标准整词首选可自由算作任一色。登记异色对中 3,888 对在相同名型相同问序至少一格同答一个唯一基本色，原始 90.25%，属等权 95.97%。再合并问序增加 19 对，只跨名才出现的增加 119 对，余 282 对有互斥分解。双方都不登记白的 2,218 对中 1,283 对同格都白。枚举 2,046 种分配后每组平均仍有至少 2.62/8、3.32/12、6.63/16 问不相容。用作检查 P4536 鼠尾草四株的零基索引 45969，B 与 D 用俗名先物名都答紫，D 红仅 1/1。三株在 P4536 全场索引 8141，在本轮 evalTriad 是 4494。配对评估只限互斥集合。
+
+**[四株三种分组](tests/gpt5/result/p4537/grouping_v2/local/pairs.csv)与下一步。** 固定植物和问法，以原首选同色次数比较三种二二分法，并列均分。38 属 21 科，正确配法 36.12%，科区间 [33.04%,40.54%] 包含随机 1/3。三法全同分 54.10%。先用修正名册做资料补证，核对地区、花期、品种、整花与独立来源。新整科样本先冻结完整色词、violet 和非色回答口径，按 5 点效应验功效，20 属 10 科仅作初筛。先过单一名型自然异色区分及同色保护，再查换名损失和个体分数。未通过前不重搜旧场层或统一调分，不升级 9998 及写入结论。旧结果只 verify。
+
+## 101. P4538 同属花色资料与单株辨认（2026-12-20 06:29）
+
+按用户要求完全离线，无中心操作。[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8660)与[本地总索引](tests/gpt5/result/p4538/audit.json)对应。P4537 父链、Qwen3-14B BF16 原分数和 13 个阶段均复算。两次新进程 [p4538_audit.py](tests/gpt5/p4538_audit.py) 同得 f3a242ee6e53b42cd9c28a3c1b6485232824a57b04f5d626a8232f826575e27f。88 文件 70,150,544 字节。同机旧数据分析，未开封、未做新模型前向或改写，已完成项只 verify。AGENTS 第 17、18 条不变。
+
+**[逐属资料清单](tests/gpt5/result/p4538/queue/local/cases.csv)是下一步入口。** [182 种来源](tests/gpt5/result/p4538/sources/local/cases.csv)覆盖 27 属三株 1,144 组，四株 581 组。去除部件异色、无法判定和异名冲突后，三株 18 属 12 科，四株 6 属 6 科。无一组全员达到两表口径。18 个三株代表的 54 种有 44 种缺这一条件。整科未见的 6 组三株都共用 Spiranthes brevilabris，严格整花剩零。不要把空花色行、异名、词典、唇瓣和整花合并作多份独立证据。
+
+**[异色两株](tests/gpt5/result/p4538/pairs/local/pairs.csv)和[换入供体](tests/gpt5/result/p4538/anchor/local/cases.csv)。** 原首选仍是 0/4,308。给出正确两色只验方向 1,018 对全对。不给色名，取两株 11 色分数差的最大和最小项，学名与别名各两问全对 5 对，属等权置换 p=0.122。5 对全含 Salvia elegans。换掉另一个物种，用余下 18 种平均，5 对仍给红蓝，反向换掉它是 0 对。换入登记红的 S. disjuncta 也会判成蓝。外部算分成功不足以证明两株各有可读记忆。
+
+**[四株](tests/gpt5/result/p4538/geometry/local/pairs.csv)与[联动置换](tests/gpt5/result/p4538/linked/local/pairs.csv)。** 合并四格的三种分法正确份额 30.58% [21.73%,42.36%]，随机 1/3。330 种二二配色逐格全中 13/149,777。11 组 Salvia 共用 S. elegans，2 组 Penstemon 共用三种。32,768 次置换中原始次数 p=0.0124，属与色对均衡 p=0.1271。局部聚集值得保留，不能当 13 次独立复现。
+
+**[条件名次](tests/gpt5/result/p4538/restricted/local/pairs.csv)与[单株得失](tests/gpt5/result/p4538/switch/local/pairs.csv)。** 登记均非白非黄的 1,508 对里，扣除拼写预测后，别名正确定色在 110 种中平均第 44.05，随机 55.5，学名第 53.09。子组事后追查，直接名型差局部校正 p=0.0918。324 种四问全对 22 → 45，净增 23。属内打乱对应关系的期望净增 23.84。属等权超额变化 −0.71 点 [−3.75,+2.02]。不能以总命中增长判断逐物种辨认。
+
+**后续条件。** 先补整花观察、来源独立性、地区、品种和花期。新科样本冻结完整色词、violet 和非色回答。按科估 5 点效应的功效，20 属 10 科仅初筛。核心量为自然单株正确率超出同属联动置换期望多少，双名型分别确认、同属至少两色、去掉最强个体和异色供体替换作反例。未通过前不升级层定位、9998、持久写入或百万容量结论。
+
+## 102. P4539 颜色干预边界复核与茉莉诊断设计（2026-12-20 06:52）
+
+**本节更新第 101 节及更早的执行顺序。** [GPT5 方案](research/gpt5/docs/AGI_GPT5_MEMO.md#L8716)为规则复核与设计，本轮未运行模型。AGENTS 第 0 节第 17、18 条未禁止颜色目标内的可逆诊断。P4528–4532 部分收尾将跨名、保护和原生行为全部过门作为任何消融的前提，现收窄至正式机制升级与编辑准备。诊断和独立资料补证并行，仍按各自主张执行基线、候选冻结、留出、功效、对照和资源检查。无长期规则变化，不重启其他任务。
+
+**[清单](tests/gpt5/result/p4539/proposal.json)与[核验脚本](tests/gpt5/p4539_plan.py)。** 项目 .venv 的 python -B -X utf8 -u tests/gpt5/p4539_plan.py verify。清单 SHA-256 为 9efa188781249cce325c733163c4dd5ba7fa7a5ab9437e296b101fd543540cf9。只读旧材料元数据，状态 planning_only。P4531/material 题号 7176–7183 与 122–125 共 12 题。JAMU2、JAOF 属于发现例，123 对 124 混入问序，固定同名型、同序双向对比。P4530 的 128 单元合计未胜激活幅度基线，前三名不能直接当因果位点。731 为 P4528 的残差坐标。9998 无法造成上游 hs[34] 的错排。
+
+**下一轮。** 对照 P4510 原位交换、P4511 双头供受体和 P4530 原生采集。优先完成同值回填、原生 BF16 重放、对照编号与剂量、分片核验、按科功效和预算预检，按当轮适用流程冻结。双头 B28/H6、B30/H5 在 O 前阻断，保持阻断时依次回填 B31/13774、B32/12687、B33/16918 的干净乘积。比较同株异名和异株同色，双头完整时重复供体钳制。白黄分差、11 色完整分数、实际答词、固定外部选择器分开判。只有探针变化不升级；双头有效而三单元无恢复则停该中介假说。B34/9998 只作下游对照。
+
+**范围与停止。** 796 种 107 属 33 科的每种一问用于规划主效应，787 种同色池有重叠，均非新盲测。5 点差、翻转率 .10 时独立近似需 314，12 道重复题不能单独支持群体判决。救援交互须另估功效。保持第 101 节的独立整花补证和 3 科 8 种封存。未完成选择性、保护和未见预测前不推进双副本持久写入。
+
+## 103. P4540 双头阻断、三单元救援与同色双向实测（2026-12-20 07:34）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8752) · [本机清单](tests/gpt5/result/p4540/audit.json) · [执行方案](tests/gpt5/result/p4540/eval/offline_plan.json)。** 第 102 节的实验已做，停止重复。Qwen3-14B BF16，RTX 5080 四次 CUDA 串行共 551.68 秒，离线跳过中心查重、登记与归档。P4531、P4534 已见英文整花材料，开发 1,484 问，主运行 3,776 问 32 条件，588 次完整序列抽查末层逐位一致。两次本机审计相同，SHA-256 为 7491a143620a6dc35d31bf391d1997cf51a9a8bb141f0e1df2c923acf0394337。项目 .venv 的 python -B -X utf8 -u tests/gpt5/p4540_audit.py 复核，PYTHONPATH 含 tests/gpt5 和仓库根。未做新盲测、持久编辑或独立节点复现。
+
+**[双头](tests/gpt5/result/p4540/eval/analysis/effects.csv)。** 末位 B28/H6、B30/H5 依次在 O 前清零，796 种学名 NP2 的 11 色首选变 181 个，登记命中 280→312，35 失 67 得，净 +4.02 点，按科 95% 区间 −0.50 至 +8.96。预定下降 5 点未过。白花贡献净增 31，学名换序 243→236。[同属异色](tests/gpt5/result/p4540/pairs/selection.csv)主问双方均对反由 153/4,308 降到 117/4,308。对内共同变化能量约 94.6%，[跨题统一调分](tests/gpt5/result/p4540/mean/contrasts.csv)对双头位移 R=.104。不能据此说纯粹统一偏置，也不能把剩余部分归给个体记忆。
+
+**[救援](tests/gpt5/result/p4540/eval/analysis/recovery.csv)。** 保持双头阻断，按顺序回填本题 B31/13774、B32/12687、B33/16918 的自然乘积。按属等权的 11 色去均值距离恢复仅 0.04% [−1.22%, +1.56%]，未达 20%，改选中仅 14/181 回到原首选。[同色双向](tests/gpt5/result/p4540/pairs/bidirectional.csv)用本种异名对同属同色异种，扣除双头完整时的供体差。358 对四格无稳定双向优势，自然剂量全格匹配仅 1 对。追加[只衰减的等幅增量复测](tests/gpt5/result/p4540/equal/analysis/summary.json)，实测写入强度相差不超过 5% 的 1,402 格中 7 格双向超过 .10，全部四格通过 0/335 对。23 对资格不足。属于补充诊断，不能宣称无个体信息或已做双副本改写。
+
+**[两种茉莉](tests/gpt5/result/p4540/eval/analysis/jasmine.csv)。** 原始、阻断、三乘积本题或跨名同色回填均 12 问答白。仅关闭 B34/9998，严格[答词与边界](tests/gpt5/result/p4540/literal/local/tokens.csv)为 7 白、3 粉、2 并列未定。796 问选白 317→41。双头阻断时只回填 9998，平均恢复 5.27%。能影响白色竞争，未定位个体存储。
+
+**下一阶段。** 优先复用 eval/local/scores.npz 中 F、H28、H30、H 的去均值分数，分离单头可加部分与两头交互。开发侧冻结，按科隔离检验共同变化和同属异色差异能否跨名称、跨问序预报，比较词形、长度、原始分差与统一调分，联合核算同色误伤。预报不用待预测的干预后真值。若有增量，结合第 74 节 P4511，分别定位物名词片的注意选择和内容写入。否则回查早期名称汇合和偏色竞争。并行保留第 101 节独立整花资料补证。两个目标仍未完成。AGENTS 第 17、18 条范围未变。
+
+## 104. P4541 双头协同与名称末词元的前文读取（2026-12-20 08:36）
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8805) · [本机审计](tests/gpt5/result/p4541/audit.json) · [复核程序](tests/gpt5/p4541_audit.py)。** 用户要求离线，跳过中心查重、登记、上传及归档。Qwen3-14B 英文整花旧材料。成功 CUDA 四次日志共 774.10 秒，另有首轮失败约 104 秒。13 个成功阶段，失败目录 bridge、route、trace、impact 不用，分别改读 bridge_fixed、paired、trace_fixed、impact_fixed。两次本机复算清单 SHA-256 均为 0983ba41a5f7b4729845443eaa44f31795726986016eda3c0c15c600e224a3db。仓库根 .venv 的 python -B -X utf8 -u tests/gpt5/p4541_audit.py，PYTHONPATH 含项目根和 tests/gpt5。
+
+**[双头阻断](tests/gpt5/result/p4541/law/local/factor.csv)和[精度](tests/gpt5/result/p4541/split/local/parts.csv)。** B28/H6、B30/H5。R 为相对零变化的平方误差改善。796 种学名 NP2 单头变化相加重建联合变化 R=.972，实际改选 181 中重现 161。4,308 对同属异色差异 R=.641，仅提高读出精度 .861，固定原生前缀状态从 B28 提高后段精度 .947。不能把小的非加性项直接当身份。固定第二头干净输出只解释部分交互。干预前预报未达跨名门，事后相加不可当独立预测。
+
+**[物名交换](tests/gpt5/result/p4541/paired/local/paths.csv)。** 同属两名称分别等长的 413 异色对、313 同色对，共 475 种。仅换两头的物名 K 与 V 对整头换入的颜色位移在异色四格 R=.857–.941，对完整换物种仅 .195–.317。B28 固定查询的选择与内容[交叉项](tests/gpt5/result/p4541/interaction/local/interaction.csv)能用 Δa·ΔV 复算，这属于局部计算关系。完整头的差异换序可迁移，换名 R 皆负。413 对没有一对原生四格双方都正确，无法验收跨名双向改色。同色有 41 对在至少一个原本正确的接收条件受损。
+
+**[同一词元](tests/gpt5/result/p4541/impact_fixed/local/effects.csv)与[前文区段](tests/gpt5/result/p4541/epochs/local/windows.csv)。** 名末 ID 相同的异色别名 382 对，hs[0] 互换不动，hs[12] 互换只经上述两头名末 V 影响答案，对直接换名末 V 的效果 R=.820/.780。三段全因子干预把名称末词元在 B0–3、4–7、8–11 读取的前文换成对方。三段全开逐位恢复供体 hs[12]，单段均未过主导门。B4–11 联合对三段全开的下游分数变化 R=.818/.812，同色 .779/.789。分母不同，不能连乘或当作存储占比。莎草 1010/4458 原白绿，hs[12] 后绿绿，换序原本均白。示例与完整逐题数据见 impact_fixed 和 epochs。
+
+**下一步。** 停止重复全头交换和这八个区段组合。复用 source/local/patch.npz、early/local/partial.npz、windows/local/window.npz、P4531 已恢复场，先控制名称共享词片、原始分差与属，测跨名预报和同色误伤。围绕 B4–11 只补先前差异词片、相同词片各自提供的 K/V 及候选头组消融和补回。只有跨名胜词形对照才讨论个体地址。第 101 节独立整花补证与自然行为校准保留。没有新盲测、持久编辑或重载验收，两目标未完成，AGENTS 范围未变。
+
+## 105. P4542 词嵌入、第一块与中层的前文读取
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8854) · [完整审计](tests/gpt5/result/p4542/final.json) · [复核程序](tests/gpt5/p4542_audit.py)。** 用户授权完全离线，跳过中心查重、登记、上传及归档。Qwen3-14B BF16 旧英文整花材料。5 次串行 CUDA 日志共 1005.06 秒，13 阶段。audit.json 仅为前 11 项快照，后加 chain、endpoint 后两次完整本机复算 final.json 均为 d6d40765731728b8dfd7414b03e27dec36ee92f85d19c7581e5d52cc6b0ce509。复核在项目根用 .venv 的 python -B -X utf8 -u tests/gpt5/p4542_audit.py，PYTHONPATH 含 tests/gpt5 和项目根。各阶段 local 目录保留原件，只复算 verify。
+
+**[嵌入与第一块](tests/gpt5/result/p4542/isolate/local/blocks.csv)。** P4541 复用 749 个同末词元对单元、426 种。以下默认俗名异色 382 对，顺序 NP2 / PN4。先在来源词片交换嵌入，名称末位仅 B4–11 读取其前文，最终仅沿 B28/H6、B30/H5 名末 V 两边传入。全开 W、干净 F 对 P4541 的 windows 6、0 逐位重现。下文 R 为相对不变时重现 W−F 的平方误差改善，非准确率。固定来源 B0–3 的注意力或 MLP 后最终 R 分别 .036/.068 和 .011/.027。逐块固定时 B0 对 hs[4] 的影响最大，单位方向重算仍成立。
+
+**[首块到答案](tests/gpt5/result/p4542/endpoint/local/paths.csv)。** 只固定 B0 中前文的 V，最终 R=.231/.213，只固定首个不同词片 V 为 .515/.519，固定整个前文 MLP0 写入 .089/.080。V 固定再补回供体真实 MLP0，R=.930/.932，等幅错向 .287/.243，两个问序和两种读出精度均过预设门。异色改选重现 34/39 和 13/14，额外改选 16 和 0。同色也恢复 .879/.880，原来答对的有向条件损伤 13/212 和 7/148。支持来源 V 经 B0 注意力与 MLP 写入影响局部效应，整段补回不能证明唯一性、物种寻址或颜色存储。
+
+**[名称末位](tests/gpt5/result/p4542/effects/local/effects.csv)。** 只读不同词片 R=.826/.827，单换 V .722/.703、K .252/.266。只换原始嵌入差 −.003/.016，换去掉原始行差的加工状态 .952/.946。开发科冻结的 16 头 R=.399/.416，胜等数随机及高幅值，但剩余 304 头仍 .708/.681。两边真置零候选 .561/.520，随机 .819/.792。其余 304 头加供体名末 MLP 写入可到 .905/.898。这是供体辅助的条件性救援。停止扩扫头或把 B11/H33 当作单一地址。
+
+**[事实方向](tests/gpt5/result/p4542/direction/local/direction.csv)与[偏好](tests/gpt5/result/p4542/preference/local/preferred.csv)。** W 对参考色的平均增量 .004/.014，属内置换 p=.440/.391，双向两序都正 104/382。双方原本都对仅 8/0 对，未双向改对。同色 276 对，原答对后受损 11/212 和 6/148 个有向条件。换序后同俗名首选色方向均值为正，换学名的模型偏好有弱线索。以 hs[12] 加词形及平均嵌入[跨名预报](tests/gpt5/result/p4542/transfer/local/transfer.csv)双头阻断差，4,308 对四格 R 都负。莎草 1010 的白减绿由 +.4982 到 −.0015，读出改高精度后仍 +.0144，不是稳定改色。
+
+**下一步。** 不重复上述完整条件。复用 blocks.npz、input.npz、causal.npz、chain.npz、P4531 的 span0/12。先按同属、同色、等词片、自然分差匹配，在开发科分离首个不同词片 B0 自位置 V 与对其他位置的贡献，沿 O、MLP0 的 gate/up/down 预测少量原生单元。须胜预算相当的随机、错配、词形和错向对照，并同时看来源状态、名末、最终分数与同色误伤。不能跨名时收窄为名称加工。并行补整花参考与自然行为基础。仍保留 3 科 8 种，未持久改写或重载，两目标未完成，AGENTS 长期范围未变。
+
+## 106. P4543 词片自读取、B0 近似公式和稀疏救援
+
+**[GPT5 台账](research/gpt5/docs/AGI_GPT5_MEMO.md#L8916) · [完整审计](tests/gpt5/result/p4543/final.json) · [审计程序](tests/gpt5/p4543_audit.py)。** 用户授权离线，跳过中心查重、登记、上传及归档。10 阶段，4 次成功 CUDA 日志共 669.07 秒，另一次中断约 63 秒。最终本机复算 SHA-256 c6597380e430099d613277d4d2a35ce3466ae41d87254ddc4402b43cb6ed8145，核对 448 个恢复度与损伤。用项目根 .venv 的 python -B -X utf8 -u tests/gpt5/p4543_audit.py，PYTHONPATH 含 tests/gpt5 及根目录。causal 在 B2 基线不一致，改读 replay。estimate 沿用 96 个例值失误，改读 scored 的 64 例。audit.json 是早期快照。matched 为额外 52 对配对复核，用 tests/gpt5/p4543/matched.py verify。项目盘保留 20 GiB，当前余约 25 GiB，按剩余峰值检查。
+
+**[源词片读取](tests/gpt5/result/p4543/operator/local/effects.csv)。** 同 P4542 旧 Qwen3-14B 英文整花，R 为重现局部 W−F 的平方误差改善。俗名异色 382 对，斜线为 NP2 / PN4。仅开放来源自身 V 为 .843/.858，严格较早 V 为 .332/.256。开发集对角权重>.70 的 8 头为 .805/.833，其余 32 头 .439/.406，互补上界不足以判独占。以开发科固定背景和每头系数代替 B0 的上下文读取，变化位置从嵌入经真实 V/O 和 MLP0 估计整个状态，未变位置保留 F，后续照常运行，最终 R=.848/.855，胜统一系数、错位、去注意力三个基线。分组 V 使线性项可写成 L 乘 R 两个矩阵，内宽 1024，平方奇异值累计九成需 484 项。见 [formula](tests/gpt5/result/p4543/formula/local/summary.json) 和 map.npz，不是整块秩或知识容量。
+
+**[预选 256 个单元](tests/gpt5/result/p4543/scored/local/effects.csv)。** 从固定 V 的 P 出发，每个位置按预测门控乘积差的绝对值乘 down 列范数选取。固定名单补真实值 .386/.367，嵌入预测 .592/.585，保留题干和当前词片预测 .679/.697，事后选并补真值 .878/.871。预选与事后区分。莎草首差 9413 的估计 1.725 对实测 1.637，后续 12510 为 −4.413 对 −1.996。题干预选在同色原本答对的有向条件中损伤 13/212 和 6/148，参考花色方向增量区间含零。
+
+**反例与下一步。** 379/382 俗名对从第一词片就不同，题干加自身在该位置就是完整可见前缀，后续不同词片的 NP2 名单重合率仅 .430。学名 56 对全部在后面才不同，固定公式降至 .384/.415。[同样的 52 对](tests/gpt5/result/p4543/matched/local/matched.csv)中俗名 .742/.789，学名 .459/.439，NP2 差的区间含零。先复用 replay、heads、frame 的 units.npz 与 intervene.npz，控制位置、词频、同属和原始分差，分离更早名称词片对 QK 分母和 V 内容的贡献。预报 B1–3、名末、最终分数、跨名及同色近邻误伤。停止重复首词片对照。无跨名事实地址、百万容量或持久编辑结论，未开封 3 科 8 种，AGENTS 长期范围未变。
+
+## 107. P4544 相同词片重新读取前文及名称迁移的边界
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L8977) · [审计](tests/gpt5/result/p4544/final.json) · [复算入口](tests/gpt5/p4544_audit.py)。** 本轮完全离线，未查中心、登记、上传或归档。旧 Qwen3-14B 426 种、2,996 有向行，4 行补齐排除，3 科 8 种仍封存。12 阶段，4 次串行 CUDA 日志 753.59 秒，复核 896 组 R 及损伤、96 个再形成 R。SHA-256 726a550d0a8f1b549dc84601bd6fc6e3ac49dd83b01c4c527130f3b61cffb2f7。项目根 .venv 的 python -B -X utf8 -u tests/gpt5/p4544_audit.py，PYTHONPATH 含 tests/gpt5 和项目根。accuracy 初次统计导入过深，调整导入顺序后已复算，无失败的模型读数。每组 hs12、h40 只保存新增列，前四列从 P4542 chain 的 0、1、4、5 补回。余约 22.2 GiB，严格保留 20 GiB，后续先预算剩余峰值。
+
+**[一次清除](tests/gpt5/result/p4544/scores/local/effects.csv)与[逐层阻断](tests/gpt5/result/p4544/regen/local/conditional.csv)。** A 为物名首个不同词片，B 为后续仍不同者，C 为首差后相同且不含名末者。两种莎草 1010/4458 的 274 属于 C。354 对有 C 的异色俗名，数值按物名先 / 部位先。hs[1] 将 C 清除，A/B 保留变化，C 相对 W−F 的恢复度在 hs[4] 为 .755/.761、hs[11] 为 .952/.952。把变化的 A/B 传向 C 的 K、V 逐块固定，C 差异始终零，原生最终仍 .724/.719，其他路径保留。以全开放减全固定为新目标，hs[11] 只开 V 为 .822/.814，K 为 .133/.138，固定 C 的 MLP 写入 .156/.154，仅 B1–3 开 .225/.220，仅 B4–10 开 .854/.857。支持重复读取和局部写入。只开 V 到原生最终下界 .495/.470，严格优势未过。勿混用两组分母。
+
+**[嵌入近似](tests/gpt5/result/p4544/accuracy/local/effects.csv)与[迁移反例](tests/gpt5/result/p4544/length/local/scale.csv)。** 382 对俗名，前文 QK 每头 16 坐标配 256 单元，最终 .874/.866，没胜错配 K。改用题干、自身和紧邻前一片重建整个 B0 后走真实网络，最终 .951/.948，名称第三片或以后仍有差异的 153 对为 .937/.933。学名 56 对仅 .423/.510，有 C 仅 3 对。相同 52 对跨名直接移用实测 W−F 四格全负，按科留一校准幅度也未胜零。[同色预警](tests/gpt5/result/p4544/guard/local/risk.csv)近一片整块法报中 5/11 与 6/6 个 W 误伤，物名先的双方原答对后受损 2 对均漏警。无安全改色、持久编辑或百万容量结论。
+
+**下一步。** 优先复用 routes、predict、rebuild 下的 intervene.npz、units.npz 和 rebuild 的 conditional.npy。固定同属同色、长度、频次代理、前缀及起始分差对照，比较同物种双名与错配物种，定位哪些 B4–10 的 V/O 写入和 MLP 增量能跨名预测名末及真实颜色方向。保留近一片基线和错配 K/V，若仍无跨名增量，停止在此路径加坐标，补可核实的双名自然答对与同色材料。两目标均未完成，AGENTS 长期范围不变。
+
+## 108. P4545 名称前文怎样进入名末，回答位置还读了什么 [2026-12-20 10:22]
+
+**[GPT5 记录](research/gpt5/docs/AGI_GPT5_MEMO.md#L9048) · [本地核验](tests/gpt5/result/p4545/final.json) · [复算入口](tests/gpt5/p4545_audit.py)。** 离线，未连中心、登记或归档。Qwen3-14B 旧题 475 种、同属 413 对异色和 313 对同色，双名称、双问序、双向 5,808 行，无补齐。开发 25 科 766 对另计。3 科 8 种仍封存。三次串行 CUDA 日志 681.32 秒。10 阶段成功，另有两份失败回执。route 已落盘后用错原题比较列，reconcile 误用被覆盖的 V。均保留，勿重跑。只用 [baseline](tests/gpt5/result/p4545/baseline/local/report.json) 交叉核准后的原件，5,808 行共同 15 列、自然 hs12 全等，2,996 旧行两端与 P4542 全同，bypass 再检全部 F/W。项目根 .venv 的 python -B -X utf8 -u tests/gpt5/p4545_audit.py，PYTHONPATH 含 tests/gpt5 和根。复算 3,408 项 R、1,872 项损伤、40 项跨名预测，同机两次 SHA-256 48405074efa4abf1a871c1bddf68e8e6ebc383025426ac33e1f6086c05830d11。MEMO 文件数按写入 final.json 前计，含这份 2,999 字节的清单共 58 件 745,975,098 字节。D 盘余约 21.5 GiB，先核新增峰值和 20 GiB 保留线。
+
+**[名末读前文](tests/gpt5/result/p4545/effects/local/effects.csv)。** 下列主表 382 对同末片异色俗名，原生分数，斜线依次物名先、部位先。W 在 B4–11 令名末接收对方名称前文 K、V，再仅通过 B28/H6、B30/H5 两条 V 传给回答位置。以 W 为目标，只让前 32 个头变化 R=.672/.630，胜幅度 .439/.445，补集 .399/.408 仍有作用，未过严格集中门。首位 B11/H33 单独 .003/−.006。只换 V 为 .722/.703，K 为 .252/.266，固定 MLP 为 .134/.147。按开发名单每块只开放 256 个单元 .276/.259，未胜幅度。同色组前 32 误伤 11/212、6/148。[跨名预测](tests/gpt5/result/p4545/cross/local/cross.csv)的 W 同俗名换序 .832/.835，学名与俗名互推近零，未胜同色错配。
+
+**[回答位置直接读物名](tests/gpt5/result/p4545/tail/local/scores.csv)。** 此处目标改成自然换物种的分数变化，看 donor 列。固定回答位置到 hs[12]，B12–39 指定来源，后续查询动态重算。W 仅 .160/.136，同一重建名末开放全部 K、V 为 .396/.327，除双头 V 仍 .328/.271。每层用自然名末 .504/.418，改为完整物名 .949/.960，之前所有位置 .997/.997。[整名比名末](tests/gpt5/result/p4545/tail/local/effects.csv)多 .446/.542，区间均离零。整名逐层借真实供方状态，仅定位可用路径。原本双方都答对 8/382、0/382 对，同色双方原对的 69/61 对中整名仍伤 6/1 对。[整名和自然分数的跨名预测](tests/gpt5/result/p4545/tail/local/transfer.csv)均无稳定正增益。未验证独立于词形的绑定或持久精准改色。
+
+**下一步。** 先复用 route/local 的 hs12.npy、path.npz 与 bypass/local 的 final.npz。三格已有原题、自然名末、自然整名。补单独读物名前段，按整名−前段−名末+原题算交互，分开首差片、其他差异片和相同片，分别阻断、恢复 K/V。把有因果增量的位置追到嵌入、B0、浅中层 V/O 和门控写入。检验仅凭输入与浅层能否在留科上预测，停给双头路径加坐标。补可靠双名自然答对和同色近邻，继续分列模型偏好与事实。长期规则未变。
