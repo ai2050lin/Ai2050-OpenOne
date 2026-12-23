@@ -5,6 +5,8 @@ import http from 'http'
 import { spawn } from 'child_process'
 import { existsSync, mkdirSync, openSync } from 'fs'
 import { fileURLToPath } from 'url'
+import { createRequire } from 'node:module'
+const atlasReader = createRequire(import.meta.url)('./electron/colorAtlas.cjs')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -80,7 +82,7 @@ export default defineConfig({
        ③ Electron file:// 加载 dist → **必须相对**，绝对路径 /assets/... 会指到文件系统根 → 白屏
      改前 dist 实测生成 src="/assets/main-*.js"（绝对），Electron 下必然白屏。 */
   base: './',
-  plugins: [react(), autoCenter(), centerOwnedWorkspace()],
+  plugins: [react(), atlasReader.localAtlas(REPO_ROOT), autoCenter(), centerOwnedWorkspace()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

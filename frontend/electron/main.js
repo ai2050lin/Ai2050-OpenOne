@@ -462,6 +462,16 @@ if (storageError) {
 
 ipcMain.handle('ai2050:get-server', () => (readConfig() || {}).server || DEFAULT_SERVER);
 const firstRecordRoot = path.resolve(__dirname, '..', '..');
+ipcMain.handle('ai2050:color-atlas', async (event,key) => {
+  if (app.isPackaged || !mainWindow || event.sender !== mainWindow.webContents ||
+      !event.senderFrame || event.senderFrame.parent) return null;
+  const url = new URL(event.senderFrame.url);
+  if (url.protocol !== 'file:' || fileURLToPath(url) !== path.join(__dirname,'..','dist','index.html')) return null;
+  try {
+    const bytes = await require('./colorAtlas.cjs').readAtlas(firstRecordRoot,key);
+    return new Uint8Array(bytes);
+  } catch { return null; }
+});
 const firstRecordOutput = path.join(firstRecordRoot, 'tests', 'glm5', 'result', 'clt_first_record_path_v1');
 const firstRecordPython = path.join(firstRecordRoot, '.venv', 'Scripts', 'python.exe');
 const firstRecordEntry = path.join(firstRecordRoot, 'tests', 'glm5', 'clt_first_record_desktop.py');

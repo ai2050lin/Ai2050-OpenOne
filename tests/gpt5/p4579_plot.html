@@ -1,0 +1,83 @@
+<div id="read79" class="tabular-nums">
+  <style>
+    #read79{font:14px/1.55 system-ui,sans-serif;color:var(--foreground,CanvasText);background:var(--background,Canvas);color-scheme:light dark;font-variant-numeric:tabular-nums}
+    #read79 h3{margin:0 0 12px;font-size:16px;font-weight:500}
+    #read79 .lane{display:grid;grid-template-columns:86px minmax(22px,1fr) 72px 36px;gap:8px;align-items:center;margin-top:9px}
+    #read79 .track{height:12px;position:relative;background:color-mix(in srgb,currentColor 7%,transparent)}
+    #read79 .track i,#read79 .track b{display:block;position:absolute;height:100%}
+    #read79 .track i{width:1px;opacity:.5;background:currentColor}
+    #read79 .n79{text-align:right}
+    #read79 .detail79{grid-column:2/-1;font-size:12px;text-align:right;margin-top:-7px}
+    #read79 .detail79:empty{display:none}
+    #read79 .help79{font-size:12px;opacity:.85;margin-top:12px}
+    #read79 .lane:first-child{font-size:12px}
+  </style>
+  <h3>B26–31 · 花色分差恢复率</h3>
+  <div class="viz-controls">
+    <label class="form-label">提问前缀<select class="form-select"><option>长模板</option><option>短模板</option></select></label>
+    <label class="form-label">起点与前段读取<select class="form-select"><option>受损 · 原历史</option><option>受损 · 已接回前段</option><option>正常 · 原历史</option><option>正常 · 前段受损</option></select></label>
+    <label class="form-label">干预变量<select class="form-select"><option>查询、键和值</option><option>前段历史交换</option></select></label>
+    <label class="form-check"><input class="form-check-input" type="checkbox"><span class="form-check-label">按科 95% 区间</span></label>
+  </div>
+  <div id="lanes79" aria-live="polite"></div>
+  <div class="help79" id="key79"></div>
+  <div class="help79">误差下降率 · 每模板 2,320 题　｜　单株首选色 · Aristida patula 学名，前文强调花</div>
+</div>
+<script>
+(()=>{
+ const data=__DATA79__
+ const host=document.getElementById('read79')
+ const [frame,mode,method]=host.querySelectorAll('select')
+ const show=host.querySelector('input')
+ const box=host.querySelector('#lanes79')
+ const foot=host.querySelector('#key79')
+ const pct=x=>(100*x).toFixed(2)+'%'
+ function cell(tag,cls,text){
+   const e=document.createElement(tag)
+   e.className=cls
+   e.textContent=text
+   return e
+ }
+ function draw(){
+   const k=mode.selectedIndex
+   const rows=data[frame.selectedIndex][k][method.selectedIndex]
+   const lo=Math.min(0,...rows.map(a=>a[1]))
+   const hi=Math.max(0.01,...rows.map(a=>a[1]))
+   const at=v=>100*(v-lo)/(hi-lo)
+   box.replaceChildren()
+   const head=cell('div','lane','')
+   head.append(cell('span','','替换项'),cell('span','','群体'),cell('span','n79','恢复率'),cell('span','n79','单株'))
+   box.append(head)
+   for(const [label,v,l,h,top] of rows){
+     const row=cell('div','lane','')
+     const track=cell('div','track','')
+     const fill=cell('b','','')
+     const zero=cell('i','','')
+     zero.style.left=at(0)+'%'
+     fill.style.left=at(Math.min(v,0))+'%'
+     fill.style.width=Math.abs(at(v)-at(0))+'%'
+     fill.style.background=v<0?'var(--red,IndianRed)':'var(--viz-series-1,Teal)'
+     track.append(fill,zero)
+     row.append(cell('span','',label),track,cell('span','n79',pct(v)),cell('span','n79',top),cell('span','detail79',show.checked?'['+pct(l)+', '+pct(h)+']':''))
+     box.append(row)
+   }
+   foot.textContent=(method.selectedIndex?'目标为同题的另一段读取历史，分母为两种历史的分差平方和':'目标为'+(k<2?'正常输出':'受损输出')+'，分母为正常与受损的分差平方和')+'　·　刻度 '+pct(lo)+' 至 '+pct(hi)
+ }
+ function restore(s){
+   const p=s?.privateContent
+   if(p&&[0,1].includes(p.f)&&[0,1,2,3].includes(p.k)){
+     frame.selectedIndex=p.f
+     mode.selectedIndex=p.k
+     method.selectedIndex=p.m===1?1:0
+     show.checked=!!p.show
+   }
+   draw()
+ }
+ restore(window.openai?.widgetState)
+ for(const el of [frame,mode,method,show])el.addEventListener('change',()=>{
+   draw()
+   window.openai?.setWidgetState?.({modelContent:{phase:4579,frame:frame.selectedIndex,condition:mode.selectedIndex,method:method.selectedIndex},privateContent:{f:frame.selectedIndex,k:mode.selectedIndex,m:method.selectedIndex,show:show.checked}})?.catch(()=>{})
+ })
+ window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+})()
+</script>

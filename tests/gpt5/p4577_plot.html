@@ -1,0 +1,87 @@
+<div id="mid77" class="tabular-nums">
+  <style>
+    #mid77{font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--foreground,CanvasText);background:var(--background,Canvas);color-scheme:light dark;--line:color-mix(in srgb,currentColor 12%,transparent)}
+    #mid77 h3{font-weight:550;font-size:16px;margin:0 0 10px}
+    #mid77 section{margin:14px 0 6px;display:grid;gap:7px}
+    #mid77 .row77{display:grid;grid-template-columns:116px 1fr 58px 114px;align-items:center;gap:10px}
+    #mid77 .track{position:relative;height:16px;background:var(--line)}
+    #mid77 .track i,#mid77 .track b,#mid77 .track em{position:absolute;top:0;height:100%;display:block}
+    #mid77 .track i{width:1px;background:currentColor;opacity:.45}
+    #mid77 .track em{top:7px;height:2px;background:currentColor}
+    #mid77 .num77{text-align:right}
+    #mid77 .range77{font-size:12px;text-align:right}
+    #mid77 .small77{font-size:12px}
+    #mid77 .mini77{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+    @media(max-width:520px){#mid77 .row77{grid-template-columns:94px 1fr 54px;gap:2px 6px;font-size:13px}#mid77 .range77{grid-column:2/4}#mid77 section{gap:3px}}
+  </style>
+  <h3>完整物名对花色回答的作用 · P4577</h3>
+  <div class="mini77">
+    <label class="form-label">植物
+      <select class="form-select" id="gen77"><option>新属 · 438 种</option><option>旧属 · 142 种</option></select>
+    </label>
+    <label class="form-label">前文
+      <select class="form-select" id="frame77"><option>旧模板</option><option selected>新模板</option></select>
+    </label>
+    <label class="form-label">干预
+      <select class="form-select" id="way77"><option>从受损恢复正常</option><option>从正常移入损伤</option></select>
+    </label>
+  </div>
+  <div class="small77">11 色分差的平方误差下降率 · 横线为按科重采样的逐项 95% 区间</div>
+  <section id="bars77" aria-live="polite"></section>
+  <div class="small77">正值更接近目标，负值更远。除标注层段外均干预 B8–19。各行不能相加。</div>
+  <script>
+  (()=>{
+    const root=document.getElementById('mid77')
+    const data=__PLOT77__
+    const controls=[...root.querySelectorAll('select')]
+    const target=root.querySelector('#bars77')
+    const labels=['物名 K','物名 V','完整选择权重','物名 K + V','只给换行','给其余六处','只给最后位置','只读物名末片','读其余词片','B20–39 读取','B8–39 读取']
+    const all=data.flat(4)
+    const lo=Math.min(0,Math.floor(Math.min(...all)*10)/10)
+    const hi=Math.max(1,Math.ceil(Math.max(...all)*10)/10)
+    const x=v=>100*(v-lo)/(hi-lo)
+    function draw(){
+      const [g,f,d]=controls.map(el=>el.selectedIndex)
+      target.replaceChildren()
+      data[g][f][d].forEach(([v,left,right],j)=>{
+        const row=document.createElement('div')
+        row.className='row77'
+        const name=document.createElement('span')
+        name.textContent=labels[j]
+        const track=document.createElement('div')
+        track.className='track'
+        track.setAttribute('aria-hidden','true')
+        const bar=document.createElement('b')
+        bar.style.left=Math.min(x(v),x(0))+'%'
+        bar.style.width=Math.abs(x(v)-x(0))+'%'
+        bar.style.background=v>=0?'var(--viz-series-1,Highlight)':'var(--viz-series-2,GrayText)'
+        const line=document.createElement('em')
+        line.style.left=x(left)+'%'
+        line.style.width=(x(right)-x(left))+'%'
+        const origin=document.createElement('i')
+        origin.style.left=x(0)+'%'
+        track.append(bar,line,origin)
+        const amount=document.createElement('span')
+        amount.className='num77'
+        amount.textContent=(v*100).toFixed(1)+'%'
+        const range=document.createElement('span')
+        range.className='range77'
+        range.textContent='['+(100*left).toFixed(1)+', '+(100*right).toFixed(1)+']%'
+        row.append(name,track,amount,range)
+        target.append(row)
+      })
+    }
+    function restore(state){
+      const values=state?.privateContent?.p77
+      if(Array.isArray(values))controls.forEach((el,j)=>{if([0,1].includes(values[j]))el.selectedIndex=values[j]})
+      draw()
+    }
+    controls.forEach(el=>el.addEventListener('change',()=>{
+      draw()
+      window.openai?.setWidgetState?.({modelContent:{phase:4577,selection:controls.map(s=>s.selectedOptions[0].textContent)},privateContent:{p77:controls.map(s=>s.selectedIndex)}})?.catch(()=>{})
+    }))
+    restore(window.openai?.widgetState)
+    window.addEventListener('openai:set_globals',ev=>{if(ev.detail?.globals?.widgetState)restore(ev.detail.globals.widgetState)})
+  })()
+  </script>
+</div>

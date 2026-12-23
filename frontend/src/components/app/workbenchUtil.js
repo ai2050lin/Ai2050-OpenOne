@@ -170,7 +170,7 @@ export function writeState(input,{push=false,run,snapshot,record}={}) {
     }else{if(trace)q.set('context_trace',trace);q.delete('trace');}
     if(st.lens!=='spatial')for(const k of ['pmodel','pblock','pkind','phead','punit','prow','pcol','artifact','feature',
       'tblock','thead','tunit','ttab','sblock','smodule','sindex','smode','scoord','strace','straceb','spos','sposb','sposrun','spanel',
-      'observeMode','observeTab','observePlugin','observeFullscreen','headCase'])q.delete(k);
+      'observeMode','observeTab','observePlugin','observeFullscreen','headCase','colorAtlas','caView','caGroup','caMode','caObject'])q.delete(k);
     if(url.href!==window.location.href)window.history[push?'pushState':'replaceState'](null,'',url);
     window.dispatchEvent(new Event('research-context'));
   }catch{/* Read-only address bars keep component state. */}

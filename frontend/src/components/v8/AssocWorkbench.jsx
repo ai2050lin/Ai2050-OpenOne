@@ -205,7 +205,9 @@ function consoleTabsFor(mode, recordSearch) {
 /* ---------- 主组件 ---------- */
 const ThreeCueComparison = lazy(() => import('./ThreeCueComparison.jsx'));
 
+const ColorWorkspace = lazy(() => import('./colorAtlas/AtlasWorkspace.jsx'));
 export default function AssocWorkbench({ mode, onMode, contextBar, children, workspaceMode = 'analysis', modelKey, onModel, routeView, paramTab, archiveView, renderArchive, methodItems = [], historyContent }) {
+  const [showColors,setShowColors]=useState(()=>new URLSearchParams(window.location.search).get('colorAtlas')==='1');
   const consoleRef = useRef(null), pluginsRef = useRef(null), panelRef = useRef(null);
   const sceneRef = useRef(null);
   const canvasSurfaceRef = useRef(null), nativeSurfaceRef = useRef(null), consoleToggleRef = useRef(null);
@@ -1472,14 +1474,29 @@ export default function AssocWorkbench({ mode, onMode, contextBar, children, wor
     {models.map(model=><option key={model.model_snapshot} value={model.model_snapshot}>{shortModel(model.model)} · {model.model_snapshot.slice(0,8)}</option>)}
     <optgroup label="外部公开图谱"><option value={PUBLIC_ATLAS}>Qwen3.6-35B-A3B · 3D / Goodfire</option></optgroup>
   </select></label>;
+  const observationBar=<div className="ow-mode-bar">
+    <h2>模型分析</h2>
+    {publicAtlas&&!showColors?publicModel.modePicker:<div role="group" aria-label="观察模式">{WORKSPACE_MODES.map(([id,label])=>
+      <button type="button" key={id} aria-pressed={!showColors&&observeMode===id} onClick={()=>{
+        if(showColors){setShowColors(false);saveView({colorAtlas:null,caView:null,caGroup:null,caMode:null,caObject:null});if(publicAtlas)leavePublicAtlas()}
+        chooseObserveMode(id)
+      }}>{label}</button>)}
+      <button type="button" aria-pressed={showColors} onClick={()=>{
+        if(max)changeFullscreen(false)
+        setShowColors(true);saveView({colorAtlas:'1'})
+      }}>颜色知识图谱</button>
+    </div>}
+  </div>;
+  if(showColors)return <div className="v8-route aw ow-graph" aria-label="模型分析">
+    <section ref={sceneRef} tabIndex={-1} aria-label="模型运行 3D 场景" className="aw-space">
+      {observationBar}
+      <Suspense fallback={<p role="status">正在载入颜色图谱…</p>}><ColorWorkspace/></Suspense>
+    </section>
+  </div>;
   return <div className="v8-route aw ow-graph" aria-label="模型分析">
     {!publicAtlas && !dimensionsReady && <p className="v8-note" role="status">{workspaceCatalog.loading?'正在读取中心模型目录…':workspaceCatalog.error||'中心尚未登记当前快照的完整模型结构。'}</p>}
     <section ref={sceneRef} tabIndex={-1} aria-label="模型运行 3D 场景" data-atlas={publicAtlas?'goodfire':undefined} className={'aw-space'+(max?' max':'')+(fieldOpen?' ow-field-open':'')}>
-        <div className="ow-mode-bar">
-          <h2>模型分析</h2>
-          {publicAtlas?publicModel.modePicker:<div role="group" aria-label="观察模式">{WORKSPACE_MODES.map(([id,label])=>
-            <button type="button" key={id} aria-pressed={observeMode===id} onClick={()=>chooseObserveMode(id)}>{label}</button>)}</div>}
-        </div>
+      {observationBar}
       <div className="ow-workspace-stage">
         <div className="ow-viewport">
         <div className="ow-stage-nav">

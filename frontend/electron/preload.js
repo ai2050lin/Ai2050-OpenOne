@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('ai2050Desktop', {
   mode,
   server: config.apiBase,
   getServer: () => ipcRenderer.invoke('ai2050:get-server'),
+  readColorAtlas: key => ipcRenderer.invoke('ai2050:color-atlas', key),
   checkCache: (bytes, interactive) => ipcRenderer.invoke('ai2050:cache-check', { bytes, interactive }),
   saveCaseResults: (bytes, sha) => ipcRenderer.invoke('ai2050:save-case-results', { bytes, sha }),
   firstRecordArchive: {
