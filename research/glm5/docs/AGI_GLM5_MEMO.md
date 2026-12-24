@@ -41121,7 +41121,7 @@ qwen：g_f3suff ✅（0.934）g_spec ❌（0.934−0.958=−0.024<0.15）g_stmts
 
 ## Phase 4323: NORM CONTROLLED CROSSFRAME INJECTION [2026-12-16 15:43]
 
-# Phase 4323 正文
+### Phase 4323 正文
 
 ### 判决
 
@@ -41162,7 +41162,7 @@ PREREG v1.1（15:42，先于任何门值）：v1 的 mean-of-unit-deltas 轴估�
 
 ## Phase 4325: LEDGER THREE FACTOR SEPARATION [2026-12-16 15:58]
 
-# Phase 4325 正文
+### Phase 4325 正文
 
 ### 判决
 
@@ -41195,7 +41195,7 @@ glm4-9b .491/.093/.091/.013/.104/2.913；qwen3-14b .538/.085/.072/.013/.096/2.96
 
 ## Phase 4324: FEATURE MAPPING FRAME GRID SCAN [2026-12-16 16:06]
 
-# Phase 4324 正文
+### Phase 4324 正文
 
 ### 判决
 
@@ -41237,7 +41237,7 @@ glm4-9b .491/.093/.091/.013/.104/2.913；qwen3-14b .538/.085/.072/.013/.096/2.96
 
 ## Phase 4326: THEORY COMPOSITION v3.37 [2026-12-16 16:07]
 
-# Phase 4326 正文
+### Phase 4326 正文
 
 ### 理论 v3.37 落盘
 
@@ -41261,7 +41261,7 @@ glm4-9b .491/.093/.091/.013/.104/2.913；qwen3-14b .538/.085/.072/.013/.096/2.96
 
 ## Phase 4327: BLIND PREDICTION 5 MOOD LAYER TEST [2026-12-16 16:29]
 
-# Phase 4327 正文
+### Phase 4327 正文
 
 ### 判决
 
@@ -43077,25 +43077,25 @@ dose_dir（u·步均值 U_src 投影方向）。
 
 ## Phase 4378: RAND RESIDUAL 3FACTOR DECOMP [2026-12-16 23:00]
 
-# Phase 4378 — RAND RESIDUAL 3FACTOR DECOMP（零 GPU）
+## Phase 4378 — RAND RESIDUAL 3FACTOR DECOMP（零 GPU）
 
-## 预注册
+### 预注册
 p4378_PREREG_v1.md（sha256 冻结于 report）。三因子：F-NLIN（基线线性-模型读出一致）/F-BASE（基线线性 margin 四分位）/F-PROTO（逐步原型重算）。
 
-## 装置
+### 装置
 P4370 raw（8 方向×4 步 am）+ P4338 states（Hr）+ P4342 base（valid）+ P4372 report（rule_mode 与原型口径）。规则与剂量与 P4372 完全同构（锚：coord_acc dev=6.97e-07/2.03e-05 位级）。
 
-## 结果（判决映射按预注册）
+### 结果（判决映射按预注册）
 - **qwen = BIMOD_BASE**：F-BASE 过门（spread 0.2108 ≥ 0.15；band_acc [0.474, 0.432, 0.528, 0.643]）——但**非单调**，仅最高 margin 带抬高（0.643），Spearman 仅 0.144，证据属性弱；F-NLIN 句级 gap 0.147（贴门未过 0.15）且方向级 ρ=−0.045 败；F-PROTO gain 0.002 败。
 - **gemma = BIMOD_UNRESOLVED**：三因子全败（nlin gap 0.006/proto −0.018/base spread 0.143 非单调）。
 - coord_acc 池化：qwen 0.520 / gemma 0.456。
 
-## 解释与登记
+### 解释与登记
 - P4372 双峰残差（qwen 逐方向 0→0.99）**未被三候选因子闭合**：基线位形只有弱非单调证据（qwen 顶带），读出非线性只在句级弱效应、无方向级相关，原型偏差无贡献。
 - 残差主体仍开放；新候选（登记）：逐句基线**全维**位形（不止 U_src 3 维）、读出侧 token 级非线性、方向×句位形交互项。
 - 判决机械映射保留 BIMOD_BASE（qwen）——MEMO 引用时应注明「非单调、仅顶带、弱证据」。
 
-## 教训
+### 教训
 - argparse --model 必须给 default（selftest 不传模型）；
 - Q 生成维度必须用隐空间维（Hid.shape[1]），b.shape[1] 是坐标维 3；
 - 死代码 `X if False else None` 残留审查入 selftest 前检查单。
@@ -43103,77 +43103,77 @@ P4370 raw（8 方向×4 步 am）+ P4338 states（Hr）+ P4342 base（valid）+ 
 
 ## Phase 4379: CONTENT READ TO AXIS DISPLACEMENT MAP [2026-12-16 23:00]
 
-# Phase 4379 — CONTENT READ TO AXIS DISPLACEMENT MAP（零 GPU）
+### Phase 4379 — CONTENT READ TO AXIS DISPLACEMENT MAP（零 GPU）
 
-## 预注册
+### 预注册
 p4379_PREREG_v1.md（sha256 冻结于 report）。中介假设：P4374 内容身份改写是否经由类对轴坐标位移实现。
 
-## 装置
+### 装置
 映射源=P4371 ax{j}_c4 自投影臂按 sign(proj_j) 分层取 majority；主检验=被注入行位移坐标 d=λ·(D_inj@U_src.T) 主导轴端点规则 vs P4374 观测 am（fullD/wrong/samed 三臂）。主导轴规则对逐行正标量 λ 不敏感（方向不变），λ 重构误差不影响判决。
 
-## 主结果（判决按预注册）
+### 主结果（判决按预注册）
 - **双模型 MAPPING_WEAK**：端点映射纯度不足（qwen min 0.577 / gemma 0.654 < 0.8 门），map_acc 不可估计（nan 门控）。
 - off-axis 能量比 median：qwen 0.332 / gemma 0.602——donor delta 在三根类对轴上的坐标能量占比有限，主体在 U_src 外。
 
-## 补充分析（exploratory，剂量阈值分层）
+### 补充分析（exploratory，剂量阈值分层）
 - 阈值化（|proj_j| ≥ 逐轴 median）后纯度仍不足（qwen 0.616 / gemma 0.707）。
 - qwen：fullD map_acc 0.585 vs 基线 0.345（**+0.240**，超基线门 0.15 但远低于 0.8 确定性门）→ 若映射可靠应为 PARTIAL_AXIS_MEDIATION；gemma：0.433 vs 0.390（+0.043）→ 无中介迹象。
 - **交叉验证**：qwen ax0 端点（+→2 家电 / −→1 动物）与 P4363 纯推臂吸引子精确一致；gemma ax1_m（→0）与 P4363（−→水果 2）不一致——自投影臂低剂量行保留 ks 污染 majority。
 
-## 结论
+### 结论
 - 内容身份效应**只有部分经轴坐标中介**（qwen 弱信号），主体通道在 U_src 外（off-axis 能量 67%/40%）——P4371「fullD=换读内容级 trivial 写入」的通道定位进一步收窄：不是轴坐标位移主导，具体 off-axis 通道（读出侧直接 token 通路/高维位形）开放。
 - 方法教训：**自投影放大臂不能当纯轴推臂用**（剂量随行自身投影衰减，端点 majority 被 ks 保留污染）；纯端点映射必须均匀剂量臂（P4363 式 sign*g*d0_med*w）。登记：三轴均匀剂量端点映射采集（GPU 小候选，~10s）。
 
-## 判决引用规则
+### 判决引用规则
 引用本相位一律以 MAPPING_WEAK 为正式判决；补充分析数字须带 exploratory 标注。
 
 
 ## Phase 4380: PURE AXIS ENDPOINT MAP 3AXIS [2026-12-16 23:04]
 
-# Phase 4380 — PURE AXIS ENDPOINT MAP 3AXIS（GPU 小，每模型 ~12s）
+### Phase 4380 — PURE AXIS ENDPOINT MAP 3AXIS（GPU 小，每模型 ~12s）
 
-## 预注册
+### 预注册
 p4380_PREREG_v1.md（sha256 冻结于 report）。P4363 式均匀剂量纯推臂（Hr + s·γ·d0_med·U_src[j]，γ=8 主/γ=4 复核）采集 3 轴×2 符号端点，纯映射重跑 P4379 中介检验。
 
 ## 结果（判决按预注册）
 - **双模型 MAPPING_WEAK**：纯均匀剂量下端点纯度仍分化——qwen 轴0/轴1 纯（1.00/0.98/1.00/1.00）但**轴2 无确定性吸引子**（0.458/0.574，贴 1/3 机会水平上方）；gemma 5/6 端点纯（1.0×5）但 ax0+ 0.699。
 - **新结构发现**：「每根类对轴都是方向可读确定性吸引子」不成立——确定性子轴=类对轴（P4364 已证与类对连接轴同源者），非主导轴的源子空间轴（qwen 轴2）大剂量不塌缩到单类。律 2 v3.13「类方向控制全谱」条款需限定为确定性子轴。
 
-## 补充分析（exploratory，纯端点受限映射）
+### 补充分析（exploratory，纯端点受限映射）
 - qwen：fullD 可预测行 63.8%，其中端点预测命中 **0.682**（基线 0.345，+0.34 部分中介）；**wrong 臂可预测 54.3%、命中 0.926**——错类 donor 改写主要由轴位移引导（P4374 内容身份的通道定位精确化：轴位移是主要可读通道）。
 - gemma：可预测 95.9% 但命中 0.433≈基线 0.390——**方向→结果解耦**（gemma 位移方向不决定塌缩类，与其 fullD 效应弱一致）。
 
-## 结论
+### 结论
 - P4379 中介问题定案=**模型分化**：qwen 部分中介（轴位移为主要可读通道，wrong 臂 0.926），gemma 无中介（解耦）。正式判决 MAPPING_WEAK（端点纯度门）保留，引用数字须带 exploratory 标注。
 - γ=4 复核臂已落盘 raw（ax{j}{s}_g4_am/hist）可复用。
 - 教训：后台重定向目标目录须先 mkdir；CLS_TOKEN1 在 p4314 非 p4319。
 
-## 引用规则
+### 引用规则
 引用「全轴确定性」一律以本相位为准：确定性子轴限定+qwen 轴2 反例。
 
 
 ## Phase 4381: THEORY COMPOSITION v3.54 [2026-12-16 23:05]
 
-# Phase 4381 — THEORY COMPOSITION v3.54
+### Phase 4381 — THEORY COMPOSITION v3.54
 
 并入 P4378/P4379/P4380。律 2 升 v3.14：⑦′确定性子轴条款（类对轴=方向可读控制柄，qwen 轴2 大剂量无确定性吸引子反例——「全谱」限定）；⑧′双层机制通道分层（qwen=轴位移主要可读通道[wrong 臂 0.926]+off-axis 残余 / gemma=方向-结果解耦，表述限定 qwen 证据）；⑨ rand 残差条款（部分坐标可读、机制未闭合，禁止机制级引用）。理论现役 THEORY_COMPOSITION_v3.54。三条可检验预测登记（qwen 轴2 塌缩漂移复采/gemma 方向-结果互信息≈0/wrong 臂子轴分层）。方法规范增量=均匀剂量端点臂强制+逐子轴纯度报告强制。
 
 
 ## Phase 4382: WRONG DONOR SUBAXIS STRATIFY [2026-12-16 23:10]
 
-# Phase 4382 — WRONG DONOR SUBAXIS STRATIFY（预测③，零 GPU）
+## Phase 4382 — WRONG DONOR SUBAXIS STRATIFY（预测③，零 GPU）
 
-## 预注册
+### 预注册
 p4382_PREREG_v1.md（sha256 冻结于 report）。预测③：wrong-donor 改写在确定性子轴（P4380 纯度≥0.9 端点）上应强于非确定性子轴。
 
-## 结果
+### 结果
 - **qwen = PRED3_FAIL**（gap=0.0887 < 0.15 门）：donor_kd 确定组 0.910 vs 非确定组 0.821——**改写在非确定性子轴（轴2）上几乎同样有效**。逐步全表落盘（含 own_kd 分层：非确定组 own_kd=0.0，确定组 0.0——wrong 臂两owns 均 0 符合 P4374）。
 - **gemma = PRED3_NOT_ESTIMABLE**：其唯一非确定端点 (0,+) 上无任何被注入行的位移主导（位移主导轴从不=轴0 正向）——覆盖为零，登记为事实。
 
-## 解释与条款修正
+### 解释与条款修正
 预测③败 → **P4380 补充解读再修正**：「轴位移是 qwen 内容身份改写的主要可读通道」过强——改写本身不依赖确定性轴通道（轴2 上 donor 改写 0.82），端点规则 0.926 的命中只说明**确定性子轴上位移方向与结果相关**，而非改写**经由**该通道。条款⑧′弱化：轴位移=qwen 改写结果的**相关读数**（部分），非必需中介；off-axis/内容直接通道仍开放。
 
-## 教训
+### 教训
 - selftest toy 期望值必须手算两遍（本轮 trap-1 又错一次）；
 - 分组可能全空（gemma 单一非确定端点零覆盖）——pooled 必须容错 NOT_ESTIMABLE。
 
