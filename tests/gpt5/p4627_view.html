@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P4627　条件化语义场图谱</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 system-ui,sans-serif;background:#f1f4f7;color:#142b41}main{max-width:1040px;margin:auto;padding:2.3rem 4%}section{background:white;border-radius:14px;padding:1.3rem;margin:1rem 0}h1,h2,p{margin:0 0 .5rem}h2{font-size:1.2rem}header{color:#046b63;font-weight:650;letter-spacing:.08em}small,aside{color:#475e73}label{display:inline-flex;flex-direction:column;gap:.25rem;margin:.3rem .5rem .4rem 0;max-width:100%}select,button{background:white;border:1px solid #9eacba;padding:.55rem;color:inherit;border-radius:7px;font:inherit;max-width:100%}button{cursor:pointer}button[aria-pressed=true]{background:#154d68;color:white}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:.42rem;border-bottom:1px solid #e2e9ef}td:first-child,th:first-child{text-align:left}figure{margin:.7rem 0}.plot{height:154px;display:flex;gap:3px;align-items:end;background:linear-gradient(0deg,#e2ebf1 1px,transparent 1px);background-size:100% 25%}.bin{display:flex;align-items:end;gap:1px;height:100%;flex:1}.bin i{width:50%;display:block}.a{background:#157a70}.b{background:#b45825}.key{display:inline-block;width:.9rem;height:.7rem;margin-right:.3rem}.axis{display:flex;justify-content:space-between}.meter{display:inline-block;background:#e4edf2;height:9px;width:100%;vertical-align:middle}.meter i{display:block;height:100%;background:#155e80}.wrap{overflow:auto}.arms{display:flex;gap:.45rem;flex-wrap:wrap;margin:.5rem 0}.focus{background:#e2f4f0}summary{cursor:pointer;font-weight:600}#focus{padding:.7rem;background:#f0f6fa}a{color:#086460}code{word-break:break-word}footer{margin-top:1rem} @media(max-width:540px){section{padding:.8rem}.plot{gap:1px}th,td{padding:.28rem;font-size:13px}}
+</style>
+<main><header>QWEN3-14B　／　P4627　·　离线研究</header>
+<h1>提示出现的时间，如何改变物名读取</h1>
+<aside>自然状态、干预效果与有标签事实分开查看。所有数值来自同一个模型快照。层号表示进入该块前的残差状态，hs40 取末块输出。</aside>
+<section>
+<h2>01　自然前向 · 物间差怎样随属性改变</h2>
+<label>对象<select id="panel"><option value="alias">38 科双名</option><option value="two">31 科花叶双标签</option><option value="order">38 属叶序</option></select></label>
+<label>观察量<select id="stat"><option value="1">花色与叶色的交互</option><option value="2">叶色与叶序的交互</option><option value="3">花色换问法</option><option value="0">花色物间差</option></select></label>
+<label>位置<select id="role"><option value="0">完整物名</option><option value="1">回答前末位</option></select></label>
+<label>纵轴<select id="scale"><option value="1">log(1 + 范数)</option><option value="0">线性范数</option></select></label>
+<figure><div><span class="key a"></span>先物名　<span class="key b"></span>先属性　<span id="max"></span></div><div class="plot" id="layers"></div>
+<div class="axis"><small>hs0</small><small>8</small><small>16</small><small>24</small><small>32</small><small>40</small></div></figure>
+<small>交互取两属性下 A−B 的向量差，再算欧氏范数。层间尺度可变，幅度不能替代因果贡献。先物名时，后续提示在名位不可见。</small>
+<details><summary>逐层原值</summary><table id="raw"></table></details>
+</section>
+<section>
+<h2>02　交叉干预 · 哪条来源维持了两株的差异</h2>
+<p>24 科验收组，两个名称和两种语序合并。E 表示 hs8 继承，W 表示 B8–13 新增写入，R 表示 B14–39 直接读名。按钮选中代表消去该路的物间差。</p>
+<label>属性<select id="attr"><option value="flower">花色</option><option value="leaf">叶色</option><option value="order">叶序</option></select></label>
+<label>消差覆盖<select id="wide"><option value="0">问尾 6 片</option><option value="8">名后 8 片</option></select></label>
+<div class="arms"><button id="e">E　继承</button><button id="w">W　写入</button><button id="r">R　再读</button><button id="restore">全部恢复</button></div>
+<div id="focus" aria-live="polite"></div>
+<div class="wrap"><table id="cells"></table></div>
+<small>偏移为相对自然物间差的 RMS 变化。剩余为当前差的 RMS 与自然差 RMS 之比。方向改变时两列之和可超过 100%。</small>
+<h2 style="margin-top:1.4rem">03　逐对查看 · 当前干预的候选竞争</h2>
+<label>验收科<select id="pair"></select></label>
+<label>名称<select id="form"><option>学名</option><option>俗名</option></select></label>
+<label>语序<select id="pre"><option>先物名</option><option>先属性</option></select></label>
+<div id="names"></div>
+<div class="wrap"><table id="individual"></table></div>
+<small>各题分数减去自身候选均值。双名面板只有花色目录标签，叶色和叶序只表示模型反应。候选分数未覆盖完整词表。</small>
+</section>
+<section><h2>04　异值配对 · 读名能否帮助找对答案</h2><div class="wrap"><table id="facts"></table></div>
+<small>每株取自身目录答案对另一株答案的分差，再按对平均。0 表示没有方向性优势。分别为 22 科异花色、20 属异叶序。标签只用于评分。</small>
+<p>限制到同属花色对，或去掉学名中含明显叶序提示的配对，关 R 与关 E+W 的损伤差区间都跨零。<a href="robust.json">查看逐对反例</a></p></section>
+<section><h2>05　单词片对照 · 读名与写入</h2>
+<p>先给出属性，同一词片位置放 flower、blossom、leaf 或 foliage。近、远两档将提示与另一字段交换位置。按 38 科取平均。</p>
+<div class="wrap"><table id="mass"></table></div>
+<small>前两列为最后读出位置所有头分配给物名的注意力概率，后两列为 B8–13 各层的写入差在六层花叶交互新增向量上的有符号投影。两种读数不可相加，投影仅测量方向贡献。<a href="matched.json">全部 40 层</a></small></section>
+<footer><a href="README.md">研究报告</a>　·　<a href="protocol.md">协议</a>　·　<a href="test2-effects.json">验收统计</a>　·　<a href="design.json">输入与标签</a></footer>
+</main>
+<script id="data" type="application/json">__FIELD__</script>
+<script>
+const el=id=>document.getElementById(id), data=JSON.parse(el('data').textContent)
+const names=['自然','E','W','E + W','R','E + R','W + R','E + W + R']
+const labels=['黑','蓝','棕','灰','绿','橙','粉','紫','红','白','黄','互生','对生']
+let mask=4
+const pct=v=>(100*v).toFixed(1)+'%'
+const num=v=>v.toFixed(3)
+function table(id,cols,rows,hi=-1){
+  el(id).innerHTML='<thead><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr class="'+(hi===i?'focus':'')+'">'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>'
+}
+function layers(){
+  const rows=data.atlas.levels[el('panel').value].map(r=>r.map(x=>x[+el('stat').value][+el('role').value]))
+  const scale=+el('scale').value?Math.log1p:x=>x,top=Math.max(...rows.flat())
+  el('max').textContent='上限 '+num(top)+'（原值）'
+  el('layers').innerHTML=rows.map((v,i)=>'<div class="bin" title="hs'+i+' · '+v.map(num).join(' / ')+'">'+v.map((x,k)=>'<i class="'+(k?'b':'a')+'" style="height:'+100*scale(x)/scale(top)+'%"></i>').join('')+'</div>').join('')
+  table('raw',['层','先物名','先属性'],rows.map((r,i)=>[i,...r.map(num)]))
+}
+function causal(){
+  const attr=el('attr').value,off=+el('wide').value
+  const levels=data.causal[attr].masks.slice(off,off+8)
+  const bound=Math.max(1,...levels.map(v=>v.rms))
+  for(const [i,id] of ['e','w','r'].entries())el(id).setAttribute('aria-pressed',String(!!(mask&(1<<i))))
+  el('focus').textContent=(mask?'消去 '+names[mask]:'自然前向')+'　偏移 '+pct(levels[mask].rms)+'　剩余幅度 '+pct(levels[mask].power)
+  table('cells',['消去','相对偏移','偏移量','剩余幅度'],levels.map((r,i)=>[names[i],'<span class="meter"><i style="width:'+100*r.rms/bound+'%"></i></span>',pct(r.rms),pct(r.power)]),mask)
+  const p=data.cases[+el('pair').value],f=el('form').selectedIndex,b=el('pre').selectedIndex,k=['flower','leaf','order'].indexOf(attr)
+  const z=p.scores[f][b][k],l=k===2?11:0,cols=k===2?labels.slice(11):labels.slice(0,11)
+  el('names').textContent=p.names.map((n,i)=>(i?'B　':'A　')+n[f]+(k?'':'（目录 '+labels[p.truth[i]]+'）')).join('　／　')
+  const centered=z0=>z0.map(y=>{const v=y.slice(l,l+cols.length),mean=v.reduce((a,b)=>a+b,0)/v.length;return v.map(x=>x-mean)})
+  const a=centered(z[0]),c=centered(z[off+mask])
+  table('individual',['候选','原 A','原 B','当前 A','当前 B','当前 A−B'],cols.map((name,i)=>[name,...[a[0][i],a[1][i],c[0][i],c[1][i],c[0][i]-c[1][i]].map(num)]))
+  table('facts',['消去（末六片）','花色分差','叶序分差'],names.map((n,i)=>[n,...['flower','order'].map(k=>num(data.label[k].signed[i][0]))]),off?-1:mask)
+}
+el('pair').innerHTML=data.cases.map((p,i)=>'<option value="'+i+'">'+p.group+'</option>').join('')
+for(const id of ['panel','stat','role','scale'])el(id).onchange=layers
+for(const id of ['attr','wide','pair','form','pre'])el(id).onchange=causal
+for(const [i,id] of ['e','w','r'].entries())el(id).onclick=()=>{mask^=1<<i;causal()}
+el('restore').onclick=()=>{mask=0;causal()}
+layers();causal()
+table('mass',['块','远提示','近提示','注意力投影','MLP 投影'],data.extra.shares.map((r,i)=>['B'+(i+8),...data.extra.attention[i+8].map(d=>pct(d[1])),...r.map(pct)]))
+</script></html>
