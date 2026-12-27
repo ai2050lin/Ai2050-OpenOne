@@ -1,0 +1,30 @@
+const {chromium}=require("playwright"),path=require("path"),fs=require("fs"),url=require("url"),assert=require("assert")
+const root=path.join(__dirname,"result","p4683")
+;(async()=>{
+ const browser=await chromium.launch({channel:"chrome",headless:true,args:["--disable-gpu","--disable-background-networking"]})
+ try{
+ const page=await browser.newPage({viewport:{width:1366,height:940},offline:true})
+ const errors=[]
+ page.on("pageerror",e=>errors.push(String(e)))
+ await page.goto(url.pathToFileURL(path.join(root,"atlas.html")).href)
+ const text=async sel=>page.locator(sel).innerText()
+ assert.deepStrictEqual(errors,[])
+ assert((await text('#bars')).includes('-5.93'))
+ assert.strictEqual(await page.locator('#heat button').count(),64)
+ await page.click('#order')
+ assert((await text('#input')).includes('a core of charcoal and a coating of table salt'))
+ await page.click('#role')
+ await page.click('#frame')
+ await page.selectOption('#model',{index:1})
+ await page.selectOption('#object','1720')
+ await page.locator('#heat button').last().click()
+ assert((await text('#meta')).includes('1727'))
+ assert.strictEqual(await page.locator('#unit').evaluate(x=>x.selectedIndex),63)
+ await page.setViewportSize({width:390,height:820})
+ const width=await page.evaluate(()=>document.documentElement.scrollWidth)
+ assert.deepStrictEqual(errors,[])
+ const result={width,errors,example:await text('#input'),meta:await text('#meta'),terms:await text('#terms')}
+ console.log(result)
+ fs.writeFileSync(path.join(root,'view_check.json'),JSON.stringify(result,null,2))
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
