@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P4705 · 物名方向逐题核对</title>
+<style>
+:root{color-scheme:light dark;--blue:light-dark(#186686,#71c9f0);--red:light-dark(#963d28,#ffab8f);--line:color-mix(in srgb,CanvasText 15%,Canvas)}
+body{margin:4vh auto;padding:0 4vw;max-width:900px;font:16px/1.5 system-ui,sans-serif;background:Canvas;color:CanvasText}
+h1{font-size:1.5rem;margin:0 0 12px}h2{font-size:1.04rem}
+header,nav{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+button,input,select{font:inherit;min-height:44px;background:Canvas;color:CanvasText;border:1px solid var(--line);border-radius:.45rem;padding:0 .5rem}
+button:disabled{opacity:.4}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{text-align:right;padding:6px 9px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+#prompt{font-size:1.08rem;padding-left:1rem;border-left:3px solid var(--blue)}
+#summary{font-variant-numeric:tabular-nums;color:var(--blue)}
+small{font-size:.88rem} .scroll{overflow:auto}
+td.pos{color:var(--blue)}td.neg{color:var(--red)} caption{text-align:left;font-weight:600;margin-bottom:.5rem}
+</style>
+<body>
+<header><strong>P4705</strong> / 测试组 · 六处 V · 物名打分方向 S</header>
+<h1>换指向时，哪些颜色的分数会升高？</h1>
+<nav>
+<label>模型 <select id="model"><option>Qwen3-14B</option><option>GLM-4-9B</option><option>Llama-3.1-8B</option></select></label>
+<label>索引 <input id="row" type="number" value="183" min="0" max="511"></label>
+<button id="prev">上一题</button><button id="next">下一题</button><button id="fail">下一条反向样本</button>
+</nav>
+<section aria-live="polite"><p id="prompt"></p><p id="summary"></p></section>
+<div class="scroll">
+<table>
+<caption>十一色居中分数与方向导数</caption>
+<thead><tr><th>颜色</th><th>−0.10</th><th>+0.10</th><th>实测斜率</th><th>hs[8] 预测</th><th>hs[14] 预测</th></tr></thead>
+<tbody id="values"></tbody></table></div>
+<p><small>斜率用两侧分数差除以 0.20，先计算后舍入。颜色组分数已扣除当行十一色的均值。正负剂量指向相反，原来的提问保持不变。反向样本指实测响应与改指目标的内积为负。测试组中同一物体会有多种问法。</small></p>
+<script id="source" type="application/json">@@DATA@@</script>
+<script>
+const el=id=>document.getElementById(id);
+const data=JSON.parse(el('source').textContent);
+const num=x=>(x>0?'+':'')+x.toFixed(3);
+const colors=['黑','蓝','棕','灰','绿','橙','粉','紫','红','白','黄'];
+let i=183;
+function draw(index){
+ i=Math.max(0,Math.min(511,Math.trunc(index)));
+ const group=data.rows[el('model').selectedIndex];
+ const x=group[i];
+ el('row').value=i;
+ el('prompt').textContent=data.prompt[i];
+ const cue=data.prompt[i^1].split('Look at the ')[1].split(' ')[0];
+ el('summary').textContent='改指 '+cue+'  ·  原首选 '+colors[x[0]]+'  ·  转送目标 '+colors[x[1]]+'  ·  换指增益 '+num(x[2]);
+ el('prev').disabled=i===0;
+ el('next').disabled=i===511;
+ el('fail').disabled=!group.some(y=>y[2]<0);
+ const rows=colors.map((label,j)=>{
+  const tr=document.createElement('tr');
+  const name=tr.insertCell();name.textContent=label;
+  for(let k=3;k<8;k++){
+    const v=x[k][j]/1000;
+    const c=tr.insertCell();c.textContent=num(v);
+    if(k>=5)c.className=v>0?'pos':v<0?'neg':'';
+  }
+  return tr;
+ });
+ el('values').replaceChildren(...rows);
+}
+el('row').onchange=e=>draw(Number(e.target.value)||0);
+el('prev').onclick=()=>draw(i-1);
+el('next').onclick=()=>draw(i+1);
+el('model').onchange=()=>draw(i);
+el('fail').onclick=()=>{
+ const a=data.rows[el('model').selectedIndex];
+ for(let n=1;n<=512;n++)if(a[(i+n)%512][2]<0){draw((i+n)%512);break;}
+};
+draw(i);
+</script></body></html>
