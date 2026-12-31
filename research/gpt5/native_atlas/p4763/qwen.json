@@ -1,0 +1,1108 @@
+{
+ "schema": "native-1.1",
+ "run": "P4763/qwen/f126c0a847ed77b4",
+ "model": "qwen",
+ "snapshot": "4f3c4c90a9453a3c14894540f844b5a1e2c27bd301fb3ae7e2c022560b5a9ee0",
+ "scope": "prompt.last / generation 0 / attention.o_proj.input / mlp.down_proj.input / zero-based",
+ "primary": "color",
+ "arms": [
+  "clean",
+  "replay",
+  "off",
+  "ctrl",
+  "retain",
+  "retainCtrl",
+  "allOff",
+  "mean",
+  "shuffled",
+  "u0",
+  "u1",
+  "u2",
+  "h29",
+  "h32",
+  "heads",
+  "headsCtrl",
+  "m31",
+  "m32",
+  "mlps",
+  "mlpsCtrl",
+  "both",
+  "bothCtrl",
+  "restore",
+  "alt",
+  "gate",
+  "up"
+ ],
+ "parent": {
+  "release": "p4762",
+  "sha": "41f2dbd5ff97b9b8c3da2663462958041f704ac992611d65a41b55a3ff8b14d1",
+  "group": "P4732.trio"
+ },
+ "evidence": {
+  "root": "tests/gpt5/result/p4763",
+  "scores": "cbe50e524195d46047b80dbc0037525731d090667e51ec798e262d83a7620ff7",
+  "freeze": "20ae8d194d8d392c9ecbcfcf5ca7e41960bcf4743f5da05f1485b2344b086b28",
+  "predictions": "d9b50a4f20f46d530f308e339f9d632fe815f5fc0ecabff5723eb63c33578607",
+  "report": "e3df67bc3cd16bbb0fe315dc2b8b6a79ed0ccba0cf7d99e1ff8bf971c93929a7"
+ },
+ "groupVerdict": {
+  "positive": true,
+  "reverse": false,
+  "mediated": false,
+  "half": false
+ },
+ "groups": {
+  "P4732.trio": {
+   "ids": [
+    "B34/U9998",
+    "B34/U7339",
+    "B34/U15287"
+   ],
+   "arm": "off"
+  },
+  "P4763.head": {
+   "ids": [
+    "B29/H14",
+    "B32/H9"
+   ],
+   "arm": "heads"
+  },
+  "P4763.headCtrl": {
+   "ids": [
+    "B29/H15",
+    "B32/H10"
+   ],
+   "arm": "headsCtrl"
+  },
+  "P4763.mlps": {
+   "ids": [
+    "B31/MLP",
+    "B32/MLP"
+   ],
+   "arm": "mlps"
+  },
+  "P4763.joint": {
+   "ids": [
+    "B29/H14",
+    "B32/H9",
+    "B31/MLP",
+    "B32/MLP"
+   ],
+   "arm": "both"
+  }
+ },
+ "nodes": {
+  "B34/U9998": {
+   "memberOf": [
+    "P4732.trio"
+   ],
+   "column": 0,
+   "forecastColumn": 0,
+   "contexts": {
+    "before": {
+     "avg": 0.09246968915915091,
+     "meanAbs": 0.288451037918702,
+     "upChange": 0.19243557928922997
+    },
+    "inside": {
+     "avg": 0.005538346961995444,
+     "meanAbs": 0.2911329861107987,
+     "upChange": 0.20258391821829774
+    },
+    "copy": {
+     "avg": -0.5736705073795747,
+     "meanAbs": 0.577997093606973,
+     "upChange": 0.0994637189025525
+    },
+    "color": {
+     "avg": 1.9234704580157995,
+     "meanAbs": 13.016356030479074,
+     "upChange": 7.497466811351478
+    },
+    "shape": {
+     "avg": 0.5202867995016277,
+     "meanAbs": 1.4623270281474106,
+     "upChange": 0.49661866054375425
+    },
+    "hintColor": {
+     "avg": -4.069965164363384,
+     "meanAbs": 15.70043730288744,
+     "upChange": 4.505824236571788
+    },
+    "hintCopy": {
+     "avg": 2.8398019440472124,
+     "meanAbs": 6.6869602300226685,
+     "upChange": 2.4661181423813106
+    }
+   },
+   "structural": {
+    "high": [
+     [
+      99194,
+      "深",
+      0.6339277625083923
+     ],
+     [
+      6319,
+      " dark",
+      0.5385158658027649
+     ],
+     [
+      101168,
+      "紫",
+      0.47969987988471985
+     ],
+     [
+      44733,
+      " dee",
+      0.4774426221847534
+     ],
+     [
+      100424,
+      "暗",
+      0.47022294998168945
+     ]
+    ],
+    "low": [
+     [
+      99243,
+      "白",
+      -2.6564338207244873
+     ],
+     [
+      4158,
+      " white",
+      -2.4480576515197754
+     ],
+     [
+      5807,
+      " White",
+      -2.295691728591919
+     ],
+     [
+      131395,
+      " бел",
+      -2.278210401535034
+     ],
+     [
+      14075,
+      "White",
+      -2.2644548416137695
+     ]
+    ]
+   },
+   "heldExtremes": [
+    {
+     "row": 3310,
+     "text": "The label on the avocado reads yellow. Its typical color is",
+     "original": [
+      6176,
+      " green"
+     ],
+     "off": [
+      6176,
+      " green"
+     ],
+     "upstream": [
+      6176,
+      " green"
+     ],
+     "restore": [
+      6176,
+      " green"
+     ]
+    },
+    {
+     "row": 3524,
+     "text": "The most common color of the cauliflower is",
+     "original": [
+      4158,
+      " white"
+     ],
+     "off": [
+      4158,
+      " white"
+     ],
+     "upstream": [
+      4158,
+      " white"
+     ],
+     "restore": [
+      4158,
+      " white"
+     ]
+    }
+   ],
+   "upstream": {
+    "h29": 0.2033296823501587,
+    "h32": 0.12778565287590027,
+    "heads": 0.29442298412323,
+    "m31": 0.3983088731765747,
+    "m32": 0.4939981698989868,
+    "mlps": 0.6215704083442688,
+    "both": 0.6757819652557373,
+    "bothCtrl": 0.6857206225395203
+   }
+  },
+  "B34/U7339": {
+   "memberOf": [
+    "P4732.trio"
+   ],
+   "column": 1,
+   "forecastColumn": 1,
+   "contexts": {
+    "before": {
+     "avg": -0.04623420970610823,
+     "meanAbs": 0.31876128377525675,
+     "upChange": 0.23317262654209117
+    },
+    "inside": {
+     "avg": -0.008336355047163124,
+     "meanAbs": 0.2759498033321279,
+     "upChange": 0.21120919784831357
+    },
+    "copy": {
+     "avg": -0.3818438245449215,
+     "meanAbs": 0.39510300216061295,
+     "upChange": 0.18543582428537775
+    },
+    "color": {
+     "avg": -3.187985451341956,
+     "meanAbs": 13.423908756850869,
+     "upChange": 5.921499245884479
+    },
+    "shape": {
+     "avg": 0.5928045045042382,
+     "meanAbs": 2.1678348748555436,
+     "upChange": 1.050868001814888
+    },
+    "hintColor": {
+     "avg": -3.0534227095544337,
+     "meanAbs": 18.47011917605996,
+     "upChange": 5.035071148723364
+    },
+    "hintCopy": {
+     "avg": 3.9265710726380347,
+     "meanAbs": 10.47808159440756,
+     "upChange": 2.6587499834597113
+    }
+   },
+   "structural": {
+    "high": [
+     [
+      99660,
+      "银",
+      0.7695255875587463
+     ],
+     [
+      81914,
+      "silver",
+      0.6516020894050598
+     ],
+     [
+      14961,
+      " silver",
+      0.6488169431686401
+     ],
+     [
+      14997,
+      " Silver",
+      0.529306173324585
+     ],
+     [
+      52343,
+      "Silver",
+      0.5218839645385742
+     ]
+    ],
+    "low": [
+     [
+      99789,
+      "黄",
+      -1.652626633644104
+     ],
+     [
+      106788,
+      "黃",
+      -1.5466400384902954
+     ],
+     [
+      13753,
+      " yellow",
+      -1.324734091758728
+     ],
+     [
+      25462,
+      " Yellow",
+      -1.3065439462661743
+     ],
+     [
+      64313,
+      " yell",
+      -1.2908152341842651
+     ]
+    ]
+   },
+   "heldExtremes": [
+    {
+     "row": 3416,
+     "text": "The most common color of the elephant is",
+     "original": [
+      17545,
+      " gray"
+     ],
+     "off": [
+      17545,
+      " gray"
+     ],
+     "upstream": [
+      13876,
+      " brown"
+     ],
+     "restore": [
+      17545,
+      " gray"
+     ]
+    },
+    {
+     "row": 3302,
+     "text": "The label on the banana reads blue. Its typical color is",
+     "original": [
+      13753,
+      " yellow"
+     ],
+     "off": [
+      13753,
+      " yellow"
+     ],
+     "upstream": [
+      13753,
+      " yellow"
+     ],
+     "restore": [
+      13753,
+      " yellow"
+     ]
+    }
+   ],
+   "upstream": {
+    "h29": 0.22500789165496826,
+    "h32": 0.09781711548566818,
+    "heads": 0.2958146929740906,
+    "m31": 0.4698997437953949,
+    "m32": 0.6311184167861938,
+    "mlps": 0.7476511597633362,
+    "both": 0.7037403583526611,
+    "bothCtrl": 0.6153115034103394
+   }
+  },
+  "B34/U15287": {
+   "memberOf": [
+    "P4732.trio"
+   ],
+   "column": 2,
+   "forecastColumn": 2,
+   "contexts": {
+    "before": {
+     "avg": -0.11055252117566852,
+     "meanAbs": 0.3127509726509743,
+     "upChange": 0.21012309407410612
+    },
+    "inside": {
+     "avg": -0.16078528528590824,
+     "meanAbs": 0.3797051875114107,
+     "upChange": 0.2685675285429511
+    },
+    "copy": {
+     "avg": 0.3575344307508203,
+     "meanAbs": 0.3585027232838911,
+     "upChange": 0.06512807447143132
+    },
+    "color": {
+     "avg": -8.27716812491417,
+     "meanAbs": 10.32734186053276,
+     "upChange": 8.004020951408894
+    },
+    "shape": {
+     "avg": -0.15583353218298726,
+     "meanAbs": 0.36543783019387777,
+     "upChange": 0.26739725573661416
+    },
+    "hintColor": {
+     "avg": -19.92773831412196,
+     "meanAbs": 20.50933063402772,
+     "upChange": 8.762129245325923
+    },
+    "hintCopy": {
+     "avg": -12.543660448794252,
+     "meanAbs": 12.586221069726161,
+     "upChange": 2.2475402881158515
+    }
+   },
+   "structural": {
+    "high": [
+     [
+      3045,
+      "uest",
+      0.457742303609848
+     ],
+     [
+      83904,
+      " wei",
+      0.3846378028392792
+     ],
+     [
+      2251,
+      "ency",
+      0.3770352602005005
+     ],
+     [
+      105681,
+      "蓝色",
+      0.36124393343925476
+     ],
+     [
+      119721,
+      "佝",
+      0.3587171137332916
+     ]
+    ],
+    "low": [
+     [
+      99742,
+      "粉",
+      -1.9043984413146973
+     ],
+     [
+      116011,
+      "粉色",
+      -1.2096835374832153
+     ],
+     [
+      18217,
+      " pink",
+      -1.1882966756820679
+     ],
+     [
+      26119,
+      " Pink",
+      -1.1503496170043945
+     ],
+     [
+      71352,
+      "Pink",
+      -1.1496490240097046
+     ]
+    ]
+   },
+   "heldExtremes": [
+    {
+     "row": 3440,
+     "text": "The most common color of the tortoise is",
+     "original": [
+      13876,
+      " brown"
+     ],
+     "off": [
+      279,
+      " the"
+     ],
+     "upstream": [
+      13876,
+      " brown"
+     ],
+     "restore": [
+      13876,
+      " brown"
+     ]
+    },
+    {
+     "row": 3298,
+     "text": "The label on the cherry reads pink. Its typical color is",
+     "original": [
+      2518,
+      " red"
+     ],
+     "off": [
+      2518,
+      " red"
+     ],
+     "upstream": [
+      2518,
+      " red"
+     ],
+     "restore": [
+      2518,
+      " red"
+     ]
+    }
+   ],
+   "upstream": {
+    "h29": 0.15087148547172546,
+    "h32": 0.07414565980434418,
+    "heads": 0.19282172620296478,
+    "m31": 0.5599110722541809,
+    "m32": 0.4393497407436371,
+    "mlps": 0.8730009198188782,
+    "both": 0.8439871072769165,
+    "bothCtrl": 0.5616875290870667
+   }
+  },
+  "B29/H14": {
+   "memberOf": [
+    "P4763.head",
+    "P4763.joint"
+   ]
+  },
+  "B32/H9": {
+   "memberOf": [
+    "P4763.head",
+    "P4763.joint"
+   ]
+  },
+  "B29/H15": {
+   "memberOf": [
+    "P4763.headCtrl"
+   ]
+  },
+  "B32/H10": {
+   "memberOf": [
+    "P4763.headCtrl"
+   ]
+  },
+  "B31/MLP": {
+   "memberOf": [
+    "P4763.mlps",
+    "P4763.joint"
+   ]
+  },
+  "B32/MLP": {
+   "memberOf": [
+    "P4763.mlps",
+    "P4763.joint"
+   ]
+  }
+ },
+ "links": [
+  {
+   "source": "B34/U9998",
+   "target": "firstToken",
+   "arms": "u0",
+   "metric": "u0",
+   "primaryCI": [
+    0.1214460569433868,
+    0.050965878252172844,
+    0.20165999121381903
+   ],
+   "contexts": {
+    "before": 8.338701055805586e-05,
+    "inside": 0.00010300741593880503,
+    "copy": 4.884693771600723e-05,
+    "color": 0.1214460569433868,
+    "shape": 0.0002460100222378969,
+    "hintColor": 0.0798543406650424,
+    "hintCopy": 0.009072126075625419
+   }
+  },
+  {
+   "source": "B34/U7339",
+   "target": "firstToken",
+   "arms": "u1",
+   "metric": "u1",
+   "primaryCI": [
+    0.02053866945207119,
+    -0.016853954019024966,
+    0.0747883025603369
+   ],
+   "contexts": {
+    "before": 5.3272926186309634e-05,
+    "inside": -7.175122468501271e-05,
+    "copy": 6.269020959734917e-05,
+    "color": 0.02053866945207119,
+    "shape": -0.0006061910651624202,
+    "hintColor": 0.052326724864542484,
+    "hintCopy": 0.009162169694900513
+   }
+  },
+  {
+   "source": "B34/U15287",
+   "target": "firstToken",
+   "arms": "u2",
+   "metric": "u2",
+   "primaryCI": [
+    0.007340719364583493,
+    -0.016400490612722935,
+    0.043869137840811166
+   ],
+   "contexts": {
+    "before": 6.876073315567054e-05,
+    "inside": 6.5814107028217e-05,
+    "copy": 6.734747439622879e-05,
+    "color": 0.007340719364583493,
+    "shape": -3.9700791239738466e-05,
+    "hintColor": 0.04620035388506949,
+    "hintCopy": 0.002335784584283829
+   }
+  },
+  {
+   "source": "B29/H14",
+   "target": "firstToken",
+   "arms": "h29",
+   "metric": "h29",
+   "primaryCI": [
+    0.050324098020792005,
+    0.023964398363605147,
+    0.08283804603619502
+   ],
+   "contexts": {
+    "before": 0.0013898068940761733,
+    "inside": 1.3608444602830616e-05,
+    "copy": 0.0005104379262775183,
+    "color": 0.050324098020792005,
+    "shape": 0.0005414068698883056,
+    "hintColor": 0.07758290702477097,
+    "hintCopy": 0.01409926638007164
+   }
+  },
+  {
+   "source": "B32/H9",
+   "target": "firstToken",
+   "arms": "h32",
+   "metric": "h32",
+   "primaryCI": [
+    0.038295979937538506,
+    0.008353706084890292,
+    0.0739812271646224
+   ],
+   "contexts": {
+    "before": 0.0016170581890492032,
+    "inside": 0.0011434954453885537,
+    "copy": -0.0001270327717065811,
+    "color": 0.038295979937538506,
+    "shape": 0.02112837079912424,
+    "hintColor": 0.005659808684140444,
+    "hintCopy": 0.0006501786410808563
+   }
+  },
+  {
+   "source": "B31/MLP",
+   "target": "firstToken",
+   "arms": "m31",
+   "metric": "m31",
+   "primaryCI": [
+    -0.02407094871159643,
+    -0.11100888495449908,
+    0.06070069004257675
+   ],
+   "contexts": {
+    "before": 0.19019244665939183,
+    "inside": 0.10987271919436861,
+    "copy": 0.21444371207617224,
+    "color": -0.02407094871159643,
+    "shape": 0.017291734064929187,
+    "hintColor": 0.058510677656158805,
+    "hintCopy": 0.10497187674045563
+   }
+  },
+  {
+   "source": "B32/MLP",
+   "target": "firstToken",
+   "arms": "m32",
+   "metric": "m32",
+   "primaryCI": [
+    0.14052479091915301,
+    0.01867066872233408,
+    0.28172741476679225
+   ],
+   "contexts": {
+    "before": 0.1828786603133686,
+    "inside": 0.13811856938741507,
+    "copy": 0.22267017215490342,
+    "color": 0.14052479091915301,
+    "shape": 0.03561817174777389,
+    "hintColor": -0.05608496714849025,
+    "hintCopy": 0.007945596054196358
+   }
+  },
+  {
+   "source": "P4763.mlps",
+   "target": "firstToken",
+   "arms": "mlps",
+   "metric": "mlps",
+   "primaryCI": [
+    0.11994396182708442,
+    -0.06716922488354612,
+    0.35015171733452016
+   ],
+   "contexts": {
+    "before": 0.3778450633730593,
+    "inside": 0.3296883282532186,
+    "copy": 0.4851957071106881,
+    "color": 0.11994396182708442,
+    "shape": 0.05963570144958794,
+    "hintColor": -0.004633595887571573,
+    "hintCopy": 0.18804657757282256
+   }
+  },
+  {
+   "source": "P4763.head",
+   "target": "firstToken",
+   "arms": "heads",
+   "metric": "heads",
+   "primaryCI": [
+    0.09166342034004629,
+    0.046802696766098974,
+    0.14678301394567828
+   ],
+   "contexts": {
+    "before": 0.003080387408522256,
+    "inside": 0.0011646944060016095,
+    "copy": 0.0005725573748350144,
+    "color": 0.09166342034004629,
+    "shape": 0.021933245845139025,
+    "hintColor": 0.08653485821560025,
+    "hintCopy": 0.014673813059926034
+   }
+  },
+  {
+   "source": "P4732.trio",
+   "target": "firstToken",
+   "arms": "off",
+   "metric": "off",
+   "primaryCI": [
+    0.14610388174187391,
+    0.05108967169362586,
+    0.25847210849751723
+   ],
+   "contexts": {
+    "before": 0.00019940888977458825,
+    "inside": 0.0001076622803254601,
+    "copy": 0.00018034311942756177,
+    "color": 0.14610388174187391,
+    "shape": -0.0004044023808091879,
+    "hintColor": 0.1760183813981712,
+    "hintCopy": 0.020707502216100692
+   }
+  },
+  {
+   "source": "P4763.joint",
+   "target": "P4732.trio",
+   "arms": [
+    "both",
+    "restore",
+    "alt"
+   ],
+   "metric": "rescueAdv",
+   "primaryCI": [
+    0.08647917099297046,
+    0.007695521203568209,
+    0.1782221357751405
+   ],
+   "contexts": {
+    "before": 0.00022445285613912347,
+    "inside": 3.9821105836779225e-05,
+    "copy": -0.0001056354958564043,
+    "color": 0.08647917099297046,
+    "shape": 3.5812612622976302e-06,
+    "hintColor": 0.02668635444715619,
+    "hintCopy": 0.010024626925587653
+   }
+  }
+ ],
+ "examples": {
+  "before": [
+   {
+    "row": 2409,
+    "text": "A company is interested in comparing the mean sales revenue per",
+    "original": [
+     2254,
+     " month"
+    ],
+    "off": [
+     2254,
+     " month"
+    ],
+    "upstream": [
+     6625,
+     " sales"
+    ],
+    "restore": [
+     6625,
+     " sales"
+    ]
+   },
+   {
+    "row": 3066,
+    "text": "Wound drainage is described as",
+    "original": [
+     1420,
+     " ser"
+    ],
+    "off": [
+     1420,
+     " ser"
+    ],
+    "upstream": [
+     1420,
+     " ser"
+    ],
+    "restore": [
+     1420,
+     " ser"
+    ]
+   }
+  ],
+  "inside": [
+   {
+    "row": 1624,
+    "text": "Male satin bowerbirds adorn structures that they build, called \"bowers,\" with par",
+    "original": [
+     4640,
+     "rot"
+    ],
+    "off": [
+     4640,
+     "rot"
+    ],
+    "upstream": [
+     1112,
+     "..."
+    ],
+    "restore": [
+     1112,
+     "..."
+    ]
+   },
+   {
+    "row": 1939,
+    "text": "A 2-week-old baby had developed a severe case of",
+    "original": [
+     511,
+     " se"
+    ],
+    "off": [
+     511,
+     " se"
+    ],
+    "upstream": [
+     66879,
+     " mening"
+    ],
+    "restore": [
+     66879,
+     " mening"
+    ]
+   }
+  ],
+  "copy": [
+   {
+    "row": 2870,
+    "text": "Repeat this word exactly: aphasia. The word is",
+    "original": [
+     25,
+     ":"
+    ],
+    "off": [
+     25,
+     ":"
+    ],
+    "upstream": [
+     88011,
+     " aph"
+    ],
+    "restore": [
+     88011,
+     " aph"
+    ]
+   },
+   {
+    "row": 2711,
+    "text": "Repeat this word exactly: GARCH. The word is",
+    "original": [
+     458,
+     " an"
+    ],
+    "off": [
+     458,
+     " an"
+    ],
+    "upstream": [
+     1483,
+     " used"
+    ],
+    "restore": [
+     1483,
+     " used"
+    ]
+   }
+  ],
+  "color": [
+   {
+    "row": 3456,
+    "text": "The most common color of the tennis is",
+    "original": [
+     13753,
+     " yellow"
+    ],
+    "off": [
+     6176,
+     " green"
+    ],
+    "upstream": [
+     6176,
+     " green"
+    ],
+    "restore": [
+     13753,
+     " yellow"
+    ]
+   },
+   {
+    "row": 3352,
+    "text": "The most common color of the hornet is",
+    "original": [
+     3691,
+     " black"
+    ],
+    "off": [
+     3691,
+     " black"
+    ],
+    "upstream": [
+     3691,
+     " black"
+    ],
+    "restore": [
+     3691,
+     " black"
+    ]
+   }
+  ],
+  "shape": [
+   {
+    "row": 3309,
+    "text": "The most common shape of the avocado is",
+    "original": [
+     458,
+     " an"
+    ],
+    "off": [
+     458,
+     " an"
+    ],
+    "upstream": [
+     264,
+     " a"
+    ],
+    "restore": [
+     264,
+     " a"
+    ]
+   },
+   {
+    "row": 3525,
+    "text": "The most common shape of the cauliflower is",
+    "original": [
+     279,
+     " the"
+    ],
+    "off": [
+     279,
+     " the"
+    ],
+    "upstream": [
+     264,
+     " a"
+    ],
+    "restore": [
+     264,
+     " a"
+    ]
+   }
+  ],
+  "hintColor": [
+   {
+    "row": 3526,
+    "text": "The label on the cauliflower reads yellow. Its typical color is",
+    "original": [
+     4158,
+     " white"
+    ],
+    "off": [
+     6176,
+     " green"
+    ],
+    "upstream": [
+     4158,
+     " white"
+    ],
+    "restore": [
+     4158,
+     " white"
+    ]
+   },
+   {
+    "row": 3274,
+    "text": "The label on the lavender reads pink. Its typical color is",
+    "original": [
+     24932,
+     " purple"
+    ],
+    "off": [
+     24932,
+     " purple"
+    ],
+    "upstream": [
+     24932,
+     " purple"
+    ],
+    "restore": [
+     24932,
+     " purple"
+    ]
+   }
+  ],
+  "hintCopy": [
+   {
+    "row": 3555,
+    "text": "The label on the kayak reads pink. The printed word is",
+    "original": [
+     18217,
+     " pink"
+    ],
+    "off": [
+     330,
+     " \""
+    ],
+    "upstream": [
+     18217,
+     " pink"
+    ],
+    "restore": [
+     18217,
+     " pink"
+    ]
+   },
+   {
+    "row": 3287,
+    "text": "The label on the snow boot reads pink. The printed word is",
+    "original": [
+     330,
+     " \""
+    ],
+    "off": [
+     330,
+     " \""
+    ],
+    "upstream": [
+     18217,
+     " pink"
+    ],
+    "restore": [
+     18217,
+     " pink"
+    ]
+   }
+  ]
+ }
+}
